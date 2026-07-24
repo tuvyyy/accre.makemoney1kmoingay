@@ -1,0 +1,277 @@
+@font-face { font-family: "Be Vietnam Pro"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/be-vietnam-pro/400-vi.woff2") format("woff2"); unicode-range: U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB; }
+@font-face { font-family: "Be Vietnam Pro"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/be-vietnam-pro/400-ext.woff2") format("woff2"); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: "Be Vietnam Pro"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/be-vietnam-pro/400-latin.woff2") format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Be Vietnam Pro"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/be-vietnam-pro/500-vi.woff2") format("woff2"); unicode-range: U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB; }
+@font-face { font-family: "Be Vietnam Pro"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/be-vietnam-pro/500-ext.woff2") format("woff2"); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: "Be Vietnam Pro"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/be-vietnam-pro/500-latin.woff2") format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Be Vietnam Pro"; font-style: normal; font-weight: 600; font-display: swap; src: url("/fonts/be-vietnam-pro/600-vi.woff2") format("woff2"); unicode-range: U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB; }
+@font-face { font-family: "Be Vietnam Pro"; font-style: normal; font-weight: 600; font-display: swap; src: url("/fonts/be-vietnam-pro/600-ext.woff2") format("woff2"); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: "Be Vietnam Pro"; font-style: normal; font-weight: 600; font-display: swap; src: url("/fonts/be-vietnam-pro/600-latin.woff2") format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Be Vietnam Pro"; font-style: normal; font-weight: 700; font-display: swap; src: url("/fonts/be-vietnam-pro/700-vi.woff2") format("woff2"); unicode-range: U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB; }
+@font-face { font-family: "Be Vietnam Pro"; font-style: normal; font-weight: 700; font-display: swap; src: url("/fonts/be-vietnam-pro/700-ext.woff2") format("woff2"); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: "Be Vietnam Pro"; font-style: normal; font-weight: 700; font-display: swap; src: url("/fonts/be-vietnam-pro/700-latin.woff2") format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-be-vietnam-pro: "Be Vietnam Pro";
+  --font-store-serif: var(--font-be-vietnam-pro), system-ui, sans-serif;
+  --font-store-sans: var(--font-be-vietnam-pro), system-ui, sans-serif;
+  --font-store-mono: "Geist Mono", "JetBrains Mono", Consolas, monospace;
+  color-scheme: light;
+  background: #f7f9fc;
+  color: #18202f;
+}
+
+body {
+  font-family: var(--font-be-vietnam-pro), system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    linear-gradient(rgba(24, 32, 47, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(24, 32, 47, 0.035) 1px, transparent 1px),
+    linear-gradient(180deg, #f7fbfb 0%, #f7f9fc 44%, #ffffff 100%);
+  background-size: 44px 44px, 44px 44px, auto;
+  color: #18202f;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+.table-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.admin-theme {
+  color-scheme: light;
+  background: #f7f9fc;
+  color: #18202f;
+}
+
+.admin-theme[data-admin-theme="dark"] {
+  color-scheme: dark;
+  background: #0b1120;
+  color: #e2e8f0;
+}
+
+.admin-theme[data-admin-theme="dark"] [class~="bg-cloud"] {
+  background-color: #0b1120 !important;
+}
+
+.admin-theme[data-admin-theme="dark"] [class~="bg-white"],
+.admin-theme[data-admin-theme="dark"] [class*="bg-slate-50"] {
+  background-color: #111827 !important;
+}
+
+.admin-theme[data-admin-theme="dark"] [class*="bg-slate-100"] {
+  background-color: #1e293b !important;
+}
+
+.admin-theme[data-admin-theme="dark"] [class*="bg-emerald-50"] {
+  background-color: rgba(6, 78, 59, 0.45) !important;
+}
+
+.admin-theme[data-admin-theme="dark"] [class*="bg-amber-50"],
+.admin-theme[data-admin-theme="dark"] [class*="bg-yellow-50"] {
+  background-color: rgba(120, 53, 15, 0.42) !important;
+}
+
+.admin-theme[data-admin-theme="dark"] [class*="bg-blue-50"] {
+  background-color: rgba(30, 64, 175, 0.32) !important;
+}
+
+.admin-theme[data-admin-theme="dark"] [class*="bg-violet-50"] {
+  background-color: rgba(91, 33, 182, 0.32) !important;
+}
+
+.admin-theme[data-admin-theme="dark"] [class*="bg-red-50"] {
+  background-color: rgba(127, 29, 29, 0.4) !important;
+}
+
+.admin-theme[data-admin-theme="dark"] [class~="text-ink"],
+.admin-theme[data-admin-theme="dark"] [class*="text-slate-950"],
+.admin-theme[data-admin-theme="dark"] [class*="text-slate-900"],
+.admin-theme[data-admin-theme="dark"] [class*="text-slate-800"],
+.admin-theme[data-admin-theme="dark"] [class*="text-slate-700"] {
+  color: #e2e8f0 !important;
+}
+
+.admin-theme[data-admin-theme="dark"] [class*="text-slate-600"],
+.admin-theme[data-admin-theme="dark"] [class*="text-slate-500"] {
+  color: #94a3b8 !important;
+}
+
+.admin-theme[data-admin-theme="dark"] [class*="border-slate-100"],
+.admin-theme[data-admin-theme="dark"] [class*="border-slate-200"],
+.admin-theme[data-admin-theme="dark"] [class*="border-slate-300"] {
+  border-color: #334155 !important;
+}
+
+.admin-theme[data-admin-theme="dark"] input,
+.admin-theme[data-admin-theme="dark"] select,
+.admin-theme[data-admin-theme="dark"] textarea {
+  border-color: #475569 !important;
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+}
+
+.admin-theme[data-admin-theme="dark"] input::placeholder,
+.admin-theme[data-admin-theme="dark"] textarea::placeholder {
+  color: #64748b !important;
+}
+
+.provider-product-row {
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--provider-accent) 65%, transparent);
+}
+
+.provider-product-row:hover {
+  background-color: color-mix(in srgb, var(--provider-accent) 13%, white) !important;
+  box-shadow: inset 6px 0 0 var(--provider-accent);
+}
+
+.admin-theme[data-admin-theme="dark"] .provider-product-row:hover {
+  background-color: color-mix(in srgb, var(--provider-accent) 18%, #111827) !important;
+}
+
+.warehouse-product-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--warehouse-accent) 64%, #f4ecdc) !important;
+  box-shadow: 0 14px 26px rgba(10, 15, 28, 0.2);
+}
+
+.warehouse-product-card[data-featured="true"]:hover {
+  border-color: #ff5c39 !important;
+}
+
+.warehouse-product-card:hover .warehouse-card-body {
+  background-color: #0f1829;
+}
+
+@keyframes adminRevenueBarRise {
+  from {
+    opacity: 0.25;
+    transform: scaleY(0);
+  }
+
+  70% {
+    opacity: 1;
+    transform: scaleY(1.035);
+  }
+
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+.admin-revenue-bar {
+  animation: adminRevenueBarRise 720ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: bottom;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-revenue-bar {
+    animation: none;
+  }
+}
+
+@keyframes ticketFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes storeMarquee {
+  from {
+    transform: translateX(0);
+  }
+
+  to {
+    transform: translateX(-33.333%);
+  }
+}
+
+@keyframes storeFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes storeFloat {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-2deg);
+  }
+
+  50% {
+    transform: translateY(-12px) rotate(2deg);
+  }
+}
+
+@keyframes storeToast {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.94);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes storeDrawerIn {
+  from {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes storeBackdropIn {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}

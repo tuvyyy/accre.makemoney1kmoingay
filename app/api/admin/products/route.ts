@@ -1,0 +1,393 @@
+import { NextResponse } from "next/server";
+import { requireAdminApi } from "@/lib/api-auth";
+import { getAdminProductById, getAdminProducts } from "@/lib/db";
+import { parseMoneyInput } from "@/lib/money";
+import { withTransaction, type DatabaseTransaction } from "@/lib/database";
+import { randomUUID } from "node:crypto";
+import { isWarrantyPolicy } from "@/lib/warranty";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(request: Request) {
+  const authError = await requireAdminApi(request);
+
+  if (authError) {
+    return authError;
+  }
+
+  const searchParams = new URL(request.url).searchParams;
+  const productId = searchParams.get("id");
+  if (productId) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(productId)) {
+      return NextResponse.json({ ok: false, message: "Mã sản phẩm không hợp lệ" }, { status: 400 });
+    }
+    const product = await getAdminProductById(productId);
+    return NextResponse.json(
+      { data: product, ok: Boolean(product) },
+      { headers: { "Cache-Control": "no-store, max-age=0" }, status: product ? 200 : 404 },
+    );
+  }
+
+  const providerId = searchParams.get("provider_id");
+  if (providerId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(providerId)) {
+    return NextResponse.json({ ok: false, message: "Mã kho không hợp lệ" }, { status: 400 });
+  }
+  const products = (await getAdminProducts()).filter((product) => !providerId || product.provider_id === providerId);
+
+  return NextResponse.json(
+    { data: products, ok: true },
+    { headers: { "Cache-Control": "no-store, max-age=0" } },
+  );
+}
+
+function readFeaturedIds(value: unknown) {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : [];
+}
+
+async function bumpCatalogRevision(tx: DatabaseTransaction) {
+  await tx`
+    insert into private.settings (key, value, description)
+    values ('catalog_revision', ${tx.json(randomUUID())}, 'Public catalog change revision')
+    on conflict (key) do update set value = excluded.value, updated_at = now()
+  `;
+}
+
+async function supportsCompareAtPrice(tx: DatabaseTransaction) {
+  const [row] = await tx<{ supported: boolean }[]>`
+    select exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = 'shop_products' and column_name = 'compare_at_price'
+    ) as supported
+  `;
+  return row?.supported === true;
+}
+
+function ownProductSlug(name: string, suffix: string) {
+  const base = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d")
+    .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return `${base || "san-pham"}-own-${suffix.slice(0, 8)}`;
+}
+
+export async function POST(request: Request) {
+  const authError = await requireAdminApi(request, { mutation: true });
+  if (authError) return authError;
+  const body = await request.json().catch(() => null) as {
+    compare_at_price?: number | string | null; cost_price?: number | string; description?: string | null; is_active?: boolean;
+    name?: string; sell_price?: number | string; support_level?: string | null;
+    warranty_policy?: string | null;
+  } | null;
+  const name = body?.name?.trim() ?? "";
+  const hasSellPrice = body?.sell_price !== undefined && body.sell_price !== "";
+  const requestedSellPrice = !hasSellPrice
+    ? null
+    : parseMoneyInput(body.sell_price);
+  if (!name || !hasSellPrice || requestedSellPrice == null) {
+    return NextResponse.json({ message: "Tên hoặc giá sản phẩm không hợp lệ", ok: false }, { status: 400 });
+  }
+  const sellPrice = requestedSellPrice;
+  const compareAtPrice = body?.compare_at_price == null || body.compare_at_price === ""
+    ? null
+    : parseMoneyInput(body.compare_at_price);
+  if (compareAtPrice != null && compareAtPrice <= sellPrice) {
+    return NextResponse.json({ message: "Giá gốc phải lớn hơn giá bán shop", ok: false }, { status: 400 });
+  }
+  if (body?.warranty_policy != null && !isWarrantyPolicy(body.warranty_policy)) {
+    return NextResponse.json({ message: "Chính sách bảo hành không hợp lệ", ok: false }, { status: 400 });
+  }
+  const externalId = `OWN-${randomUUID()}`;
+
+  try {
+    const productId = await withTransaction(async (tx) => {
+      const [provider] = await tx<{ id: string }[]>`
+        insert into private.providers (name, code, type, description, is_active)
+        values ('Kho của tôi', 'OWN_STORE', 'MANUAL', 'Sản phẩm do shop tự quản lý thủ công.', true)
+        on conflict (code) do update set is_active = true, updated_at = now()
+        returning id
+      `;
+      const [providerProduct] = await tx<{ id: string }[]>`
+        insert into private.provider_products (provider_id, external_product_id, name, cost_price, raw_data, is_active)
+        values (${provider.id}, ${externalId}, ${name}, 0, ${tx.json({ category: "Kho của tôi", fulfillment_type: "MANUAL" })}, true)
+        returning id
+      `;
+      const comparePriceSupported = await supportsCompareAtPrice(tx);
+      const [shopProduct] = comparePriceSupported
+        ? await tx<{ id: string }[]>`
+            insert into public.shop_products (provider_product_id, slug, name, sell_price, compare_at_price, description, warranty_policy, support_level, is_active)
+            values (${providerProduct.id}, ${ownProductSlug(name, externalId)}, ${name}, ${sellPrice}, ${compareAtPrice}, ${body?.description ?? null}, ${body?.warranty_policy ?? null}, ${body?.support_level ?? "STANDARD"}, ${body?.is_active !== false})
+            returning id
+          `
+        : await tx<{ id: string }[]>`
+            insert into public.shop_products (provider_product_id, slug, name, sell_price, description, warranty_policy, support_level, is_active)
+            values (${providerProduct.id}, ${ownProductSlug(name, externalId)}, ${name}, ${sellPrice}, ${body?.description ?? null}, ${body?.warranty_policy ?? null}, ${body?.support_level ?? "STANDARD"}, ${body?.is_active !== false})
+            returning id
+          `;
+      await bumpCatalogRevision(tx);
+      await tx`insert into private.audit_logs (event_type, actor_type, outcome, metadata) values ('ADMIN_OWN_PRODUCT_CREATED', 'ADMIN', 'SUCCESS', ${tx.json({ productId: shopProduct.id })})`;
+      return shopProduct.id;
+    });
+    const product = (await getAdminProducts()).find((item) => item.id === productId) ?? null;
+    return NextResponse.json(
+      { data: { product, product_id: productId }, ok: true },
+      { headers: { "Cache-Control": "no-store, max-age=0" }, status: 201 },
+    );
+  } catch (error) {
+    return NextResponse.json({ message: error instanceof Error ? error.message : "Create failed", ok: false }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: Request) {
+  const authError = await requireAdminApi(request, { mutation: true });
+  if (authError) return authError;
+  const body = await request.json().catch(() => null) as { product_id?: string } | null;
+  if (!body?.product_id) return NextResponse.json({ message: "Missing product_id", ok: false }, { status: 400 });
+  const productId = body.product_id;
+
+  try {
+    await withTransaction(async (tx) => {
+      const [product] = await tx<{ provider_product_id: string }[]>`
+        select shop.provider_product_id from public.shop_products shop
+        join private.provider_products provider_product on provider_product.id = shop.provider_product_id
+        join private.providers provider on provider.id = provider_product.provider_id
+        where shop.id = ${productId} and provider.code = 'OWN_STORE'
+        for update
+      `;
+      if (!product) throw new Error("OWN_STORE_PRODUCT_REQUIRED");
+      await tx`delete from public.shop_products where id = ${productId}`;
+      await tx`delete from private.provider_products where id = ${product.provider_product_id}`;
+      const [setting] = await tx<{ value: unknown }[]>`select value from private.settings where key = 'featured_product_ids' for update`;
+      const featuredIds = new Set(readFeaturedIds(setting?.value));
+      featuredIds.delete(productId);
+      await tx`update private.settings set value = ${tx.json(Array.from(featuredIds))}, updated_at = now() where key = 'featured_product_ids'`;
+      await bumpCatalogRevision(tx);
+      await tx`insert into private.audit_logs (event_type, actor_type, outcome, metadata) values ('ADMIN_OWN_PRODUCT_DELETED', 'ADMIN', 'SUCCESS', ${tx.json({ productId })})`;
+    });
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    const ownOnly = error instanceof Error && error.message === "OWN_STORE_PRODUCT_REQUIRED";
+    return NextResponse.json({ message: ownOnly ? "Chỉ được xóa sản phẩm Kho của tôi" : "Delete failed", ok: false }, { status: ownOnly ? 403 : 500 });
+  }
+}
+
+export async function PATCH(request: Request) {
+  const authError = await requireAdminApi(request, { mutation: true });
+
+  if (authError) {
+    return authError;
+  }
+
+  const body = (await request.json()) as {
+    bulk_action?: "visibility" | "featured" | "warranty";
+    bulk_is_active?: boolean;
+    bulk_is_featured?: boolean;
+    bulk_provider_code?: string;
+    bulk_warranty_policy?: string | null;
+    product_ids?: string[];
+    compare_at_price?: number | string | null;
+    cost_price?: number | string;
+    description?: string | null;
+    is_active?: boolean;
+    is_featured?: boolean;
+    name?: string;
+    product_id?: string;
+    sell_price?: number | string;
+    support_level?: string | null;
+    warranty_policy?: string | null;
+  };
+
+  if (Array.isArray(body.product_ids) && body.product_ids.length > 0) {
+    const productIds = Array.from(new Set(body.product_ids));
+    if (productIds.length > 200 || productIds.some((id) => !/^[0-9a-f-]{36}$/i.test(id))) {
+      return NextResponse.json({ message: "Danh sách sản phẩm không hợp lệ", ok: false }, { status: 400 });
+    }
+    if (!body.bulk_action) {
+      return NextResponse.json({ message: "Thiếu thao tác hàng loạt", ok: false }, { status: 400 });
+    }
+    if (body.bulk_action === "warranty" && body.bulk_warranty_policy != null && !isWarrantyPolicy(body.bulk_warranty_policy)) {
+      return NextResponse.json({ message: "Chính sách bảo hành không hợp lệ", ok: false }, { status: 400 });
+    }
+
+    try {
+      await withTransaction(async (tx) => {
+        if (body.bulk_action === "visibility" && typeof body.bulk_is_active === "boolean") {
+          await tx`update public.shop_products set is_active = ${body.bulk_is_active}, updated_at = now() where id = any(${productIds}::uuid[])`;
+        } else if (body.bulk_action === "warranty") {
+          await tx`update public.shop_products set warranty_policy = ${body.bulk_warranty_policy ?? null}, updated_at = now() where id = any(${productIds}::uuid[])`;
+        } else if (body.bulk_action === "featured" && typeof body.bulk_is_featured === "boolean") {
+          const [setting] = await tx<{ value: unknown }[]>`select value from private.settings where key = 'featured_product_ids' for update`;
+          const featuredIds = new Set(readFeaturedIds(setting?.value));
+          for (const id of productIds) {
+            if (body.bulk_is_featured) featuredIds.add(id);
+            else featuredIds.delete(id);
+          }
+          await tx`
+            insert into private.settings (key, value, description)
+            values ('featured_product_ids', ${tx.json(Array.from(featuredIds))}, 'Featured shop product ids')
+            on conflict (key) do update set value = excluded.value, updated_at = now()
+          `;
+        } else {
+          throw new Error("Thao tác hàng loạt không hợp lệ");
+        }
+        await bumpCatalogRevision(tx);
+        await tx`insert into private.audit_logs (event_type, actor_type, outcome, metadata) values ('ADMIN_PRODUCTS_BULK_ACTION', 'ADMIN', 'SUCCESS', ${tx.json({ action: body.bulk_action, count: productIds.length })})`;
+      });
+      return NextResponse.json({ data: { updated_count: productIds.length }, ok: true });
+    } catch (error) {
+      return NextResponse.json({ message: error instanceof Error ? error.message : "Bulk update failed", ok: false }, { status: 500 });
+    }
+  }
+
+  if (typeof body.bulk_is_active === "boolean" && typeof body.bulk_provider_code === "string") {
+    const providerCode = body.bulk_provider_code.trim().toUpperCase();
+    const bulkIsActive = body.bulk_is_active;
+    if (!/^[A-Z0-9_-]{1,64}$/.test(providerCode) || providerCode === "ALL") {
+      return NextResponse.json({ message: "Kho không hợp lệ", ok: false }, { status: 400 });
+    }
+
+    try {
+      const updatedCount = await withTransaction(async (tx) => {
+        const updated = await tx<{ id: string }[]>`
+          update public.shop_products shop
+          set is_active = ${bulkIsActive}, updated_at = now()
+          from private.provider_products provider_product
+          join private.providers provider on provider.id = provider_product.provider_id
+          where shop.provider_product_id = provider_product.id
+            and upper(provider.code) = ${providerCode}
+          returning shop.id
+        `;
+        await tx`
+          insert into private.audit_logs (event_type, actor_type, outcome, metadata)
+          values ('ADMIN_PRODUCTS_BULK_VISIBILITY', 'ADMIN', 'SUCCESS', ${tx.json({
+            providerCode,
+            isActive: bulkIsActive,
+            updatedCount: updated.length,
+          })})
+        `;
+        await bumpCatalogRevision(tx);
+        return updated.length;
+      });
+      return NextResponse.json({ data: { updated_count: updatedCount }, ok: true });
+    } catch (error) {
+      return NextResponse.json({ message: error instanceof Error ? error.message : "Bulk update failed", ok: false }, { status: 500 });
+    }
+  }
+
+  if (!body.product_id) {
+    return NextResponse.json(
+      { message: "Missing product_id", ok: false },
+      { status: 400 },
+    );
+  }
+  const productId = body.product_id;
+  if (body.cost_price !== undefined && parseMoneyInput(body.cost_price) !== 0) {
+    return NextResponse.json({ message: "Kho của tôi không sử dụng giá vốn", ok: false }, { status: 400 });
+  }
+
+  const shopProductPatch: Record<string, unknown> = {};
+
+  if (typeof body.name === "string") {
+    const name = body.name.trim();
+
+    if (!name) {
+      return NextResponse.json(
+        { message: "Ten san pham khong duoc de trong", ok: false },
+        { status: 400 },
+      );
+    }
+
+    shopProductPatch.name = name;
+  }
+
+  if (body.sell_price !== undefined) {
+    const sellPrice = parseMoneyInput(body.sell_price);
+
+    if (sellPrice == null) {
+      return NextResponse.json(
+        { message: "Gia ban khong hop le. Co the nhap 12000, 12k hoac 12.000.", ok: false },
+        { status: 400 },
+      );
+    }
+
+    shopProductPatch.sell_price = sellPrice;
+  }
+
+  if ("compare_at_price" in body) {
+    const compareAtPrice = body.compare_at_price == null || body.compare_at_price === ""
+      ? null
+      : parseMoneyInput(body.compare_at_price);
+    if (body.compare_at_price != null && body.compare_at_price !== "" && compareAtPrice == null) {
+      return NextResponse.json({ message: "Giá gốc không hợp lệ", ok: false }, { status: 400 });
+    }
+    shopProductPatch.compare_at_price = compareAtPrice;
+  }
+
+  if ("description" in body) {
+    shopProductPatch.description = body.description;
+  }
+
+  if ("warranty_policy" in body) {
+    if (body.warranty_policy != null && !isWarrantyPolicy(body.warranty_policy)) {
+      return NextResponse.json({ message: "Chính sách bảo hành không hợp lệ", ok: false }, { status: 400 });
+    }
+    shopProductPatch.warranty_policy = body.warranty_policy;
+  }
+
+  if ("support_level" in body) {
+    shopProductPatch.support_level = body.support_level;
+  }
+
+  if (typeof body.is_active === "boolean") {
+    shopProductPatch.is_active = body.is_active;
+  }
+
+  try {
+    await withTransaction(async (tx) => {
+      const comparePriceSupported = await supportsCompareAtPrice(tx);
+      if (!comparePriceSupported) delete shopProductPatch.compare_at_price;
+      if (comparePriceSupported && ("compare_at_price" in shopProductPatch || "sell_price" in shopProductPatch)) {
+        const [current] = await tx<{ sell_price: number; compare_at_price: number | null }[]>`
+          select sell_price, compare_at_price from public.shop_products where id = ${productId}
+        `;
+        const nextSell = Number(shopProductPatch.sell_price ?? current?.sell_price ?? 0);
+        const nextCompare = shopProductPatch.compare_at_price === undefined
+          ? current?.compare_at_price
+          : shopProductPatch.compare_at_price;
+        if (nextCompare != null && Number(nextCompare) <= nextSell) throw new Error("Giá gốc phải lớn hơn giá bán shop");
+      }
+      await tx`
+        update private.provider_products provider_product
+        set cost_price = 0, updated_at = now()
+        from private.providers provider, public.shop_products shop
+        where shop.id = ${productId}
+          and shop.provider_product_id = provider_product.id
+          and provider.id = provider_product.provider_id
+          and provider.code = 'OWN_STORE'
+          and provider_product.cost_price <> 0
+      `;
+      if (Object.keys(shopProductPatch).length > 0) {
+        const keys = Object.keys(shopProductPatch);
+        await tx`update public.shop_products set ${tx(shopProductPatch, ...keys)}, updated_at = now() where id = ${productId}`;
+      }
+      if (typeof body.is_featured === "boolean") {
+        const [setting] = await tx<{ value: unknown }[]>`select value from private.settings where key = 'featured_product_ids' for update`;
+        const featuredIds = new Set(readFeaturedIds(setting?.value));
+        if (body.is_featured) featuredIds.add(productId);
+        else featuredIds.delete(productId);
+        await tx`
+          insert into private.settings (key, value, description)
+          values ('featured_product_ids', ${tx.json(Array.from(featuredIds))}, 'Featured shop product ids')
+          on conflict (key) do update set value = excluded.value, updated_at = now()
+        `;
+      }
+      if (Object.keys(shopProductPatch).length > 0 || typeof body.is_featured === "boolean") {
+        await bumpCatalogRevision(tx);
+      }
+    });
+  } catch (error) {
+    const ownOnly = error instanceof Error && error.message === "OWN_STORE_PRODUCT_REQUIRED";
+    return NextResponse.json({ message: ownOnly ? "Chỉ được sửa giá vốn của Kho của tôi" : error instanceof Error ? error.message : "Update failed", ok: false }, { status: ownOnly ? 403 : 500 });
+  }
+
+  return NextResponse.json({ ok: true });
+}

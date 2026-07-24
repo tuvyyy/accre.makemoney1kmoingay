@@ -1,0 +1,62 @@
+{
+  "name": "bot-acc-rehen-mini-commerce",
+  "version": "0.1.0",
+  "private": true,
+  "overrides": {
+    "postcss": "$postcss",
+    "sharp": "0.35.3"
+  },
+  "scripts": {
+    "dev": "node scripts/start-dev.mjs",
+    "build": "node scripts/run-next.mjs build --webpack",
+    "start": "node scripts/run-next.mjs start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:security": "node --env-file=.env.local node_modules/vitest/vitest.mjs run tests/security",
+    "verify:security": "npm run security:scan && npm run test:security && npm run typecheck && npm run lint",
+    "security:scan": "node scripts/scan-secrets.mjs",
+    "scan:secrets": "node scripts/scan-secrets.mjs",
+    "env:ensure-secrets": "node --env-file=.env.local scripts/ensure-local-secrets.mjs",
+    "db:runtime-check": "node --env-file=.env.local scripts/check-runtime-database.mjs",
+    "db:repair-utf8": "node --env-file=.env.local scripts/repair-database-utf8.mjs",
+    "admin:create": "node --env-file=.env.local scripts/create-admin.mjs",
+    "setup:secure-runtime": "node --env-file=.env.local scripts/setup-secure-runtime.mjs",
+    "sync:sumistore": "node --env-file=.env.local scripts/sync-sumistore.mjs",
+    "sync:hatde": "node --env-file=.env.local scripts/sync-hatde.mjs",
+    "sync:canboso": "node --env-file=.env.local scripts/sync-canboso.mjs",
+    "sync:quan-canboso": "node --env-file=.env.local scripts/sync-quan-canboso.mjs",
+    "sync:vh-canboso": "node --env-file=.env.local scripts/sync-vh-canboso.mjs",
+    "sync:gpt-gia-re": "node --env-file=.env.local scripts/sync-gpt-gia-re.mjs",
+    "sync:blackhatworld": "node --env-file=.env.local scripts/sync-blackhatworld.mjs",
+    "sync:hsoulz": "node --env-file=.env.local scripts/sync-hsoulz.mjs",
+    "audit:provider-prices": "node --env-file=.env.local scripts/audit-provider-prices.mjs"
+  },
+  "dependencies": {
+    "@node-rs/argon2": "^2.0.2",
+    "@payos/node": "^2.0.5",
+    "lucide-react": "latest",
+    "next": "latest",
+    "otpauth": "^9.5.1",
+    "postgres": "^3.4.9",
+    "qrcode": "^1.5.4",
+    "react": "latest",
+    "react-dom": "latest"
+  },
+  "devDependencies": {
+    "@inquirer/prompts": "^8.5.2",
+    "@types/node": "latest",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "latest",
+    "@types/react-dom": "latest",
+    "autoprefixer": "^10.4.21",
+    "eslint": "latest",
+    "eslint-config-next": "latest",
+    "iconv-lite": "^0.7.3",
+    "postcss": "8.5.22",
+    "qrcode-terminal": "^0.12.0",
+    "tailwindcss": "^3.4.17",
+    "typescript": "latest",
+    "vitest": "^4.1.10"
+  }
+}

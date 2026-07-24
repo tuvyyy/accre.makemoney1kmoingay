@@ -1,0 +1,210 @@
+.frame {
+  --frame-inset: 5px;
+  --corner-size: clamp(72px, 5.2vw, 100px);
+  --horizontal-ornament-width: clamp(80px, 7vw, 125px);
+  --vertical-ornament-height: clamp(70px, 7vh, 108px);
+  --vertical-ornament-width: calc(var(--vertical-ornament-height) * 0.3);
+  --line-offset: calc(var(--corner-size) * 0.11);
+  --corner-tail: calc(var(--corner-size) * 0.63);
+  --frame-line: rgba(190, 156, 103, 0.78);
+
+  position: fixed;
+  z-index: 40;
+  top: max(var(--frame-inset), env(safe-area-inset-top));
+  right: max(var(--frame-inset), env(safe-area-inset-right));
+  bottom: max(var(--frame-inset), env(safe-area-inset-bottom));
+  left: max(var(--frame-inset), env(safe-area-inset-left));
+  width: auto;
+  height: auto;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.995);
+  transform-origin: center;
+  animation: frameFadeIn 420ms ease-out forwards;
+}
+
+.corner,
+.horizontalOrnament,
+.verticalOrnament {
+  position: absolute;
+  display: block;
+  max-width: none;
+  object-fit: contain;
+  user-select: none;
+}
+
+.corner {
+  width: var(--corner-size);
+  height: auto;
+}
+
+.cornerTopLeft {
+  top: 0;
+  left: 0;
+}
+
+.cornerTopRight {
+  top: 0;
+  right: 0;
+}
+
+.cornerBottomLeft {
+  bottom: 0;
+  left: 0;
+}
+
+.cornerBottomRight {
+  right: 0;
+  bottom: 0;
+}
+
+.horizontalOrnament {
+  left: 50%;
+  width: var(--horizontal-ornament-width);
+  height: auto;
+  transform: translateX(-50%);
+}
+
+.ornamentTop {
+  top: 0;
+}
+
+.ornamentBottom {
+  bottom: 0;
+}
+
+.verticalOrnament {
+  top: 50%;
+  width: auto;
+  height: var(--vertical-ornament-height);
+  transform: translateY(-50%);
+}
+
+.ornamentLeft {
+  left: calc(var(--line-offset) - (var(--vertical-ornament-width) / 2));
+}
+
+.ornamentRight {
+  right: calc(var(--line-offset) - (var(--vertical-ornament-width) / 2));
+}
+
+.line {
+  position: absolute;
+  display: block;
+  background: var(--frame-line);
+}
+
+.topLeftLine,
+.topRightLine,
+.bottomLeftLine,
+.bottomRightLine {
+  height: 1px;
+}
+
+.topLeftLine,
+.topRightLine {
+  top: var(--line-offset);
+}
+
+.bottomLeftLine,
+.bottomRightLine {
+  bottom: var(--line-offset);
+}
+
+.topLeftLine,
+.bottomLeftLine {
+  left: var(--corner-tail);
+  right: calc(50% + (var(--horizontal-ornament-width) / 2));
+}
+
+.topRightLine,
+.bottomRightLine {
+  right: var(--corner-tail);
+  left: calc(50% + (var(--horizontal-ornament-width) / 2));
+}
+
+.leftTopLine,
+.leftBottomLine,
+.rightTopLine,
+.rightBottomLine {
+  width: 1px;
+}
+
+.leftTopLine,
+.leftBottomLine {
+  left: var(--line-offset);
+}
+
+.rightTopLine,
+.rightBottomLine {
+  right: var(--line-offset);
+}
+
+.leftTopLine,
+.rightTopLine {
+  top: var(--corner-tail);
+  bottom: calc(50% + (var(--vertical-ornament-height) / 2));
+}
+
+.leftBottomLine,
+.rightBottomLine {
+  bottom: var(--corner-tail);
+  top: calc(50% + (var(--vertical-ornament-height) / 2));
+}
+
+@keyframes frameFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.995);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1279px) {
+  .frame {
+    --frame-inset: 4px;
+    --corner-size: clamp(56px, 7vw, 78px);
+    --horizontal-ornament-width: clamp(66px, 8vw, 96px);
+    --vertical-ornament-height: clamp(54px, 7vh, 78px);
+  }
+}
+
+@media (max-width: 767px) {
+  .frame {
+    --frame-inset: 3px;
+    --corner-size: clamp(40px, 13vw, 58px);
+    --horizontal-ornament-width: clamp(54px, 18vw, 78px);
+    --line-offset: calc(var(--corner-size) * 0.11);
+    --corner-tail: calc(var(--corner-size) * 0.63);
+  }
+
+  .verticalOrnament,
+  .leftBottomLine,
+  .rightBottomLine {
+    display: none;
+  }
+
+  .leftTopLine,
+  .rightTopLine {
+    top: var(--corner-tail);
+    bottom: var(--corner-tail);
+  }
+}
+
+@media (max-height: 520px) {
+  .frame {
+    --corner-size: clamp(34px, 8vh, 48px);
+    --horizontal-ornament-width: clamp(46px, 14vw, 66px);
+    --vertical-ornament-height: clamp(44px, 12vh, 62px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frame {
+    animation-duration: 1ms;
+  }
+}

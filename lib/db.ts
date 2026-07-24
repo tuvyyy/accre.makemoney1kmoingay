@@ -1,0 +1,504 @@
+import "server-only";
+import { cache } from "react";
+import { fallbackProducts, fallbackProviders, fallbackSettings } from "@/lib/constants";
+import { database, hasDatabaseConfig, withDatabaseReadRetry, withTransaction } from "@/lib/database";
+import { generateOrderCode } from "@/lib/order";
+import { decryptDeliveryData, hashToken, randomToken } from "@/lib/security/crypto";
+import { maskContact } from "@/lib/utils";
+import type { CreateOrderInput } from "@/lib/validations/order";
+import type { AdminCustomer, AdminCustomerSummary, AppSettings, FulfillmentJob, Order, PaymentEvent, PaymentSettings, Product, Provider, PublicOrder, Setting } from "@/types";
+import { hasCustomerApprovalSchema } from "@/lib/auth/customer-approval-schema";
+
+type PublicShopProductRow = {
+  id: string; name: string; slug: string; description: string | null;
+  sell_price: number | string; compare_at_price: number | string | null; image_url: string | null; category: string | null;
+  stock_status: string | null; support_level: string | null;
+  warranty_policy: string | null; is_active: boolean;
+  provider_code: string | null;
+  is_featured: boolean;
+  created_at: string; updated_at: string;
+};
+
+type EncryptedOrderRow = Order & {
+  delivery_ciphertext?: Buffer | null;
+  delivery_iv?: Buffer | null;
+  delivery_auth_tag?: Buffer | null;
+  delivery_key_version?: number | null;
+};
+
+function toNumber(value: unknown) {
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function logDbFallback(context: string, error: unknown) {
+  if (process.env.NODE_ENV === "development") console.warn(`[db fallback] ${context}`, error instanceof Error ? error.message : error);
+}
+
+function normalizePublicProduct(row: PublicShopProductRow): Product {
+  const warehouse = warehousePresentation(row.provider_code);
+  return {
+    id: row.id, name: row.name, slug: row.slug, description: row.description,
+    sell_price: toNumber(row.sell_price),
+    compare_at_price: row.compare_at_price == null ? null : toNumber(row.compare_at_price),
+    image_url: row.image_url, category: row.category,
+    stock_status: row.stock_status ?? "AVAILABLE", support_level: row.support_level,
+    warranty_policy: row.warranty_policy, is_active: row.is_active,
+    is_featured: row.is_featured,
+    created_at: row.created_at, updated_at: row.updated_at,
+    fulfillment_type: "API",
+    warehouse_color: warehouse.color,
+    warehouse_label: warehouse.label,
+  } as Product;
+}
+
+function warehousePresentation(code: string | null) {
+  const normalized = code?.trim().toLowerCase() ?? "";
+  if (normalized === "quan_canboso") return { color: "#7c3aed", label: "Kho Quân" };
+  if (normalized === "vh_canboso") return { color: "#0f766e", label: "Kho VH" };
+  if (normalized === "gpt_gia_re") return { color: "#06b6d4", label: "Kho GPT Giá Rẻ" };
+  if (normalized === "own_store") return { color: "#db2777", label: "Kho của tôi" };
+  if (normalized.includes("sumistore") || normalized === "sumi") return { color: "#eab308", label: "Kho Sumi" };
+  if (normalized.includes("hatde")) return { color: "#f97316", label: "Kho Hạt Dẻ" };
+  if (normalized.includes("canboso")) return { color: "#16a34a", label: "Kho Cần Bổ Số" };
+  if (normalized.includes("blackhatworld") || normalized === "bhw") return { color: "#94a3b8", label: "Kho BHW" };
+  if (normalized.includes("hsoulz")) return { color: "#0284c7", label: "Kho HSoulz" };
+  return { color: "#64748b", label: "Kho khác" };
+}
+
+function normalizeProduct(row: Product): Product {
+  return {
+    ...row,
+    sell_price: toNumber(row.sell_price),
+    compare_at_price: row.compare_at_price == null ? null : toNumber(row.compare_at_price),
+    cost_price: toNumber(row.cost_price),
+    provider_id: row.provider_product?.provider_id ?? row.provider_id ?? null,
+    external_product_id: row.provider_product?.external_product_id ?? row.external_product_id ?? null,
+    fulfillment_type: row.fulfillment_type ?? "API",
+  };
+}
+
+function normalizeOrder(row: EncryptedOrderRow, decryptDelivery = false): Order {
+  const safeRow = { ...row };
+  delete safeRow.delivery_ciphertext;
+  delete safeRow.delivery_iv;
+  delete safeRow.delivery_auth_tag;
+  delete safeRow.delivery_key_version;
+  let deliveryData: Record<string, unknown> | null = null;
+  if (decryptDelivery && row.delivery_ciphertext && row.delivery_iv && row.delivery_auth_tag && row.delivery_key_version) {
+    deliveryData = decryptDeliveryData({
+      ciphertext: row.delivery_ciphertext,
+      iv: row.delivery_iv,
+      authTag: row.delivery_auth_tag,
+      keyVersion: row.delivery_key_version,
+    });
+  }
+  return {
+    ...safeRow,
+    sell_price: toNumber(row.sell_price), cost_price: toNumber(row.cost_price), profit: toNumber(row.profit),
+    paid_amount: row.paid_amount == null ? null : toNumber(row.paid_amount),
+    payos_order_code: row.payos_order_code == null ? null : toNumber(row.payos_order_code),
+    delivery_data: deliveryData,
+    payment_raw: null,
+    api_result: null,
+  };
+}
+
+export function toPublicProductResponse(product: Product) {
+  return {
+    id: product.id, name: product.name, slug: product.slug, description: product.description,
+    sell_price: product.sell_price, compare_at_price: product.compare_at_price,
+    image_url: product.image_url, category: product.category,
+    stock_status: product.stock_status, support_level: product.support_level,
+    warranty_policy: product.warranty_policy, is_active: product.is_active,
+    created_at: product.created_at, updated_at: product.updated_at,
+    is_featured: product.is_featured === true,
+    warehouse_color: product.warehouse_color, warehouse_label: product.warehouse_label,
+  };
+}
+
+export function toPublicOrder(order: Order, includeDelivery = false): PublicOrder {
+  return {
+    order_code: order.order_code,
+    customer_name: order.customer_name,
+    customer_contact: maskContact(order.customer_contact),
+    product_name: order.product_name,
+    sell_price: order.sell_price,
+    status: order.status,
+    fulfillment_type: order.fulfillment_type,
+    payment_content: order.payment_content,
+    payment_provider: order.payment_provider ?? null,
+    payment_status: order.payment_status ?? null,
+    payos_order_code: order.payos_order_code ?? null,
+    payos_checkout_url: order.payos_checkout_url ?? null,
+    payos_qr_code: order.payos_qr_code ?? null,
+    paid_amount: order.paid_amount ?? null,
+    paid_at: order.paid_at ?? null,
+    delivery_data: includeDelivery && order.status === "DA_GIAO_HANG" ? order.delivery_data : null,
+    created_at: order.created_at,
+    updated_at: order.updated_at,
+  };
+}
+
+function settingsRowsToObject(rows: Setting[]): AppSettings {
+  const read = <T,>(key: string, fallback: T) => (rows.find((row) => row.key === key)?.value ?? fallback) as T;
+  return {
+    maintenance_mode: read<boolean>("maintenance_mode", false) === true,
+    maintenance_message: String(read("maintenance_message", fallbackSettings.maintenance_message)),
+    allow_new_orders: read<boolean>("allow_new_orders", true) !== false,
+    allow_order_lookup: read<boolean>("allow_order_lookup", true) !== false,
+  };
+}
+
+export async function getActiveProducts(): Promise<Product[]> {
+  if (!hasDatabaseConfig()) return fallbackProducts.filter((product) => product.is_active);
+  try {
+    const rows = await database()<PublicShopProductRow[]>`
+      select sp.id, sp.name, sp.slug, sp.description, sp.sell_price, sp.created_at, sp.updated_at,
+        nullif(to_jsonb(sp)->>'compare_at_price', '')::numeric as compare_at_price,
+        coalesce(pp.raw_data->>'image_url', pp.raw_data->>'thumbnail_url') as image_url,
+        coalesce(pp.raw_data->>'category_name', pp.raw_data->>'category') as category,
+        p.code as provider_code,
+        exists (
+          select 1 from private.settings featured
+          where featured.key = 'featured_product_ids'
+            and featured.value ? sp.id::text
+        ) as is_featured,
+        case when p.id is not null and (
+            p.health_status = 'FAIL'
+            or p.balance_status = 'LOW'
+            or (p.circuit_open_until is not null and p.circuit_open_until > now())
+          ) then 'CONTACT'
+          when lower(coalesce(pp.raw_data->>'api_enabled', 'true')) = 'false' then 'DISABLED'
+          when pp.raw_data ? 'stock' and coalesce((pp.raw_data->>'stock')::numeric, 0) <= 0 then 'OUT_OF_STOCK'
+          else 'AVAILABLE' end as stock_status,
+        sp.support_level, sp.warranty_policy, sp.is_active
+      from public.shop_products sp
+      left join private.provider_products pp on pp.id = sp.provider_product_id
+      left join private.providers p on p.id = pp.provider_id
+      where sp.is_active = true
+        and (p.id is null or p.is_active = true)
+      order by sp.name
+    `;
+    return rows.map(normalizePublicProduct).sort((a, b) => Number(b.is_featured) - Number(a.is_featured));
+  } catch (error) {
+    logDbFallback("getActiveProducts", error);
+    return fallbackProducts.filter((product) => product.is_active);
+  }
+}
+
+export async function getProductBySlug(slug: string) {
+  const products = await getActiveProducts();
+  return products.find((product) => product.slug === slug) ?? null;
+}
+
+export async function getSettings(): Promise<AppSettings> {
+  if (!hasDatabaseConfig()) return fallbackSettings;
+  try { return settingsRowsToObject(await database()<Setting[]>`select * from private.settings`); }
+  catch (error) { logDbFallback("getSettings", error); return fallbackSettings; }
+}
+
+export const getPublicSettings = getSettings;
+
+export async function getPaymentSettings(): Promise<PaymentSettings> {
+  const fallback: PaymentSettings = {
+    payment_bank_name: "",
+    payment_bank_code: "",
+    payment_account_number: "",
+    payment_account_name: "",
+    payment_qr_note: "",
+    support_zalo_name: "Nguyễn Ngọc Tú Vy",
+    support_zalo_phone: "",
+    support_zalo_url: "",
+    support_zalo_qr_image: "",
+  };
+  if (!hasDatabaseConfig()) return fallback;
+  const rows = await database()<Setting[]>`
+    select * from private.settings
+    where key like 'payment_%' or key like 'support_zalo_%'
+  `;
+  const read = (key: string) => String(rows.find((row) => row.key === key)?.value ?? "");
+  return {
+    payment_bank_name: read("payment_bank_name"),
+    payment_bank_code: read("payment_bank_code"),
+    payment_account_number: read("payment_account_number"),
+    payment_account_name: read("payment_account_name"),
+    payment_qr_note: read("payment_qr_note"),
+    support_zalo_name: read("support_zalo_name") || fallback.support_zalo_name,
+    support_zalo_phone: read("support_zalo_phone"),
+    support_zalo_url: read("support_zalo_url"),
+    support_zalo_qr_image: read("support_zalo_qr_image"),
+  };
+}
+
+export async function getProviders(): Promise<Provider[]> {
+  if (!hasDatabaseConfig()) return fallbackProviders;
+  try { return await withDatabaseReadRetry((sql) => sql<Provider[]>`select * from private.providers order by created_at`); }
+  catch (error) { logDbFallback("getProviders", error); return fallbackProviders; }
+}
+
+export const getAdminProviders = getProviders;
+
+export async function getAdminProductProviderSummary() {
+  if (!hasDatabaseConfig()) {
+    const counts = new Map<string, { code: string; count: number; name: string }>();
+    for (const product of fallbackProducts) {
+      const code = product.provider?.code ?? "UNKNOWN";
+      const name = product.provider?.name ?? "Không rõ kho";
+      const current = counts.get(code);
+      counts.set(code, { code, name, count: (current?.count ?? 0) + 1 });
+    }
+    return Array.from(counts.values());
+  }
+
+  return withDatabaseReadRetry((sql) => sql<Array<{ code: string; count: number; name: string }>>`
+    select coalesce(p.code, 'UNKNOWN') as code,
+      coalesce(p.name, 'Không rõ kho') as name,
+      count(*)::int as count
+    from public.shop_products sp
+    left join private.provider_products pp on pp.id = sp.provider_product_id
+    left join private.providers p on p.id = pp.provider_id
+    group by p.code, p.name
+    order by p.name
+  `);
+}
+
+export const getAdminProducts = cache(async (): Promise<Product[]> => {
+  if (!hasDatabaseConfig()) return fallbackProducts;
+  const rows = await withDatabaseReadRetry((sql) => sql<Product[]>`
+    select sp.*,
+      pp.provider_id, pp.external_product_id, pp.cost_price,
+      coalesce(pp.raw_data->>'category_name', pp.raw_data->>'category') as category,
+      coalesce(pp.raw_data->>'image_url', pp.raw_data->>'thumbnail_url') as image_url,
+      case when lower(coalesce(pp.raw_data->>'api_enabled', 'true')) = 'false' then 'DISABLED'
+        when pp.raw_data ? 'stock' and coalesce((pp.raw_data->>'stock')::numeric, 0) <= 0 then 'OUT_OF_STOCK'
+        else 'AVAILABLE' end as stock_status,
+      coalesce(pp.raw_data->>'fulfillment_type', 'API') as fulfillment_type,
+      exists (
+        select 1 from private.settings featured
+        where featured.key = 'featured_product_ids'
+          and featured.value ? sp.id::text
+      ) as is_featured,
+      jsonb_build_object('id', pp.id, 'provider_id', pp.provider_id, 'external_product_id', pp.external_product_id, 'name', pp.name, 'cost_price', pp.cost_price, 'raw_data', '{}'::jsonb, 'is_active', pp.is_active, 'created_at', pp.created_at, 'updated_at', pp.updated_at,
+        'provider', case when p.id is null then null else jsonb_build_object('id', p.id, 'name', p.name, 'code', p.code, 'type', p.type, 'is_active', p.is_active) end) as provider_product,
+      case when p.id is null then null else jsonb_build_object('id', p.id, 'name', p.name, 'code', p.code, 'type', p.type, 'is_active', p.is_active) end as provider
+    from public.shop_products sp
+    left join private.provider_products pp on pp.id = sp.provider_product_id
+    left join private.providers p on p.id = pp.provider_id
+    order by sp.created_at desc
+  `);
+  return rows.map(normalizeProduct);
+});
+
+export async function getAdminProductById(productId: string): Promise<Product | null> {
+  if (!hasDatabaseConfig()) return fallbackProducts.find((product) => product.id === productId) ?? null;
+  const [row] = await withDatabaseReadRetry((sql) => sql<Product[]>`
+    select sp.*,
+      pp.provider_id, pp.external_product_id, pp.cost_price,
+      coalesce(pp.raw_data->>'category_name', pp.raw_data->>'category') as category,
+      coalesce(pp.raw_data->>'image_url', pp.raw_data->>'thumbnail_url') as image_url,
+      case when lower(coalesce(pp.raw_data->>'api_enabled', 'true')) = 'false' then 'DISABLED'
+        when pp.raw_data ? 'stock' and coalesce((pp.raw_data->>'stock')::numeric, 0) <= 0 then 'OUT_OF_STOCK'
+        else 'AVAILABLE' end as stock_status,
+      coalesce(pp.raw_data->>'fulfillment_type', 'API') as fulfillment_type,
+      exists (
+        select 1 from private.settings featured
+        where featured.key = 'featured_product_ids'
+          and featured.value ? sp.id::text
+      ) as is_featured,
+      jsonb_build_object('id', pp.id, 'provider_id', pp.provider_id, 'external_product_id', pp.external_product_id, 'name', pp.name, 'cost_price', pp.cost_price, 'raw_data', pp.raw_data, 'is_active', pp.is_active, 'created_at', pp.created_at, 'updated_at', pp.updated_at,
+        'provider', case when p.id is null then null else to_jsonb(p) end) as provider_product,
+      case when p.id is null then null else to_jsonb(p) end as provider
+    from public.shop_products sp
+    left join private.provider_products pp on pp.id = sp.provider_product_id
+    left join private.providers p on p.id = pp.provider_id
+    where sp.id = ${productId}
+    limit 1
+  `);
+  return row ? normalizeProduct(row) : null;
+}
+
+export async function getAdminOrders() {
+  if (!hasDatabaseConfig()) return [];
+  return (await withDatabaseReadRetry((sql) => sql<EncryptedOrderRow[]>`
+    select
+      id, order_code, customer_id, customer_name, customer_contact, customer_note,
+      product_id, shop_product_id, provider_product_id, provider_id, external_product_id,
+      product_name, sell_price, cost_price, profit, warranty_policy_snapshot,
+      payment_content, payment_provider, payment_status, paid_amount, paid_at,
+      status, fulfillment_type, note, created_at, updated_at
+    from private.orders
+    order by created_at desc
+    limit 500
+  `)).map((row) => normalizeOrder(row, false));
+}
+
+export async function getAdminOrderSummary() {
+  if (!hasDatabaseConfig()) return { attention: 0, latestCreatedAt: null, latestUpdatedAt: null, total: 0 };
+  const [summary] = await withDatabaseReadRetry((sql) => sql<Array<{
+    attention: number;
+    latest_created_at: string | null;
+    latest_updated_at: string | null;
+    total: number;
+  }>>`
+    select count(*)::int as total,
+      count(*) filter (
+        where status in ('DA_THANH_TOAN', 'DANG_XU_LY', 'DANG_GOI_API', 'LOI_API', 'CHO_XU_LY_THU_CONG')
+      )::int as attention,
+      max(created_at)::text as latest_created_at,
+      max(updated_at)::text as latest_updated_at
+    from private.orders
+  `);
+  return {
+    attention: Number(summary?.attention ?? 0),
+    latestCreatedAt: summary?.latest_created_at ?? null,
+    latestUpdatedAt: summary?.latest_updated_at ?? null,
+    total: Number(summary?.total ?? 0),
+  };
+}
+
+export async function getAdminCustomers(): Promise<AdminCustomer[]> {
+  if (!hasDatabaseConfig()) return [];
+  if (await hasCustomerApprovalSchema()) {
+    return withDatabaseReadRetry((sql) => sql<AdminCustomer[]>`
+      select id, name, email, contact, approval_status, is_active,
+        approved_at::text, rejected_at::text, created_at::text, updated_at::text
+      from private.customers where password_hash is not null
+      order by case approval_status when 'PENDING' then 0 when 'APPROVED' then 1 else 2 end, created_at desc
+    `);
+  }
+  return withDatabaseReadRetry((sql) => sql<AdminCustomer[]>`
+    select id, name, email, contact,
+      case when is_active then 'APPROVED' else 'PENDING' end::text as approval_status,
+      is_active, null::text as approved_at, null::text as rejected_at,
+      created_at::text, updated_at::text
+    from private.customers where password_hash is not null
+    order by is_active asc, created_at desc
+  `);
+}
+
+export async function getAdminCustomerSummary(): Promise<AdminCustomerSummary> {
+  if (!hasDatabaseConfig()) return { total: 0, pending: 0 };
+  let summary: { total: number; pending: number } | undefined;
+  if (await hasCustomerApprovalSchema()) {
+    [summary] = await withDatabaseReadRetry((sql) => sql<Array<{ total: number; pending: number }>>`
+      select count(*)::int as total, count(*) filter (where approval_status = 'PENDING')::int as pending
+      from private.customers where password_hash is not null
+    `);
+  } else {
+    [summary] = await withDatabaseReadRetry((sql) => sql<Array<{ total: number; pending: number }>>`
+      select count(*)::int as total, count(*) filter (where is_active = false)::int as pending
+      from private.customers where password_hash is not null
+    `);
+  }
+  return {
+    total: Number(summary?.total ?? 0),
+    pending: Number(summary?.pending ?? 0),
+  };
+}
+
+export async function getAdminPaymentEvents() {
+  if (!hasDatabaseConfig()) return [];
+  return (await withDatabaseReadRetry((sql) => sql<PaymentEvent[]>`select * from private.payment_events order by created_at desc limit 200`)).map((row) => ({ ...row, amount: toNumber(row.amount), payos_order_code: row.payos_order_code == null ? null : toNumber(row.payos_order_code) }));
+}
+
+export async function getAdminPaymentEventsForOrder(order: Order) {
+  if (!hasDatabaseConfig()) return [];
+  return (await withDatabaseReadRetry((sql) => sql<PaymentEvent[]>`
+    select * from private.payment_events
+    where order_code = ${order.order_code} or matched_order_id = ${order.id}
+      or (${order.payos_order_code}::bigint is not null and payos_order_code = ${order.payos_order_code})
+    order by created_at desc limit 50
+  `)).map((row) => ({ ...row, amount: toNumber(row.amount) }));
+}
+
+export async function getAdminFulfillmentJobs() {
+  if (!hasDatabaseConfig()) return [];
+  return (await withDatabaseReadRetry((sql) => sql<FulfillmentJob[]>`select * from private.fulfillment_jobs order by created_at desc limit 200`)).map((row) => ({ ...row, attempts: toNumber(row.attempts), max_attempts: toNumber(row.max_attempts) }));
+}
+
+export async function getAdminFulfillmentJobsForOrder(orderId: string) {
+  if (!hasDatabaseConfig()) return [];
+  return withDatabaseReadRetry((sql) => sql<FulfillmentJob[]>`select * from private.fulfillment_jobs where order_id = ${orderId} order by created_at desc limit 20`);
+}
+
+export async function getOrderByCode(code: string, decryptDelivery = false) {
+  if (!hasDatabaseConfig()) return null;
+  const [row] = await withDatabaseReadRetry((sql) => sql<EncryptedOrderRow[]>`select * from private.orders where order_code = ${code} limit 1`);
+  return row ? normalizeOrder(row, decryptDelivery) : null;
+}
+
+export async function getPublicOrderByCode(code: string, authorization?: { customerId?: string | null; accessToken?: string | null }) {
+  const order = await getOrderByCode(code, false);
+  if (!order) return null;
+  if (order.payment_provider === "ADMIN_MANUAL") return null;
+  const ownsOrder = Boolean(authorization?.customerId && order.customer_id === authorization.customerId);
+  let validToken = false;
+  if (!ownsOrder && authorization?.accessToken) {
+    const [token] = await database()<{ valid: boolean }[]>`
+      select true as valid from private.order_access_tokens
+      where order_id = ${order.id} and token_hash = ${hashToken(authorization.accessToken)}
+        and revoked_at is null and expires_at > now() limit 1
+    `;
+    validToken = Boolean(token?.valid);
+  }
+  const canReadDelivery = ownsOrder || validToken;
+  const authorizedOrder = canReadDelivery && order.status === "DA_GIAO_HANG" ? await getOrderByCode(code, true) : order;
+  return authorizedOrder ? toPublicOrder(authorizedOrder, canReadDelivery) : null;
+}
+
+export async function getAccountOrdersForCustomer(customerId: string) {
+  if (!hasDatabaseConfig()) return [];
+  const rows = await database()<EncryptedOrderRow[]>`select * from private.orders where customer_id = ${customerId} order by created_at desc limit 100`;
+  return rows.map((row) => normalizeOrder(row, row.status === "DA_GIAO_HANG")).map((order) => toPublicOrder(order, true));
+}
+
+export async function getAdminOrderByCode(code: string) {
+  return getOrderByCode(code, false);
+}
+
+export async function createOrder(input: CreateOrderInput, customerId?: string | null) {
+  const settings = await getSettings();
+  if (settings.maintenance_mode || !settings.allow_new_orders) throw new Error("Shop is not accepting new orders");
+  return withTransaction(async (tx) => {
+    const [product] = await tx<(Product & { provider_code: string | null })[]>`
+      select sp.*, pp.provider_id, pp.external_product_id, pp.cost_price,
+        p.code as provider_code,
+        coalesce(pp.raw_data->>'fulfillment_type', 'API') as fulfillment_type,
+        jsonb_build_object('id', pp.id, 'provider_id', pp.provider_id, 'external_product_id', pp.external_product_id, 'name', pp.name, 'cost_price', pp.cost_price, 'raw_data', pp.raw_data, 'is_active', pp.is_active) as provider_product
+      from public.shop_products sp join private.provider_products pp on pp.id = sp.provider_product_id
+      join private.providers p on p.id = pp.provider_id
+      where sp.slug = ${input.product_slug} and sp.is_active = true and pp.is_active = true and p.is_active = true
+        and lower(coalesce(pp.raw_data->>'api_enabled', 'true')) <> 'false'
+        and (not (pp.raw_data ? 'stock') or coalesce((pp.raw_data->>'stock')::numeric, 0) > 0)
+      for update of sp
+    `;
+    if (!product) {
+      throw new Error("Sản phẩm vừa hết hàng hoặc đã ngừng bán. Vui lòng quay lại chọn sản phẩm khác.");
+    }
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const orderCode = generateOrderCode();
+      try {
+        const [order] = await tx<EncryptedOrderRow[]>`
+          insert into private.orders (
+            order_code, customer_id, customer_name, customer_contact, customer_note,
+            shop_product_id, provider_product_id, provider_id, external_product_id,
+            product_name, sell_price, cost_price, warranty_policy_snapshot,
+            payment_content, status, fulfillment_type
+          ) values (
+            ${orderCode}, ${customerId ?? null}, ${input.customer_name}, ${input.customer_contact}, ${input.customer_note ?? null},
+            ${product.id}, ${product.provider_product?.id ?? null}, ${product.provider_id}, ${product.external_product_id},
+            ${product.name}, ${toNumber(product.sell_price)}, ${toNumber(product.cost_price)}, ${product.warranty_policy},
+            ${orderCode}, 'CHO_THANH_TOAN', ${product.fulfillment_type}
+          ) returning *
+        `;
+        const accessToken = randomToken();
+        await tx`insert into private.order_access_tokens (order_id, token_hash, expires_at) values (${order.id}, ${hashToken(accessToken)}, now() + interval '30 days')`;
+        return { order: normalizeOrder(order), accessToken };
+      } catch (error) {
+        if ((error as { code?: string }).code !== "23505" || attempt === 2) throw error;
+      }
+    }
+    throw new Error("Could not allocate a unique order code");
+  });
+}

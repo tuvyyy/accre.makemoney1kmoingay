@@ -1,0 +1,55 @@
+export type CreateOrderInput = {
+  product_slug: string;
+  customer_name: string;
+  customer_contact: string;
+  customer_note?: string | null;
+};
+
+export type OrderValidationResult =
+  | { ok: true; data: CreateOrderInput }
+  | { ok: false; message: string };
+
+function asString(value: unknown) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+export function validateCreateOrderInput(input: unknown): OrderValidationResult {
+  if (!input || typeof input !== "object") {
+    return { ok: false, message: "Dữ liệu tạo đơn không hợp lệ" };
+  }
+
+  const record = input as Record<string, unknown>;
+  const product_slug = asString(record.product_slug);
+  const customer_name = asString(record.customer_name);
+  const customer_contact = asString(record.customer_contact);
+  const customer_note = asString(record.customer_note);
+
+  if (!product_slug) {
+    return { ok: false, message: "Thiếu sản phẩm cần mua" };
+  }
+
+  if (customer_name.length < 2 || customer_name.length > 100) {
+    return { ok: false, message: "Tên khách cần từ 2 đến 100 ký tự" };
+  }
+
+  if (customer_contact.length < 5 || customer_contact.length > 100) {
+    return {
+      ok: false,
+      message: "Zalo/SĐT/email cần từ 5 đến 100 ký tự",
+    };
+  }
+
+  if (customer_note.length > 500) {
+    return { ok: false, message: "Ghi chú không được quá 500 ký tự" };
+  }
+
+  return {
+    ok: true,
+    data: {
+      product_slug,
+      customer_name,
+      customer_contact,
+      customer_note: customer_note || null,
+    },
+  };
+}

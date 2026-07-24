@@ -1,0 +1,156 @@
+import { NextResponse } from "next/server";
+import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import path from "node:path";
+import { requireAdminApi } from "@/lib/api-auth";
+import { getAdminProviders } from "@/lib/db";
+import { database } from "@/lib/database";
+import { getProviderBalances } from "@/lib/services/provider-balances";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+const SYNC_TIMEOUT_MS = 25_000;
+type SyncStats = { errors: number } | { products_synced: number };
+const SYNC_SCRIPTS: Record<string, string> = {
+  BLACKHATWORLD: "sync-blackhatworld.mjs",
+  CANBOSO: "sync-canboso.mjs",
+  GPT_GIA_RE: "sync-gpt-gia-re.mjs",
+  HATDE: "sync-hatde.mjs",
+  HSOULZ: "sync-hsoulz.mjs",
+  QUAN_CANBOSO: "sync-quan-canboso.mjs",
+  VH_CANBOSO: "sync-vh-canboso.mjs",
+  SUMISTORE: "sync-sumistore.mjs",
+};
+
+export async function GET(request: Request) {
+  const authError = await requireAdminApi(request);
+
+  if (authError) {
+    return authError;
+  }
+
+  const includeBalances = new URL(request.url).searchParams.get("include_balances") === "true";
+  const balances = includeBalances ? await getProviderBalances() : undefined;
+  const providers = await getAdminProviders();
+
+  return NextResponse.json({
+    ok: true,
+    data: providers,
+    balances,
+  });
+}
+
+async function updateSyncStatus(
+  providerId: string,
+  supportsSyncStatus: boolean,
+  status: "SUCCESS" | "FAILED",
+  message: string,
+  stats: SyncStats,
+) {
+  if (!supportsSyncStatus) return;
+
+  await database()`
+    update private.providers set last_sync_status = ${status}, last_synced_at = now(),
+      last_sync_message = ${message}, last_sync_stats = ${database().json(stats)}, updated_at = now()
+    where id = ${providerId}
+  `;
+}
+
+async function touchCatalogRevision(providerCode: string) {
+  await database()`
+    insert into private.settings (key, value, description)
+    values (
+      'catalog_revision',
+      ${database().json({ id: randomUUID(), provider: providerCode, synced_at: new Date().toISOString() })},
+      'Public catalog change revision'
+    )
+    on conflict (key) do update set value = excluded.value, updated_at = now()
+  `;
+}
+
+function startProviderSync({
+  providerCode,
+  providerId,
+  scriptName,
+  supportsSyncStatus,
+}: {
+  providerCode: string;
+  providerId: string;
+  scriptName: string;
+  supportsSyncStatus: boolean;
+}) {
+  const scriptPath = path.join(process.cwd(), "scripts", scriptName);
+  const child = execFile(process.execPath, [scriptPath], {
+    cwd: process.cwd(),
+    env: process.env,
+    maxBuffer: 256 * 1024,
+    timeout: SYNC_TIMEOUT_MS,
+    windowsHide: true,
+  }, (error, stdout, stderr) => {
+    void (async () => {
+      if (!error) {
+        const synced = Number(stdout.match(/Synced\s+(\d+)/i)?.[1] ?? 0);
+        await Promise.all([
+          updateSyncStatus(
+            providerId,
+            supportsSyncStatus,
+            "SUCCESS",
+            `Đã đồng bộ ${synced} sản phẩm`,
+            { products_synced: synced },
+          ),
+          touchCatalogRevision(providerCode),
+        ]);
+        return;
+      }
+
+      const detail = stderr.trim() || error.message;
+      const safeMessage = detail.replace(/[\r\n]+/g, " ").slice(0, 240) || "Đồng bộ thất bại";
+      await updateSyncStatus(providerId, supportsSyncStatus, "FAILED", safeMessage, { errors: 1 });
+    })().catch((syncError) => {
+      console.error("Could not finalize provider sync", syncError);
+    });
+  });
+
+  child.unref();
+}
+
+export async function POST(request: Request) {
+  const authError = await requireAdminApi(request, { mutation: true });
+  if (authError) return authError;
+  const body = await request.json().catch(() => null) as { provider_code?: string } | null;
+  const providerCode = body?.provider_code?.trim().toUpperCase() ?? "";
+  const scriptName = SYNC_SCRIPTS[providerCode];
+  if (!scriptName) {
+    return NextResponse.json({ ok: false, message: "Kho này không hỗ trợ đồng bộ tự động" }, { status: 400 });
+  }
+
+  const [syncColumns] = await database()<{ supported: boolean }[]>`
+    select exists (
+      select 1 from information_schema.columns
+      where table_schema = 'private' and table_name = 'providers' and column_name = 'last_sync_status'
+    ) as supported
+  `;
+  const supportsSyncStatus = syncColumns?.supported === true;
+  const [provider] = await database()<{ id: string; last_sync_status: string; last_synced_at: string | null }[]>`
+    select id,
+      coalesce(to_jsonb(p)->>'last_sync_status', 'NEVER') as last_sync_status,
+      to_jsonb(p)->>'last_synced_at' as last_synced_at
+    from private.providers p where code = ${providerCode} limit 1
+  `;
+  if (!provider) return NextResponse.json({ ok: false, message: "Không tìm thấy kho" }, { status: 404 });
+  if (provider.last_sync_status === "RUNNING" && provider.last_synced_at && Date.now() - new Date(provider.last_synced_at).getTime() < 120_000) {
+    return NextResponse.json({ ok: true, queued: true, message: "Kho đang được đồng bộ" }, { status: 202 });
+  }
+
+  if (supportsSyncStatus) {
+    await database()`
+      update private.providers set last_sync_status = 'RUNNING', last_synced_at = now(),
+        last_sync_message = 'Đang đồng bộ', last_sync_stats = '{}'::jsonb, updated_at = now()
+      where id = ${provider.id}
+    `;
+  }
+
+  startProviderSync({ providerCode, providerId: provider.id, scriptName, supportsSyncStatus });
+  return NextResponse.json({ ok: true, queued: true, message: "Đã bắt đầu đồng bộ kho" }, { status: 202 });
+}

@@ -1,0 +1,15 @@
+import { NextResponse } from "next/server";
+import { requireAdminApi } from "@/lib/api-auth";
+import { getAdminPaymentEvents } from "@/lib/db";
+
+export async function GET(request: Request) {
+  const authError = await requireAdminApi(request);
+
+  if (authError) {
+    return authError;
+  }
+
+  const paymentEvents = await getAdminPaymentEvents();
+
+  return NextResponse.json({ paymentEvents });
+}

@@ -1,0 +1,344 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { database, withTransaction } from "@/lib/database";
+import { encryptDeliveryData } from "@/lib/security/crypto";
+import { getProductProviderAdapter } from "@/lib/product-providers";
+import { getProviderFulfillmentBlock, type ProviderFulfillmentState } from "@/lib/services/provider-fulfillment-readiness";
+import type { FulfillmentJob, Order } from "@/types";
+import { env } from "@/lib/env";
+
+const MAX_ATTEMPTS = 3;
+
+type JobOrder = Order & ProviderFulfillmentState & { provider_code: string | null };
+
+function isInsufficientProviderBalance(errorMessage: string | undefined, rawResponse: unknown) {
+  const text = `${errorMessage ?? ""} ${JSON.stringify(rawResponse ?? {})}`.toLowerCase();
+  return /insufficient[_\s-]*(balance|funds)|balance[_\s-]*(is[_\s-]*)?(insufficient|too[_\s-]*low)|số dư[^.]{0,40}(không đủ|không còn|đã hết)|không đủ[^.]{0,40}(số dư|tiền|ví)|ví[^.]{0,30}(không đủ|đã hết)/iu.test(text);
+}
+
+function readRemainingProviderBalance(rawResponse: unknown) {
+  if (!rawResponse || typeof rawResponse !== "object") return null;
+  const response = rawResponse as {
+    balance?: unknown;
+    current_balance?: unknown;
+    owner?: { balance_after?: unknown };
+  };
+  const value = response.current_balance ?? response.owner?.balance_after ?? response.balance;
+  const balance = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(balance) ? balance : null;
+}
+
+function readActualProviderCost(rawResponse: unknown) {
+  if (!rawResponse || typeof rawResponse !== "object") return null;
+  const pricing = (rawResponse as { pricing?: { total_amount?: unknown; unit_price?: unknown } }).pricing;
+  const value = pricing?.total_amount ?? pricing?.unit_price;
+  const cost = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(cost) && cost >= 0 ? cost : null;
+}
+
+export async function createFulfillmentJobForOrder(order: Order) {
+  if (order.status !== "DA_THANH_TOAN") return { ok: false, code: "ORDER_NOT_PAID", message: "Order is not paid" };
+  if (order.fulfillment_type === "MANUAL") return { ok: false, code: "MANUAL_ORDER", message: "Manual orders do not create provider jobs" };
+  try {
+    const [job] = await database()<FulfillmentJob[]>`
+      insert into private.fulfillment_jobs (order_id, order_code, provider_code, idempotency_key, status, attempts, max_attempts, metadata)
+      select ${order.id}, ${order.order_code}, p.code, ${`fulfillment:${order.id}`}, 'PENDING', 0, ${MAX_ATTEMPTS}, '{}'::jsonb
+      from private.providers p where p.id = ${order.provider_id}
+      on conflict do nothing returning *
+    `;
+    return job ? { ok: true, job } : { ok: true, code: "DUPLICATE", message: "Fulfillment job already exists" };
+  } catch (error) {
+    return { ok: false, code: "CREATE_FAILED", message: error instanceof Error ? error.message : "Could not create job" };
+  }
+}
+
+async function claimNextJob(workerId: string, jobId?: string) {
+  return withTransaction(async (tx) => {
+    const providerFilter = env.providerFulfillmentAllowedCodes.length > 0
+      ? tx`and provider_code in ${tx(env.providerFulfillmentAllowedCodes)}`
+      : tx``;
+    const [job] = await tx<FulfillmentJob[]>`
+      select * from private.fulfillment_jobs
+      where (${jobId ?? null}::uuid is null or id = ${jobId ?? null})
+        and (
+          status = 'PENDING'
+          or (status = 'FAILED_SAFE' and next_attempt_at is not null and next_attempt_at <= now())
+        )
+        and attempts < max_attempts
+        ${providerFilter}
+      order by created_at
+      for update skip locked
+      limit 1
+    `;
+    if (!job) return null;
+    const [claimed] = await tx<FulfillmentJob[]>`
+      update private.fulfillment_jobs set status = 'PROCESSING', locked_at = now(), locked_by = ${workerId},
+        attempts = attempts + 1, updated_at = now(), last_error_code = null, last_error_safe = null
+      where id = ${job.id} and status in ('PENDING', 'FAILED_SAFE')
+      returning *
+    `;
+    return claimed ?? null;
+  });
+}
+
+export async function getNextPendingFulfillmentJobs(limit = 5) {
+  const sql = database();
+  const providerFilter = env.providerFulfillmentAllowedCodes.length > 0
+    ? sql`and provider_code in ${sql(env.providerFulfillmentAllowedCodes)}`
+    : sql``;
+  return sql<FulfillmentJob[]>`
+    select * from private.fulfillment_jobs
+    where (status = 'PENDING' or (status = 'FAILED_SAFE' and next_attempt_at <= now()))
+    ${providerFilter}
+    order by created_at limit ${Math.max(1, Math.min(limit, 10))}
+  `;
+}
+
+export async function recoverStaleFulfillmentLocks(minutes = 10) {
+  const rows = await database()<FulfillmentJob[]>`
+    update private.fulfillment_jobs set status = 'UNKNOWN',
+      last_error_code = 'STALE_PROCESSING_LOCK',
+      last_error_safe = 'Worker lock expired after request may have reached provider',
+      locked_at = null, locked_by = null, updated_at = now()
+    where status = 'PROCESSING'
+      and locked_at < now() - (${Math.max(1, minutes)} * interval '1 minute')
+    returning *
+  `;
+  return rows.length;
+}
+
+async function loadPaidOrder(job: FulfillmentJob) {
+  const [order] = await database()<JobOrder[]>`
+    select o.*, p.code as provider_code, p.is_active as provider_is_active,
+      p.health_status as provider_health_status, p.balance_status as provider_balance_status,
+      p.circuit_open_until as provider_circuit_open_until,
+      coalesce(pp.raw_data->>'api_enabled', 'true') as provider_api_enabled
+    from private.orders o
+    left join private.providers p on p.id = o.provider_id
+    left join private.provider_products pp on pp.id = o.provider_product_id
+    where o.id = ${job.order_id} limit 1
+  `;
+  return order ?? null;
+}
+
+async function finishSafeFailure(job: FulfillmentJob, order: JobOrder, code: string, message: string) {
+  const exhausted = job.attempts >= job.max_attempts;
+  const backoffSeconds = Math.min(3600, 30 * 2 ** Math.max(0, job.attempts - 1));
+  await withTransaction(async (tx) => {
+    await tx`
+      update private.fulfillment_jobs set status = 'FAILED_SAFE', response_received_at = now(),
+        last_error_code = ${code}, last_error_safe = ${message.slice(0, 500)},
+        next_attempt_at = ${exhausted ? null : new Date(Date.now() + backoffSeconds * 1000)},
+        locked_at = null, locked_by = null, updated_at = now()
+      where id = ${job.id} and status = 'PROCESSING'
+    `;
+    await tx`update private.orders set status = ${exhausted ? "LOI_API" : "DA_THANH_TOAN"}, note = ${message.slice(0, 500)}, updated_at = now() where id = ${order.id} and status = 'DA_THANH_TOAN'`;
+    await tx`update private.providers set consecutive_failures = consecutive_failures + 1, circuit_open_until = case when consecutive_failures + 1 >= 5 then now() + interval '15 minutes' else circuit_open_until end, health_status = 'FAIL', updated_at = now() where id = ${order.provider_id}`;
+    await tx`insert into private.order_events (order_id, order_code, action, old_status, new_status, actor, metadata) values (${order.id}, ${order.order_code}, 'FULFILLMENT_FAILED_SAFE', 'DA_THANH_TOAN', ${exhausted ? "LOI_API" : "DA_THANH_TOAN"}, 'WORKER', ${tx.json({ code, attempt: job.attempts, exhausted })})`;
+    await tx`insert into private.audit_logs (event_type, actor_type, order_id, outcome, metadata) values ('FULFILLMENT_FAILED_SAFE', 'SYSTEM', ${order.id}, 'FAILURE', ${tx.json({ code, attempt: job.attempts })})`;
+  });
+  return { ok: false, status: "FAILED_SAFE", message };
+}
+
+async function deferForAdmin(job: FulfillmentJob, order: JobOrder, code: string, message: string) {
+  const safeMessage = message.slice(0, 500) || "Ví kho không đủ; cần admin xử lý.";
+  await withTransaction(async (tx) => {
+    await tx`
+      update private.fulfillment_jobs set status = 'CANCELLED', response_received_at = now(),
+        last_error_code = ${code}, last_error_safe = ${safeMessage},
+        next_attempt_at = null, locked_at = null, locked_by = null, updated_at = now()
+      where id = ${job.id} and status = 'PROCESSING'
+    `;
+    await tx`
+      update private.orders set status = 'CHO_XU_LY_THU_CONG', note = ${safeMessage}, updated_at = now()
+      where id = ${order.id} and status = 'DA_THANH_TOAN'
+    `;
+    if (code === "INSUFFICIENT_PROVIDER_BALANCE" || code === "WALLET_LOW") {
+      await tx`
+        update private.providers set balance_status = 'LOW', updated_at = now()
+        where id = ${order.provider_id}
+      `;
+    }
+    await tx`
+      insert into private.order_events (order_id, order_code, action, old_status, new_status, actor, metadata)
+      values (${order.id}, ${order.order_code}, 'FULFILLMENT_DEFERRED_ADMIN', 'DA_THANH_TOAN', 'CHO_XU_LY_THU_CONG', 'WORKER', ${tx.json({ jobId: job.id, code })})
+    `;
+    await tx`
+      insert into private.audit_logs (event_type, actor_type, order_id, outcome, metadata)
+      values ('FULFILLMENT_DEFERRED_ADMIN', 'SYSTEM', ${order.id}, 'SUCCESS', ${tx.json({ jobId: job.id, code })})
+    `;
+  });
+  return { ok: false, status: "WAITING_FOR_ADMIN", code: "INSUFFICIENT_PROVIDER_BALANCE", message: safeMessage };
+}
+
+async function finishUnknown(job: FulfillmentJob, order: JobOrder, error: unknown) {
+  const safeMessage = error instanceof Error ? error.message.slice(0, 300) : "Provider result is unknown";
+  await withTransaction(async (tx) => {
+    await tx`
+      update private.fulfillment_jobs set status = 'UNKNOWN', last_error_code = 'AMBIGUOUS_PROVIDER_RESULT',
+        last_error_safe = ${safeMessage}, locked_at = null, locked_by = null, updated_at = now()
+      where id = ${job.id} and status = 'PROCESSING'
+    `;
+    await tx`update private.orders set status = 'LOI_API', note = 'Provider result requires reconciliation', updated_at = now() where id = ${order.id} and status = 'DA_THANH_TOAN'`;
+    await tx`update private.providers set consecutive_failures = consecutive_failures + 1, circuit_open_until = case when consecutive_failures + 1 >= 5 then now() + interval '15 minutes' else circuit_open_until end, health_status = 'FAIL', updated_at = now() where id = ${order.provider_id}`;
+    await tx`insert into private.audit_logs (event_type, actor_type, order_id, outcome, metadata) values ('FULFILLMENT_UNKNOWN', 'SYSTEM', ${order.id}, 'UNKNOWN', ${tx.json({ attempt: job.attempts })})`;
+  });
+  return { ok: false, status: "UNKNOWN", message: "Provider result is unknown; automatic retry is disabled" };
+}
+
+export async function processFulfillmentJob(jobId?: string, actor = "WORKER") {
+  if (!env.providerFulfillmentEnabled) return { ok: false, code: "FULFILLMENT_DISABLED", message: "Provider fulfillment kill switch is disabled" };
+  const workerId = `${actor}:${randomUUID()}`;
+  const job = await claimNextJob(workerId, jobId);
+  if (!job) return { ok: false, code: "NO_CLAIMABLE_JOB", message: "No claimable fulfillment job" };
+  const order = await loadPaidOrder(job);
+  if (!order) return { ok: false, code: "ORDER_NOT_FOUND", message: "Order not found" };
+  if (order.status === "DA_GIAO_HANG") {
+    await database()`update private.fulfillment_jobs set status = 'SUCCESS', locked_at = null, locked_by = null, updated_at = now() where id = ${job.id}`;
+    return { ok: true, status: "SUCCESS", message: "Order was already delivered" };
+  }
+  if (order.fulfillment_type === "MANUAL" || order.provider_code === "OWN_STORE") {
+    await withTransaction(async (tx) => {
+      await tx`
+        update private.fulfillment_jobs set status = 'CANCELLED', last_error_code = 'MANUAL_ORDER',
+          last_error_safe = 'Manual orders never call provider APIs', locked_at = null, locked_by = null, updated_at = now()
+        where id = ${job.id}
+      `;
+      await tx`
+        update private.orders set status = 'CHO_XU_LY_THU_CONG', updated_at = now()
+        where id = ${order.id} and status = 'DA_THANH_TOAN'
+      `;
+      await tx`
+        insert into private.audit_logs (event_type, actor_type, order_id, outcome, metadata)
+        values ('MANUAL_JOB_BLOCKED', 'SYSTEM', ${order.id}, 'SUCCESS', ${tx.json({ jobId: job.id })})
+      `;
+    });
+    return { ok: false, code: "MANUAL_ORDER", message: "Manual order moved to the admin delivery queue" };
+  }
+  if (order.status !== "DA_THANH_TOAN") {
+    await database()`update private.fulfillment_jobs set status = 'CANCELLED', last_error_code = 'ORDER_NOT_PAID', last_error_safe = 'Order is not in paid state', locked_at = null, locked_by = null, updated_at = now() where id = ${job.id}`;
+    return { ok: false, code: "ORDER_NOT_PAID", message: "Order is not in paid state" };
+  }
+  if (!order.provider_code || !order.shop_product_id || !order.provider_product_id) return finishSafeFailure(job, order, "INVALID_SNAPSHOT", "Order provider snapshot is incomplete");
+
+  // Wallet state is cached. Let the idempotent provider request verify the
+  // live balance so topping up can recover without a manual status refresh.
+  const readinessBlock = getProviderFulfillmentBlock(order, { ignoreWalletLow: true });
+  if (readinessBlock) {
+    return deferForAdmin(job, order, readinessBlock.code, readinessBlock.message);
+  }
+
+  await withTransaction(async (tx) => {
+    await tx`update private.fulfillment_jobs set request_started_at = now(), updated_at = now() where id = ${job.id} and status = 'PROCESSING'`;
+    await tx`insert into private.audit_logs (event_type, actor_type, order_id, outcome, metadata) values ('FULFILLMENT_STARTED', 'SYSTEM', ${order.id}, 'SUCCESS', ${tx.json({ attempt: job.attempts, worker: actor })})`;
+  });
+  try {
+    const adapter = getProductProviderAdapter(order.provider_code);
+    const result = await adapter.fulfillOrder({
+      orderId: order.id, orderCode: order.order_code, shopProductId: order.shop_product_id,
+      providerProductId: order.provider_product_id, providerCode: order.provider_code,
+      externalProductId: order.external_product_id, productName: order.product_name,
+      sellPrice: Number(order.sell_price), costPrice: Number(order.cost_price),
+      customerName: order.customer_name, customerContact: order.customer_contact,
+      idempotencyKey: job.idempotency_key,
+    });
+    const remainingBalance = readRemainingProviderBalance(result.rawResponse);
+    const actualProviderCost = readActualProviderCost(result.rawResponse);
+    if (actualProviderCost !== null) {
+      await database()`
+        update private.provider_products set cost_price = ${actualProviderCost}, updated_at = now()
+        where id = ${order.provider_product_id}
+          and cost_price is distinct from ${actualProviderCost}
+      `;
+    }
+    if (!result.success || !result.deliveryData) {
+      if (remainingBalance !== null) {
+        await database()`update private.providers set balance_status = ${remainingBalance > 0 ? "OK" : "LOW"}, updated_at = now() where id = ${order.provider_id}`;
+      }
+      if (isInsufficientProviderBalance(result.errorMessage, result.rawResponse)) {
+        return deferForAdmin(job, order, "INSUFFICIENT_PROVIDER_BALANCE", result.errorMessage ?? "Ví kho không đủ; cần admin xử lý.");
+      }
+      return finishSafeFailure(job, order, "PROVIDER_REJECTED", result.errorMessage ?? "Provider rejected the order");
+    }
+    const encrypted = encryptDeliveryData(result.deliveryData);
+    await withTransaction(async (tx) => {
+      const [updated] = await tx<Order[]>`
+        update private.orders set status = 'DA_GIAO_HANG', delivery_ciphertext = ${encrypted.ciphertext},
+          delivery_iv = ${encrypted.iv}, delivery_auth_tag = ${encrypted.authTag}, delivery_key_version = ${encrypted.keyVersion},
+          cost_price = ${actualProviderCost ?? Number(order.cost_price)}, api_result = null, note = null, updated_at = now()
+        where id = ${order.id} and status = 'DA_THANH_TOAN' returning *
+      `;
+      if (!updated) throw new Error("Order changed before delivery commit");
+      await tx`update private.fulfillment_jobs set status = 'SUCCESS', provider_order_id = ${result.providerOrderId ?? null}, response_received_at = now(), locked_at = null, locked_by = null, updated_at = now() where id = ${job.id} and status = 'PROCESSING'`;
+      await tx`update private.providers set consecutive_failures = 0, circuit_open_until = null, health_status = 'OK',
+        balance_status = ${remainingBalance === null ? "OK" : remainingBalance > 0 ? "OK" : "LOW"}, updated_at = now()
+        where id = ${order.provider_id}`;
+      await tx`insert into private.order_events (order_id, order_code, action, old_status, new_status, actor, metadata) values (${order.id}, ${order.order_code}, 'FULFILLMENT_SUCCESS', 'DA_THANH_TOAN', 'DA_GIAO_HANG', ${actor}, ${tx.json({ providerOrderId: result.providerOrderId ?? null })})`;
+      await tx`insert into private.audit_logs (event_type, actor_type, order_id, outcome, metadata) values ('FULFILLMENT_SUCCESS', 'SYSTEM', ${order.id}, 'SUCCESS', ${tx.json({ providerOrderId: result.providerOrderId ?? null })})`;
+    });
+    return { ok: true, status: "SUCCESS", message: "Order delivered" };
+  } catch (error) {
+    return finishUnknown(job, order, error);
+  }
+}
+
+export async function retryFulfillmentJob(orderCode: string, actor = "ADMIN") {
+  return withTransaction(async (tx) => {
+    const [order] = await tx<(Order & ProviderFulfillmentState)[]>`
+      select o.*, p.code as provider_code, p.is_active as provider_is_active,
+        p.health_status as provider_health_status, p.balance_status as provider_balance_status,
+        p.circuit_open_until as provider_circuit_open_until,
+        coalesce(pp.raw_data->>'api_enabled', 'true') as provider_api_enabled
+      from private.orders o
+      left join private.providers p on p.id = o.provider_id
+      left join private.provider_products pp on pp.id = o.provider_product_id
+      where o.order_code = ${orderCode}
+      for update of o
+    `;
+    if (!order) return { ok: false, code: "ORDER_NOT_FOUND", message: "Order not found" };
+    if (order.status === "DA_GIAO_HANG") return { ok: false, code: "ALREADY_DELIVERED", message: "Delivered orders cannot be retried" };
+    if (order.fulfillment_type === "MANUAL" || order.provider_code === "OWN_STORE") {
+      return { ok: false, code: "MANUAL_ORDER", message: "Đơn này chỉ giao thủ công." };
+    }
+    if (order.payment_status !== "PAID" || !order.paid_at) return { ok: false, code: "ORDER_NOT_PAID", message: "Payment is not confirmed" };
+    const fulfillmentBlock = getProviderFulfillmentBlock(order, { ignoreWalletLow: true });
+    if (fulfillmentBlock) {
+      return { ok: false, code: fulfillmentBlock.code, message: fulfillmentBlock.message };
+    }
+
+    let [job] = await tx<FulfillmentJob[]>`
+      select * from private.fulfillment_jobs where order_id = ${order.id}
+      order by created_at desc limit 1 for update
+    `;
+    if (job?.status === "UNKNOWN") return { ok: false, code: "ADMIN_REVIEW_REQUIRED", message: "Kết quả từ kho chưa rõ; hãy đối soát hoặc giao thủ công." };
+    if (job?.status === "SUCCESS") return { ok: false, code: "ADMIN_REVIEW_REQUIRED", message: "Job đã thành công nhưng đơn chưa hoàn tất; cần đối soát." };
+    if (job && (job.status === "PENDING" || job.status === "PROCESSING")) {
+      return { ok: true, code: "ALREADY_QUEUED", message: "Đơn đã nằm trong hàng chờ giao tự động." };
+    }
+    if (job && job.attempts >= job.max_attempts) return { ok: false, code: "MAX_ATTEMPTS", message: "Đã hết số lần thử; hãy giao thủ công." };
+
+    if (!job) {
+      const providerCode = order.provider_code ?? "";
+      [job] = await tx<FulfillmentJob[]>`
+        insert into private.fulfillment_jobs (order_id, order_code, provider_code, idempotency_key, status, attempts, max_attempts, metadata)
+        values (${order.id}, ${order.order_code}, ${providerCode}, ${`fulfillment:${order.id}`}, 'PENDING', 0, ${MAX_ATTEMPTS}, ${tx.json({ queuedBy: actor })})
+        on conflict do nothing returning *
+      `;
+      if (!job) return { ok: false, code: "CREATE_FAILED", message: "Không thể tạo hàng chờ giao tự động." };
+    } else {
+      await tx`
+        update private.fulfillment_jobs set status = 'PENDING', next_attempt_at = now(),
+          locked_at = null, locked_by = null, last_error_code = null, last_error_safe = null, updated_at = now()
+        where id = ${job.id} and status in ('FAILED_SAFE', 'CANCELLED')
+      `;
+    }
+
+    await tx`update private.orders set status = 'DA_THANH_TOAN', note = null, updated_at = now() where id = ${order.id}`;
+    await tx`
+      insert into private.order_events (order_id, order_code, action, old_status, new_status, actor, metadata)
+      values (${order.id}, ${order.order_code}, 'ADMIN_FULFILLMENT_QUEUED', ${order.status}, 'DA_THANH_TOAN', 'ADMIN', ${tx.json({ actor, jobId: job.id })})
+    `;
+    await tx`insert into private.audit_logs (event_type, actor_type, order_id, outcome, metadata) values ('ADMIN_FULFILLMENT_RETRY', 'ADMIN', ${order.id}, 'SUCCESS', ${tx.json({ actor, attempt: job.attempts + 1 })})`;
+    return { ok: true, code: "RETRY_QUEUED", message: "Đã đưa đơn vào hàng chờ giao tự động." };
+  });
+}
