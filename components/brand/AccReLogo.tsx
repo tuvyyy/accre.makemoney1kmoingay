@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import Image from "next/image";
 
 type AccReLogoProps = {
   className?: string;
@@ -13,18 +14,18 @@ export function AccReMark({ className }: { className?: string }) {
     <span
       aria-hidden="true"
       className={cn(
-        "relative inline-grid shrink-0 place-items-center overflow-hidden rounded-full border bg-[#0e1421]",
-        "border-[#f3e9d6] shadow-[0_8px_28px_rgba(14,20,33,0.22)]",
+        "relative inline-grid shrink-0 place-items-center overflow-hidden rounded-full bg-[#0e1421]",
+        "shadow-[0_8px_28px_rgba(14,20,33,0.22)]",
         className,
       )}
     >
-      <span
-        className="relative -mt-0.5 text-[0.92em] font-semibold italic leading-none text-[#f3e9d6]"
-        style={{ fontFamily: "var(--font-store-serif)" }}
-      >
-        ar
-      </span>
-      <span className="absolute bottom-[28%] right-[18%] h-[14%] w-[14%] rounded-full bg-[#ff5a36]" />
+      <Image
+        alt=""
+        className="h-full w-full object-contain"
+        height={96}
+        src="/brand/acc-re-logo.png"
+        width={96}
+      />
     </span>
   );
 }

@@ -144,6 +144,7 @@ function balanceFromPayload(
     ["balance_text"],
     ["data", "balanceText"],
     ["data", "balance_text"],
+    ["data", "balance_display"],
     ["owner", "balance_text"],
   ]);
   const vndAmount = pickNumber(payload, [
@@ -267,6 +268,32 @@ function maskedBuyerBalanceEndpoint(baseUrl: string) {
   return endpoint.toString();
 }
 
+function buyerV2BalanceEndpoint(baseUrl: string, key: string) {
+  const endpoint = new URL(joinUrl(baseUrl, "/api/v2/telegram-buyer/balance"));
+  endpoint.searchParams.set("key", key);
+
+  return endpoint.toString();
+}
+
+function maskedBuyerV2BalanceEndpoint(baseUrl: string) {
+  const endpoint = new URL(joinUrl(baseUrl, "/api/v2/telegram-buyer/balance"));
+  endpoint.searchParams.set("key", "***");
+
+  return endpoint.toString();
+}
+
+function viotpBalanceEndpoint(baseUrl: string, token: string) {
+  const endpoint = new URL(joinUrl(baseUrl, "/users/balance"));
+  endpoint.searchParams.set("token", token);
+  return endpoint.toString();
+}
+
+function maskedViotpBalanceEndpoint(baseUrl: string) {
+  const endpoint = new URL(joinUrl(baseUrl, "/users/balance"));
+  endpoint.searchParams.set("token", "***");
+  return endpoint.toString();
+}
+
 export async function getProviderBalances(): Promise<ProviderBalance[]> {
   const balances = await Promise.all([
     checkBalance({
@@ -339,6 +366,42 @@ export async function getProviderBalances(): Promise<ProviderBalance[]> {
           ? undefined
           : "Thiếu GPT_GIA_RE_API_KEY hoặc kho đang tắt",
       name: "GPT Giá Rẻ",
+    }),
+    checkBalance({
+      code: "HIT_MEOW",
+      displayEndpoint: maskedBuyerV2BalanceEndpoint(env.hitMeowApiBaseUrl),
+      endpoint: env.hitMeowApiKey
+        ? buyerV2BalanceEndpoint(env.hitMeowApiBaseUrl, env.hitMeowApiKey)
+        : joinUrl(env.hitMeowApiBaseUrl, "/api/v2/telegram-buyer/balance"),
+      missingMessage:
+        env.hitMeowApiEnabled && env.hitMeowApiKey
+          ? undefined
+          : "Thiếu HIT_MEOW_API_KEY hoặc kho đang tắt",
+      name: "Hit Meow",
+    }),
+    checkBalance({
+      code: "LEHAI_PREMIUM",
+      endpoint: joinUrl(env.lehaiPremiumApiBaseUrl, "/api/telegram-buyer/balance"),
+      init: env.lehaiPremiumApiKey
+        ? { headers: { "X-API-Key": env.lehaiPremiumApiKey } }
+        : undefined,
+      missingMessage:
+        env.lehaiPremiumApiEnabled && env.lehaiPremiumApiKey
+          ? undefined
+          : "Thieu LEHAI_PREMIUM_API_KEY hoac kho dang tat",
+      name: "LeHaiPremium",
+    }),
+    checkBalance({
+      code: "VIOTP",
+      displayEndpoint: maskedViotpBalanceEndpoint(env.viotpApiBaseUrl),
+      endpoint: env.viotpApiToken
+        ? viotpBalanceEndpoint(env.viotpApiBaseUrl, env.viotpApiToken)
+        : joinUrl(env.viotpApiBaseUrl, "/users/balance"),
+      missingMessage:
+        env.viotpApiEnabled && env.viotpApiToken
+          ? undefined
+          : "Thiếu VIOTP_API_TOKEN hoặc dịch vụ đang tắt",
+      name: "VIOTP - SIM Việt Nam",
     }),
     checkBalance({
       code: "BLACKHATWORLD",

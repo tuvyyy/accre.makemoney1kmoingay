@@ -54,6 +54,7 @@ function providerColor(code: string) {
     GPT_GIA_RE: "#06b6d4",
     HATDE: "#f97316",
     HSOULZ: "#0284c7",
+    HIT_MEOW: "#be123c",
     OWN_STORE: "#db2777",
     QUAN_CANBOSO: "#7c3aed",
     VH_CANBOSO: "#0f766e",

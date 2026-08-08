@@ -1,0 +1,734 @@
+.loadingTheme {
+  --loader-background: #17130f;
+  --loader-surface: #211a14;
+  --loader-gold: #b8955b;
+  --loader-gold-light: #d0ae72;
+  --loader-paper: #ead9ba;
+  --loader-text: #f1e5cf;
+  --loader-muted: #b9a68b;
+}
+
+.globalOverlay {
+  position: fixed;
+  z-index: 80;
+  inset: 0;
+  display: grid;
+  min-width: 0;
+  min-height: 100dvh;
+  place-items: center;
+  overflow: clip;
+  padding:
+    max(32px, env(safe-area-inset-top))
+    max(24px, env(safe-area-inset-right))
+    max(32px, env(safe-area-inset-bottom))
+    max(24px, env(safe-area-inset-left));
+  isolation: isolate;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(184, 149, 91, 0.09), transparent 34rem),
+    rgba(23, 19, 15, 0.97);
+  color: var(--loader-text);
+  animation: overlayEnter 280ms ease-out both;
+}
+
+.initialLoaderGate {
+  position: fixed;
+  z-index: 9999;
+  inset: 0;
+  pointer-events: auto;
+  opacity: 1;
+  transition: opacity 240ms ease;
+}
+
+.initialLoaderGate .globalOverlay {
+  z-index: 9999;
+}
+
+.initialLoaderGateLeaving {
+  pointer-events: none;
+  opacity: 0;
+}
+
+.globalOverlay::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  content: "";
+  pointer-events: none;
+  opacity: 0.032;
+  background-image:
+    repeating-radial-gradient(circle at 12% 18%, currentColor 0 0.45px, transparent 0.7px 4px),
+    repeating-radial-gradient(circle at 78% 64%, currentColor 0 0.35px, transparent 0.65px 5px);
+  background-size: 23px 19px, 29px 31px;
+}
+
+.loaderFrame {
+  --frame-inset: 8px;
+  z-index: 81;
+  opacity: 0.22;
+  animation: loaderFrameEnter 420ms ease-out both;
+}
+
+.globalStatus {
+  position: relative;
+  z-index: 83;
+  display: grid;
+  width: min(360px, 100%);
+  justify-items: center;
+  text-align: center;
+}
+
+.sealStage {
+  position: relative;
+  display: grid;
+  width: clamp(132px, 11vw, 168px);
+  aspect-ratio: 1;
+  place-items: center;
+}
+
+.sealRing,
+.sealRingInner {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.sealRing {
+  inset: 0;
+  border: 1px solid rgba(208, 174, 114, 0.58);
+  animation: ringTurn 9s linear infinite;
+}
+
+.sealRing::before,
+.sealRing::after {
+  position: absolute;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--loader-gold);
+  background: var(--loader-background);
+  content: "";
+  transform: translateY(-50%) rotate(45deg);
+}
+
+.sealRing::before {
+  left: -5px;
+}
+
+.sealRing::after {
+  right: -5px;
+}
+
+.sealRingInner {
+  inset: 12px;
+  border: 1px dashed rgba(184, 149, 91, 0.42);
+  animation: ringTurnReverse 12s linear infinite;
+}
+
+.sealBadge {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  width: clamp(96px, 7.5vw, 128px);
+  aspect-ratio: 1;
+  place-items: center;
+  border: 1px solid rgba(208, 174, 114, 0.78);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 48% 38%, rgba(208, 174, 114, 0.13), transparent 58%),
+    var(--loader-surface);
+  box-shadow:
+    inset 0 0 0 5px var(--loader-surface),
+    inset 0 0 0 6px rgba(184, 149, 91, 0.26),
+    0 18px 38px rgba(0, 0, 0, 0.36);
+  color: var(--loader-paper);
+  font-family: var(--font-vintage-heading), Georgia, serif;
+  font-size: clamp(1.65rem, 3vw, 2.25rem);
+  font-style: italic;
+  letter-spacing: 0;
+  animation: sealFloat 2.3s ease-in-out infinite;
+}
+
+.sealBadge::after {
+  position: absolute;
+  inset: 9px;
+  border: 1px solid rgba(208, 174, 114, 0.22);
+  border-radius: inherit;
+  content: "";
+}
+
+.sealShadow {
+  position: absolute;
+  z-index: 1;
+  bottom: 3px;
+  width: 66%;
+  height: 14px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.42);
+  filter: blur(7px);
+  transform: scaleX(0.86);
+  animation: shadowBreathe 2.3s ease-in-out infinite;
+}
+
+.loadingMessage {
+  margin: 24px 0 0;
+  color: var(--loader-paper);
+  font-family: var(--font-vintage-heading), Georgia, serif;
+  font-size: clamp(1rem, 1.8vw, 1.22rem);
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.loadingDots {
+  display: inline-flex;
+  width: 1.5em;
+  justify-content: flex-start;
+  padding-left: 0.12em;
+}
+
+.loadingDots span {
+  opacity: 0.2;
+  animation: dotBlink 1.8s ease-in-out infinite;
+}
+
+.loadingDots span:nth-child(2) {
+  animation-delay: 180ms;
+}
+
+.loadingDots span:nth-child(3) {
+  animation-delay: 360ms;
+}
+
+.loadingNote {
+  margin: 8px 0 0;
+  color: var(--loader-muted);
+  font-family: var(--font-vintage-mono), Consolas, monospace;
+  font-size: 0.67rem;
+  line-height: 1.5;
+  text-transform: uppercase;
+}
+
+.inlineLoader {
+  position: relative;
+  display: inline-block;
+  width: var(--inline-loader-size, 17px);
+  height: var(--inline-loader-size, 17px);
+  flex: 0 0 auto;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  color: currentColor;
+  animation: inlineSealTurn 1.5s linear infinite;
+}
+
+.inlineLoader::before,
+.inlineLoader::after {
+  position: absolute;
+  content: "";
+}
+
+.inlineLoader::before {
+  inset: 3px;
+  border: 1px dashed currentColor;
+  border-radius: 50%;
+  opacity: 0.65;
+}
+
+.inlineLoader::after {
+  top: -2px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 1px;
+  background: currentColor;
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.compactSealStage {
+  position: relative;
+  display: grid;
+  aspect-ratio: 1;
+  place-items: center;
+  color: var(--loader-paper);
+}
+
+.compactSealBadge {
+  width: 62%;
+  font-size: clamp(1.1rem, 3.5vw, 1.7rem);
+}
+
+.compactSealShadow {
+  bottom: 2%;
+}
+
+.skeletonSurface {
+  min-height: 100dvh;
+  overflow-x: clip;
+  padding:
+    max(74px, env(safe-area-inset-top))
+    max(24px, env(safe-area-inset-right))
+    max(74px, env(safe-area-inset-bottom))
+    max(24px, env(safe-area-inset-left));
+  background:
+    radial-gradient(circle at 50% 8%, rgba(184, 149, 91, 0.09), transparent 34rem),
+    var(--loader-background);
+}
+
+.skeletonContainer {
+  width: min(1180px, 100%);
+  margin-inline: auto;
+}
+
+.skeletonHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: clamp(34px, 5vw, 60px);
+}
+
+.skeletonBrand,
+.skeletonNav,
+.skeletonBlock,
+.skeletonLine,
+.skeletonButton,
+.skeletonBadge {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  background: rgba(234, 217, 186, 0.12);
+}
+
+.skeletonBrand::after,
+.skeletonNav::after,
+.skeletonBlock::after,
+.skeletonLine::after,
+.skeletonButton::after,
+.skeletonBadge::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: linear-gradient(
+    100deg,
+    transparent 20%,
+    rgba(234, 217, 186, 0.08) 48%,
+    transparent 76%
+  );
+  transform: translateX(-105%);
+  animation: skeletonShimmer 2.2s ease-in-out infinite;
+}
+
+.skeletonBrand {
+  width: 104px;
+  height: 30px;
+  border-radius: 4px;
+}
+
+.skeletonNav {
+  width: 210px;
+  height: 36px;
+  border-radius: 5px;
+}
+
+.skeletonHero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 0.32fr);
+  gap: clamp(30px, 7vw, 96px);
+  align-items: end;
+  margin-bottom: clamp(40px, 6vw, 72px);
+}
+
+.skeletonHeroCopy {
+  display: grid;
+  gap: 15px;
+}
+
+.skeletonLine {
+  height: 13px;
+  border-radius: 3px;
+}
+
+.skeletonLineShort {
+  width: 28%;
+}
+
+.skeletonLineMedium {
+  width: 62%;
+}
+
+.skeletonLineLong {
+  width: 88%;
+}
+
+.skeletonHeading {
+  height: clamp(58px, 7vw, 92px);
+  width: min(650px, 92%);
+  border-radius: 6px;
+}
+
+.skeletonSummary {
+  height: 118px;
+  border: 1px solid rgba(184, 149, 91, 0.26);
+  border-radius: 8px;
+  background: rgba(33, 26, 20, 0.72);
+}
+
+.skeletonToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 22px;
+}
+
+.skeletonToolbarTitle {
+  width: 250px;
+  height: 34px;
+  border-radius: 4px;
+}
+
+.skeletonToolbarSearch {
+  width: min(380px, 42vw);
+  height: 44px;
+  border-radius: 6px;
+}
+
+.skeletonGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(18px, 2vw, 28px);
+}
+
+.productSkeletonCard {
+  display: flex;
+  min-width: 0;
+  min-height: 470px;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgba(184, 149, 91, 0.62);
+  border-radius: 10px;
+  background: #dfceb0;
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.16);
+}
+
+.productSkeletonMedia {
+  position: relative;
+  display: flex;
+  height: 205px;
+  align-items: flex-start;
+  flex: 0 0 auto;
+  border-bottom: 1px solid rgba(184, 149, 91, 0.48);
+  background: #cdbb9c;
+  padding: 14px;
+}
+
+.productSkeletonBody {
+  display: flex;
+  min-height: 264px;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+}
+
+.productSkeletonFacts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+
+.productSkeletonFooter {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: auto;
+  padding-top: 18px;
+  border-top: 1px solid rgba(109, 92, 75, 0.24);
+}
+
+.productSkeletonFooter > div {
+  width: 46%;
+}
+
+.skeletonBadge {
+  width: 92px;
+  height: 23px;
+  border-radius: 4px;
+}
+
+.skeletonButton {
+  width: 72px;
+  height: 40px;
+  border-radius: 6px;
+}
+
+.detailSkeleton {
+  display: grid;
+  min-height: calc(100dvh - 148px);
+  grid-template-columns: minmax(0, 1.08fr) minmax(360px, 0.92fr);
+  overflow: hidden;
+  border: 1px solid rgba(184, 149, 91, 0.4);
+  border-radius: 10px;
+  background: var(--loader-surface);
+}
+
+.detailSkeletonColumn {
+  display: grid;
+  align-content: start;
+  gap: 22px;
+  padding: clamp(28px, 5vw, 64px);
+}
+
+.detailSkeletonColumn:first-child {
+  border-right: 1px solid rgba(184, 149, 91, 0.28);
+}
+
+.detailSkeletonArt {
+  min-height: 290px;
+  border: 1px solid rgba(184, 149, 91, 0.22);
+  border-radius: 8px;
+}
+
+.orderSkeletonList {
+  display: grid;
+  gap: 1px;
+  margin-top: 28px;
+  overflow: hidden;
+  border: 1px solid rgba(184, 149, 91, 0.32);
+  border-radius: 8px;
+  background: rgba(184, 149, 91, 0.18);
+}
+
+.orderSkeletonRow {
+  display: grid;
+  min-height: 86px;
+  grid-template-columns: 1.1fr 2fr 0.8fr 0.7fr;
+  gap: 20px;
+  align-items: center;
+  padding: 18px;
+  background: var(--loader-surface);
+}
+
+@keyframes overlayEnter {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes loaderFrameEnter {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 0.22;
+  }
+}
+
+@keyframes sealFloat {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-1.5deg);
+  }
+
+  50% {
+    transform: translateY(-6px) rotate(1.5deg);
+  }
+}
+
+@keyframes shadowBreathe {
+  0%,
+  100% {
+    opacity: 0.48;
+    transform: scaleX(0.84);
+  }
+
+  50% {
+    opacity: 0.3;
+    transform: scaleX(0.7);
+  }
+}
+
+@keyframes ringTurn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ringTurnReverse {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@keyframes inlineSealTurn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes dotBlink {
+  0%,
+  65%,
+  100% {
+    opacity: 0.2;
+    transform: translateY(0);
+  }
+
+  35% {
+    opacity: 1;
+    transform: translateY(-1px);
+  }
+}
+
+@keyframes skeletonShimmer {
+  45%,
+  100% {
+    transform: translateX(105%);
+  }
+}
+
+@media (max-width: 1023px) {
+  .loaderFrame {
+    --frame-inset: 6px;
+  }
+
+  .sealStage {
+    width: clamp(118px, 15vw, 146px);
+  }
+
+  .sealBadge {
+    width: clamp(82px, 11vw, 104px);
+  }
+
+  .skeletonGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .detailSkeleton {
+    min-height: auto;
+    grid-template-columns: 1fr;
+  }
+
+  .detailSkeletonColumn:first-child {
+    border-right: 0;
+    border-bottom: 1px solid rgba(184, 149, 91, 0.28);
+  }
+}
+
+@media (max-width: 767px) {
+  .globalOverlay {
+    padding:
+      max(72px, env(safe-area-inset-top))
+      max(22px, env(safe-area-inset-right))
+      max(72px, env(safe-area-inset-bottom))
+      max(22px, env(safe-area-inset-left));
+  }
+
+  .loaderFrame {
+    --frame-inset: 5px;
+  }
+
+  .sealStage {
+    width: clamp(108px, 31vw, 126px);
+  }
+
+  .sealBadge {
+    width: clamp(72px, 23vw, 90px);
+  }
+
+  .loadingMessage {
+    margin-top: 18px;
+    font-size: 1rem;
+  }
+
+  .skeletonSurface {
+    padding:
+      max(70px, env(safe-area-inset-top))
+      max(22px, env(safe-area-inset-right))
+      max(74px, env(safe-area-inset-bottom))
+      max(22px, env(safe-area-inset-left));
+  }
+
+  .skeletonNav {
+    width: 112px;
+  }
+
+  .skeletonHero {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  .skeletonSummary {
+    height: 84px;
+  }
+
+  .skeletonToolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .skeletonToolbarSearch {
+    width: 100%;
+  }
+
+  .skeletonGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .productSkeletonCard {
+    min-height: 440px;
+  }
+
+  .orderSkeletonRow {
+    grid-template-columns: 1fr;
+    gap: 11px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .globalOverlay,
+  .loaderFrame {
+    animation-duration: 1ms;
+  }
+
+  .sealBadge,
+  .sealRing,
+  .sealRingInner,
+  .sealShadow,
+  .inlineLoader {
+    animation: none;
+  }
+
+  .sealBadge {
+    transform: none;
+  }
+
+  .loadingDots span {
+    animation: reducedPulse 2.4s ease-in-out infinite;
+  }
+
+  .skeletonBrand::after,
+  .skeletonNav::after,
+  .skeletonBlock::after,
+  .skeletonLine::after,
+  .skeletonButton::after,
+  .skeletonBadge::after {
+    animation: reducedPulse 2.4s ease-in-out infinite;
+    transform: none;
+  }
+}
+
+@keyframes reducedPulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+
+  50% {
+    opacity: 0.7;
+  }
+}

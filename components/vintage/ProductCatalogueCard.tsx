@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowRight, Flag } from "lucide-react";
-import Link from "next/link";
-import { ProductArtwork } from "@/components/shop/ProductArtwork";
-import { formatCurrency } from "@/lib/utils";
+import {
+  EnvelopeProductCard,
+  type EnvelopeProduct,
+} from "@/components/products/EnvelopeProductCard";
+import { resolveProductArtwork } from "@/components/shop/ProductArtwork";
 import { displayWarrantyPolicy } from "@/lib/warranty";
 import type { Product } from "@/types";
 
@@ -16,100 +17,86 @@ export type VintageProductPresentation = Product & {
   originalPrice: number;
 };
 
-function getStatusLabel(product: Product) {
-  if (product.stock_status === "OUT_OF_STOCK") return "Hết hàng";
-  if (product.stock_status === "DISABLED") return "Tạm ngưng";
-  if (product.stock_status === "CONTACT") return "Liên hệ";
-  return "Còn hàng";
+function getDeliveryLabel(product: Product) {
+  if (
+    product.stock_status === "OUT_OF_STOCK" ||
+    product.stock_status === "DISABLED"
+  ) {
+    return "Hết hàng";
+  }
+  if (product.stock_status === "CONTACT") return "Admin giao";
+  return product.fulfillment_type === "API" ? "Giao tự động" : "Shop giao";
 }
 
-function getDeliveryLabel(product: Product) {
-  if (product.stock_status === "CONTACT") return "Admin giao";
-  return product.fulfillment_type === "API" ? "Tự động" : "Shop giao";
+function getDurationLabel(product: VintageProductPresentation) {
+  const source = product.name
+    .replace(/\b(bảo hành|warranty)\b.*$/iu, "")
+    .trim();
+  const match = source.match(
+    /(\d+(?:[.,]\d+)?)\s*(giờ|hour|hours|h|ngày|day|days|d|tháng|thang|month|months|năm|nam|year|years)(?=\s|$|[),./+\-])/iu,
+  );
+
+  if (!match) return undefined;
+
+  const amount = match[1].replace(",", ".");
+  const unit = match[2].toLocaleLowerCase("vi-VN");
+  if (["giờ", "hour", "hours", "h"].includes(unit)) return `${amount} giờ`;
+  if (["ngày", "day", "days", "d"].includes(unit)) return `${amount} ngày`;
+  if (["tháng", "thang", "month", "months"].includes(unit)) {
+    return `${amount} tháng`;
+  }
+  return `${amount} năm`;
+}
+
+function getEnvelopeStatus(product: Product): EnvelopeProduct["status"] {
+  if (
+    product.stock_status === "OUT_OF_STOCK" ||
+    product.stock_status === "DISABLED"
+  ) {
+    return "unavailable";
+  }
+  if (product.stock_status === "CONTACT") return "contact";
+  return "available";
+}
+
+function getCategoryTag(category: string) {
+  const normalized = category.toLocaleLowerCase("vi-VN");
+  if (normalized.includes("mail")) return "DIGITAL MAIL";
+  if (normalized.includes("ai")) return "AI SERVICE";
+  if (normalized.includes("design")) return "DESIGN TOOL";
+  return "DIGITAL ACCESS";
 }
 
 export function ProductCatalogueCard({
+  attention = false,
   onView,
   product,
 }: {
+  attention?: boolean;
   onView: (product: VintageProductPresentation) => void;
   product: VintageProductPresentation;
 }) {
-  const warranty = displayWarrantyPolicy(product.warranty_policy) || "Theo mô tả";
-  const unavailable = product.stock_status === "OUT_OF_STOCK" || product.stock_status === "DISABLED";
-  const discount = product.originalPrice > product.sell_price && product.originalPrice > 0
-    ? Math.round(((product.originalPrice - product.sell_price) / product.originalPrice) * 100)
-    : 0;
-
-  function openProduct() {
-    onView(product);
-  }
+  const artwork = resolveProductArtwork(product);
+  const warranty = displayWarrantyPolicy(product.warranty_policy);
 
   return (
-    <article
-      aria-label={`Xem chi tiết ${product.name}`}
-      className={`vintage-product-card${unavailable ? " vintage-product-card--unavailable" : ""}`}
-      onClick={openProduct}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          openProduct();
-        }
+    <EnvelopeProductCard
+      attention={attention}
+      onOpen={() => onView(product)}
+      product={{
+        id: product.id,
+        name: product.name,
+        category: product.displayCategory,
+        duration: getDurationLabel(product),
+        price: product.sell_price,
+        image: artwork.src,
+        imageKind: artwork.kind,
+        status: getEnvelopeStatus(product),
+        warranty: warranty || undefined,
+        delivery: getDeliveryLabel(product),
+        featured: Boolean(product.is_featured),
+        tag: getCategoryTag(product.displayCategory),
       }}
-      role="button"
-      style={{ "--warehouse-accent": product.warehouse_color ?? product.displayHue } as React.CSSProperties}
-      tabIndex={0}
-    >
-      <div className="vintage-product-card__media">
-        <ProductArtwork product={{ ...product, warehouse_color: product.displayHue }} tone="media" />
-        <span className="vintage-product-card__badge">
-          {product.is_featured ? <Flag aria-hidden="true" size={10} /> : null}
-          {product.is_featured ? " Bán chạy" : product.displayTag || "Digital access"}
-        </span>
-      </div>
-
-      <div className="vintage-product-card__body">
-        <div className="vintage-product-card__eyebrow">{product.displayCategory}</div>
-        <h3 className="vintage-product-card__title">{product.name}</h3>
-
-        <dl className="vintage-product-card__facts">
-          <div className="vintage-product-card__fact">
-            <dt>Tình trạng</dt>
-            <dd>{getStatusLabel(product)}</dd>
-          </div>
-          <div className="vintage-product-card__fact">
-            <dt>Giao hàng</dt>
-            <dd>{getDeliveryLabel(product)}</dd>
-          </div>
-          <div className="vintage-product-card__fact">
-            <dt>Bảo hành</dt>
-            <dd title={warranty}>{warranty}</dd>
-          </div>
-          <div className="vintage-product-card__fact">
-            <dt>Thời hạn</dt>
-            <dd title={product.displayNote}>{product.displayNote}</dd>
-          </div>
-        </dl>
-
-        <div className="vintage-product-card__footer">
-          <div>
-            <div className="vintage-product-card__price">{formatCurrency(product.sell_price)}</div>
-            <div className="vintage-product-card__compare">
-              {product.originalPrice > 0 ? <s>{formatCurrency(product.originalPrice)}</s> : <span>Giá niêm yết</span>}
-              {discount > 0 ? <span className="vintage-product-card__discount">-{discount}%</span> : null}
-            </div>
-          </div>
-
-          <Link
-            className={`vintage-product-card__cta${unavailable ? " vintage-product-card__cta--disabled" : ""}`}
-            href={`/checkout/${product.slug}`}
-            onClick={(event) => event.stopPropagation()}
-          >
-            {product.stock_status === "DISABLED" ? "Tạm ngưng" : product.stock_status === "OUT_OF_STOCK" ? "Hết" : "Mua"}
-            <ArrowRight aria-hidden="true" size={14} />
-          </Link>
-        </div>
-      </div>
-    </article>
+    />
   );
 }

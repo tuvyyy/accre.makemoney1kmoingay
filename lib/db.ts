@@ -63,6 +63,8 @@ function warehousePresentation(code: string | null) {
   if (normalized.includes("canboso")) return { color: "#16a34a", label: "Kho Cần Bổ Số" };
   if (normalized.includes("blackhatworld") || normalized === "bhw") return { color: "#94a3b8", label: "Kho BHW" };
   if (normalized.includes("hsoulz")) return { color: "#0284c7", label: "Kho HSoulz" };
+  if (normalized === "lehai_premium") return { color: "#b99b6d", label: "Kho LeHaiPremium" };
+  if (normalized === "viotp") return { color: "#8c4037", label: "SIM Việt Nam" };
   return { color: "#64748b", label: "Kho khác" };
 }
 
@@ -118,6 +120,23 @@ export function toPublicProductResponse(product: Product) {
 }
 
 export function toPublicOrder(order: Order, includeDelivery = false): PublicOrder {
+  const progressRaw = order.status === "DANG_XU_LY"
+    && order.delivery_data?.type === "VIOTP_WAITING"
+    && order.delivery_data.raw
+    && typeof order.delivery_data.raw === "object"
+    && !Array.isArray(order.delivery_data.raw)
+      ? order.delivery_data.raw as Record<string, unknown>
+      : null;
+  const progressPhone = String(progressRaw?.phone_number ?? "").replace(/\D/g, "");
+  const fulfillmentProgress = includeDelivery && /^0\d{9}$/.test(progressPhone)
+    ? {
+        type: "VIOTP_WAITING" as const,
+        phone_number: progressPhone,
+        country_iso: "VN" as const,
+        service_name: String(progressRaw?.service_name ?? "Thuê SIM OTP"),
+        message: "Dùng số này để yêu cầu OTP. Trang sẽ tự cập nhật khi mã về.",
+      }
+    : null;
   return {
     order_code: order.order_code,
     customer_name: order.customer_name,
@@ -135,6 +154,7 @@ export function toPublicOrder(order: Order, includeDelivery = false): PublicOrde
     paid_amount: order.paid_amount ?? null,
     paid_at: order.paid_at ?? null,
     delivery_data: includeDelivery && order.status === "DA_GIAO_HANG" ? order.delivery_data : null,
+    fulfillment_progress: fulfillmentProgress,
     created_at: order.created_at,
     updated_at: order.updated_at,
   };
@@ -443,14 +463,18 @@ export async function getPublicOrderByCode(code: string, authorization?: { custo
     validToken = Boolean(token?.valid);
   }
   const canReadDelivery = ownsOrder || validToken;
-  const authorizedOrder = canReadDelivery && order.status === "DA_GIAO_HANG" ? await getOrderByCode(code, true) : order;
+  const authorizedOrder = canReadDelivery && ["DA_GIAO_HANG", "DANG_XU_LY"].includes(order.status)
+    ? await getOrderByCode(code, true)
+    : order;
   return authorizedOrder ? toPublicOrder(authorizedOrder, canReadDelivery) : null;
 }
 
 export async function getAccountOrdersForCustomer(customerId: string) {
   if (!hasDatabaseConfig()) return [];
   const rows = await database()<EncryptedOrderRow[]>`select * from private.orders where customer_id = ${customerId} order by created_at desc limit 100`;
-  return rows.map((row) => normalizeOrder(row, row.status === "DA_GIAO_HANG")).map((order) => toPublicOrder(order, true));
+  return rows
+    .map((row) => normalizeOrder(row, ["DA_GIAO_HANG", "DANG_XU_LY"].includes(row.status)))
+    .map((order) => toPublicOrder(order, true));
 }
 
 export async function getAdminOrderByCode(code: string) {

@@ -97,6 +97,20 @@ describe("security boundaries", () => {
     expect(security).toContain('VH_CANBOSO: new Set(["canboso.com"])');
   });
 
+  it("keeps the Hit Meow key server-only and allowlists its host", () => {
+    const env = read("lib/env.ts");
+    const providers = read("lib/product-providers/index.ts");
+    const security = read("lib/product-providers/security.ts");
+    expect(env).toContain("process.env.HIT_MEOW_API_KEY");
+    expect(env).not.toContain(["NEXT_PUBLIC", "HIT_MEOW_API_KEY"].join("_"));
+    expect(providers).toContain('normalized === "HIT_MEOW"');
+    expect(security).toContain('HIT_MEOW: new Set(["canboso.com"])');
+    expect(env).toContain("process.env.LEHAI_PREMIUM_API_KEY");
+    expect(env).not.toContain(["NEXT_PUBLIC", "LEHAI_PREMIUM_API_KEY"].join("_"));
+    expect(providers).toContain('normalized === "LEHAI_PREMIUM"');
+    expect(security).toContain('LEHAI_PREMIUM: new Set(["api.lehaipremium.me"])');
+  });
+
   it("does not authorize delivery with order code alone", () => {
     const db = read("lib/db.ts");
     expect(db).toContain('order.payment_provider === "ADMIN_MANUAL"');

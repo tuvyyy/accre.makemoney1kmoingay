@@ -3,7 +3,6 @@
 import {
   ArrowRight,
   ArrowUp,
-  LoaderCircle,
   MessageCircle,
   PackageSearch,
   Search,
@@ -11,13 +10,17 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
+  useCallback,
   useEffect,
   useMemo,
   useState,
+  useTransition,
   type FormEvent,
   type ReactNode,
 } from "react";
 import { useLiveProducts } from "@/components/shop/useLiveProducts";
+import { InlineLoader } from "@/components/loading/InlineLoader";
+import { ProductGridSkeleton } from "@/components/loading/ProductSkeleton";
 import { ProductCatalogueCard, type VintageProductPresentation } from "@/components/vintage/ProductCatalogueCard";
 import { ProductDetailDrawer } from "@/components/vintage/ProductDetailDrawer";
 import { VintageHeader } from "@/components/vintage/VintageHeader";
@@ -119,14 +122,16 @@ export function MagazineProductsPage({
   products: Product[];
   support: PaymentSettings;
 }) {
-  const { isRefreshing, products: liveProducts, status: liveStatus } = useLiveProducts(products);
+  const { products: liveProducts, status: liveStatus } = useLiveProducts(products);
   const router = useRouter();
+  const [isLookingUp, startLookup] = useTransition();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState(DEFAULT_CATEGORY);
   const [orderCode, setOrderCode] = useState("");
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<VintageProductPresentation | null>(null);
   const [sort, setSort] = useState("default");
+  const closeProductDetail = useCallback(() => setSelectedProduct(null), []);
 
   const displayProducts = useMemo(() => liveProducts.map(toDisplayProduct), [liveProducts]);
   const categories = useMemo(() => {
@@ -200,7 +205,9 @@ export function MagazineProductsPage({
   function lookupOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const normalizedCode = orderCode.trim();
-    if (normalizedCode) router.push(`/order/${encodeURIComponent(normalizedCode)}`);
+    if (normalizedCode) {
+      startLookup(() => router.push(`/order/${encodeURIComponent(normalizedCode)}`));
+    }
   }
 
   return (
@@ -213,13 +220,6 @@ export function MagazineProductsPage({
       }
       overlay={
         <>
-          {isRefreshing ? (
-            <div aria-live="polite" className="vintage-refresh">
-              <LoaderCircle aria-hidden="true" className="animate-spin" size={14} />
-              Đang cập nhật danh mục
-            </div>
-          ) : null}
-
           <button
             aria-label="Cuộn lên đầu trang"
             className={`vintage-scroll-top${showScrollTop ? "" : " vintage-scroll-top--hidden"}`}
@@ -235,7 +235,8 @@ export function MagazineProductsPage({
           </button>
 
           <ProductDetailDrawer
-            onClose={() => setSelectedProduct(null)}
+            key={selectedProduct?.id ?? "closed-product-detail"}
+            onClose={closeProductDetail}
             product={selectedProduct}
           />
         </>
@@ -271,12 +272,19 @@ export function MagazineProductsPage({
 
         <section className="vintage-catalogue" id="products">
           <div className="customerContainer">
-            <div className="vintage-catalogue__toolbar">
-              <div>
+            <div className="vintage-catalogue__intro-row">
+              <div className="vintage-catalogue__identity">
                 <div className="vintage-kicker">Antique product catalogue</div>
-                <h2 className="vintage-section-title">Chọn tài khoản phù hợp</h2>
+                <h2 className="vintage-catalogue__title">Chọn tài khoản phù hợp</h2>
               </div>
 
+              <div aria-live="polite" className="vintage-catalogue__count">
+                <strong>{list.length}</strong>
+                <span>sản phẩm phù hợp</span>
+              </div>
+            </div>
+
+            <div className="vintage-catalogue__control-panel">
               <div className="vintage-search">
                 <Search aria-hidden="true" size={17} />
                 <input
@@ -291,9 +299,21 @@ export function MagazineProductsPage({
                   </button>
                 ) : null}
               </div>
+
+              <select
+                aria-label="Sắp xếp sản phẩm"
+                className="vintage-sort"
+                onChange={(event) => setSort(event.target.value)}
+                value={sort}
+              >
+                <option value="default">Ưu tiên</option>
+                <option value="newest">Mới nhất</option>
+                <option value="price_asc">Giá tăng dần</option>
+                <option value="price_desc">Giá giảm dần</option>
+              </select>
             </div>
 
-            <div className="vintage-catalogue__filters">
+            <div className="vintage-catalogue__filter-row">
               <div className="vintage-catalogue__tabs" role="tablist" aria-label="Danh mục">
                 {categories.map((item) => (
                   <button
@@ -310,30 +330,16 @@ export function MagazineProductsPage({
                   </button>
                 ))}
               </div>
-
-              <select
-                aria-label="Sắp xếp sản phẩm"
-                className="vintage-sort"
-                onChange={(event) => setSort(event.target.value)}
-                value={sort}
-              >
-                <option value="default">Ưu tiên</option>
-                <option value="newest">Mới nhất</option>
-                <option value="price_asc">Giá tăng dần</option>
-                <option value="price_desc">Giá giảm dần</option>
-              </select>
             </div>
 
-            <div className="vintage-result-row">
-              <span>{list.length} sản phẩm phù hợp</span>
-              <span className="vintage-mono">Chọn phiếu hàng để xem chi tiết</span>
-            </div>
-
-            {list.length > 0 ? (
+            {liveStatus === "loading" && list.length === 0 ? (
+              <ProductGridSkeleton />
+            ) : list.length > 0 ? (
               <>
                 <div className="vintage-product-grid">
-                  {visibleProducts.map((product) => (
+                  {visibleProducts.map((product, index) => (
                     <ProductCatalogueCard
+                      attention={index === 0}
                       key={product.id}
                       onView={setSelectedProduct}
                       product={product}
@@ -383,15 +389,17 @@ export function MagazineProductsPage({
                 Tra cứu đơn hàng
               </div>
               <h2 className="vintage-service__title">Đã thanh toán? Xem đơn tại đây.</h2>
-              <form className="vintage-service__form" onSubmit={lookupOrder}>
+              <form aria-busy={isLookingUp} className="vintage-service__form" onSubmit={lookupOrder}>
                 <input
                   className="vintage-service__input vintage-mono"
                   onChange={(event) => setOrderCode(event.target.value)}
                   placeholder="Nhập mã đơn DH..."
                   value={orderCode}
                 />
-                <button className="vintage-button" type="submit">
-                  Tra cứu <ArrowRight aria-hidden="true" size={15} />
+                <button className="vintage-button" disabled={isLookingUp} type="submit">
+                  {isLookingUp ? <InlineLoader label="Đang tra cứu đơn hàng" /> : null}
+                  {isLookingUp ? "Đang tra cứu..." : "Tra cứu"}
+                  {!isLookingUp ? <ArrowRight aria-hidden="true" size={15} /> : null}
                 </button>
               </form>
             </div>

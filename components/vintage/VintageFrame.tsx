@@ -3,9 +3,9 @@ import styles from "@/components/vintage/vintage-frame.module.css";
 
 const FRAME_PATH = "/vintage-frame";
 
-export function VintageFrame() {
+export function VintageFrame({ className = "" }: { className?: string }) {
   return (
-    <div aria-hidden="true" className={styles.frame}>
+    <div aria-hidden="true" className={`${styles.frame} ${className}`.trim()}>
       <span className={`${styles.line} ${styles.topLeftLine}`} />
       <span className={`${styles.line} ${styles.topRightLine}`} />
       <span className={`${styles.line} ${styles.bottomLeftLine}`} />

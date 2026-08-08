@@ -37,6 +37,13 @@ export function AdminLoginForm({ initialStep = "PASSWORD" }: { initialStep?: "PA
       });
       const result = await response.json().catch(() => ({ message: "Không thể đọc phản hồi đăng nhập" }));
       if (!response.ok) {
+        if (step === "MFA" && (response.status === 401 || response.status === 403)) {
+          setToken("");
+          setStep("PASSWORD");
+          setError("Phiên xác thực đã hết hạn. Vui lòng đăng nhập lại bằng email và mật khẩu.");
+          window.history.replaceState(null, "", "/admin-login");
+          return;
+        }
         setError(typeof result.message === "string" ? result.message : "Đăng nhập không thành công");
         return;
       }

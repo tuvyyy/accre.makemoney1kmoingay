@@ -31,6 +31,17 @@ export const env = {
     process.env.GPT_GIA_RE_API_BASE_URL ??
     "https://telegram-shop-bot.giaixomdong.workers.dev/api/public/v1",
   gptGiaReApiEnabled: process.env.GPT_GIA_RE_API_ENABLED !== "false",
+  hitMeowApiKey: process.env.HIT_MEOW_API_KEY ?? "",
+  hitMeowApiBaseUrl:
+    process.env.HIT_MEOW_API_BASE_URL ?? "https://canboso.com",
+  hitMeowApiEnabled: process.env.HIT_MEOW_API_ENABLED !== "false",
+  lehaiPremiumApiKey: process.env.LEHAI_PREMIUM_API_KEY ?? "",
+  lehaiPremiumApiBaseUrl:
+    process.env.LEHAI_PREMIUM_API_BASE_URL ?? "https://api.lehaipremium.me",
+  lehaiPremiumApiEnabled: process.env.LEHAI_PREMIUM_API_ENABLED !== "false",
+  viotpApiToken: process.env.VIOTP_API_TOKEN ?? "",
+  viotpApiBaseUrl: process.env.VIOTP_API_BASE_URL ?? "https://api.viotp.com",
+  viotpApiEnabled: process.env.VIOTP_API_ENABLED !== "false",
   buyerApiUrl:
     process.env.BUYER_API_URL ??
     "http://ec2-54-255-237-146.ap-southeast-1.compute.amazonaws.com:3002",

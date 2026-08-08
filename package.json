@@ -28,6 +28,9 @@
     "sync:quan-canboso": "node --env-file=.env.local scripts/sync-quan-canboso.mjs",
     "sync:vh-canboso": "node --env-file=.env.local scripts/sync-vh-canboso.mjs",
     "sync:gpt-gia-re": "node --env-file=.env.local scripts/sync-gpt-gia-re.mjs",
+    "sync:hit-meow": "node --env-file=.env.local scripts/sync-hit-meow.mjs",
+    "sync:lehai-premium": "node --env-file=.env.local scripts/sync-lehai-premium.mjs",
+    "sync:viotp": "node --env-file=.env.local scripts/sync-viotp.mjs",
     "sync:blackhatworld": "node --env-file=.env.local scripts/sync-blackhatworld.mjs",
     "sync:hsoulz": "node --env-file=.env.local scripts/sync-hsoulz.mjs",
     "audit:provider-prices": "node --env-file=.env.local scripts/audit-provider-prices.mjs"

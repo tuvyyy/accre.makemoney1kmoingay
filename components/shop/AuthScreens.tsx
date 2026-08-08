@@ -8,13 +8,12 @@ import {
   Copy,
   Eye,
   EyeOff,
-  Gift,
   MessageCircle,
   Phone,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useId, useState } from "react";
 import {
   FigmaBrand,
   FigmaChrome,
@@ -24,17 +23,15 @@ import {
   SERIF,
   SIG,
 } from "@/components/shop/FigmaChrome";
+import loginStyles from "@/components/shop/login-screen.module.css";
+import { AccReMark } from "@/components/brand/AccReLogo";
+import { VintageFrame } from "@/components/vintage/VintageFrame";
+import { InlineLoader } from "@/components/loading/InlineLoader";
 import { preauthCsrfHeader } from "@/lib/client/csrf";
 import { cn } from "@/lib/utils";
 import type { PaymentSettings } from "@/types";
 
 type Errors = Record<string, string>;
-
-const PANEL_BG = "#0d1424";
-const VINTAGE_SERIF = 'Georgia, "Times New Roman", serif';
-
-// Login palette: warm beige, taupe, brown ink, and deep navy only.
-const V_PAPER = "#CAAA98";
 
 const registerPerks = [
   { n: "Thanh toán", u: "chuyển khoản nhanh chóng" },
@@ -43,13 +40,89 @@ const registerPerks = [
   { n: "Hỗ trợ", u: "liên hệ khi cần trợ giúp" },
 ];
 
-function FieldError({ message, vintage = false }: { message?: string; vintage?: boolean }) {
+function useAuthViewportLock() {
+  useEffect(() => {
+    const root = document.documentElement;
+    const body = document.body;
+    const previous = {
+      rootHeight: root.style.height,
+      rootOverflow: root.style.overflow,
+      rootOverscroll: root.style.overscrollBehavior,
+      rootWidth: root.style.width,
+      bodyHeight: body.style.height,
+      bodyOverflow: body.style.overflow,
+      bodyOverscroll: body.style.overscrollBehavior,
+      bodyWidth: body.style.width,
+    };
+
+    root.style.width = "100%";
+    root.style.height = "100dvh";
+    root.style.overflow = "hidden";
+    root.style.overscrollBehavior = "none";
+    body.style.width = "100%";
+    body.style.height = "100dvh";
+    body.style.overflow = "hidden";
+    body.style.overscrollBehavior = "none";
+
+    return () => {
+      root.style.width = previous.rootWidth;
+      root.style.height = previous.rootHeight;
+      root.style.overflow = previous.rootOverflow;
+      root.style.overscrollBehavior = previous.rootOverscroll;
+      body.style.width = previous.bodyWidth;
+      body.style.height = previous.bodyHeight;
+      body.style.overflow = previous.bodyOverflow;
+      body.style.overscrollBehavior = previous.bodyOverscroll;
+    };
+  }, []);
+}
+
+function AuthHeader({ loginIsCurrent = false }: { loginIsCurrent?: boolean }) {
+  return (
+    <header className={loginStyles.authHeader}>
+      <div className={loginStyles.authHeaderInner}>
+        <Link className={loginStyles.brand} href="/">
+          <AccReMark className={loginStyles.brandLogo} />
+          <span>acc re</span>
+        </Link>
+        <nav aria-label="Điều hướng tài khoản" className={loginStyles.authNav}>
+          <Link className={loginStyles.navLink} href="/#products">
+            Sản phẩm
+          </Link>
+          <Link
+            aria-current={loginIsCurrent ? "page" : undefined}
+            className={cn(loginStyles.navLink, loginStyles.navLinkActive)}
+            href="/login"
+          >
+            Đăng nhập
+          </Link>
+        </nav>
+      </div>
+    </header>
+  );
+}
+
+function FieldError({
+  id,
+  message,
+  vintage = false,
+}: {
+  id?: string;
+  message?: string;
+  vintage?: boolean;
+}) {
   if (!message) {
     return null;
   }
 
   return (
-    <div className={cn("mt-1.5 flex items-center gap-1.5 text-[11px]", vintage ? "text-[#CAAA98]" : "text-[#ff5c39]")} style={{ fontFamily: SANS }}>
+    <div
+      aria-live="polite"
+      className={vintage ? loginStyles.fieldError : "mt-1.5 flex items-center gap-1.5 text-[11px] text-[#ff5c39]"
+      }
+      id={id}
+      style={vintage ? undefined : { fontFamily: SANS }}
+    >
       <AlertCircle size={11} />
       {message}
     </div>
@@ -75,25 +148,39 @@ function TextInput({
   autoComplete?: string;
   vintage?: boolean;
 }) {
+  const inputId = useId();
+  const errorId = `${inputId}-error`;
+
   return (
-    <div>
-      {label ? <label className={cn("mb-2 block text-sm font-medium tracking-wide", vintage ? "text-[#CAAA98]" : "text-[#f4ecdc]/75")} style={{ fontFamily: SANS }}>{label}</label> : null}
+    <div className={vintage ? loginStyles.field : undefined}>
+      {label ? (
+        <label
+          className={vintage ? loginStyles.fieldLabel : "mb-2 block text-sm font-medium tracking-wide text-[#f4ecdc]/75"}
+          htmlFor={inputId}
+          style={vintage ? undefined : { fontFamily: SANS }}
+        >
+          {label}
+        </label>
+      ) : null}
       <input
+        aria-describedby={error ? errorId : undefined}
+        aria-invalid={Boolean(error)}
         autoComplete={autoComplete}
         className={cn(
-          "h-12 w-full rounded-md border px-4 text-[15px] outline-none transition",
+          vintage ? loginStyles.input : "h-12 w-full rounded-md border px-4 text-[15px] outline-none transition",
           vintage
-            ? "rounded-lg border-[#9A8678] bg-[#CAAA98] text-[#202940] shadow-[inset_0_1px_2px_rgba(75,64,56,0.18)] placeholder:text-[#4B4038]/65 focus:border-[#4B4038] focus:ring-2 focus:ring-[#9A8678]/35"
+            ? undefined
             : "bg-[#f4ecdc]/[0.07] text-[#f4ecdc] focus:border-[#ff5c39] focus:bg-[#f4ecdc]/[0.1] focus:ring-2 focus:ring-[#ff5c39]/15",
-          error ? (vintage ? "border-[#CAAA98]" : "border-[#ff5c39]") : vintage ? "border-[#9A8678]" : "border-[#f4ecdc]/15",
+          error ? (vintage ? loginStyles.inputError : "border-[#ff5c39]") : vintage ? undefined : "border-[#f4ecdc]/15",
         )}
+        id={inputId}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
-        style={{ caretColor: SIG, fontFamily: SANS }}
+        style={vintage ? undefined : { caretColor: SIG, fontFamily: SANS }}
         type={type}
         value={value}
       />
-      <FieldError message={error} vintage={vintage} />
+      <FieldError id={errorId} message={error} vintage={vintage} />
     </div>
   );
 }
@@ -105,6 +192,7 @@ function PasswordInput({
   error,
   placeholder = "••••••••",
   confirm,
+  newPassword,
   vintage = false,
 }: {
   label: string;
@@ -113,38 +201,54 @@ function PasswordInput({
   error?: string;
   placeholder?: string;
   confirm?: boolean;
+  newPassword?: boolean;
   vintage?: boolean;
 }) {
   const [show, setShow] = useState(false);
+  const inputId = useId();
+  const errorId = `${inputId}-error`;
 
   return (
-    <div>
-      {label ? <label className={cn("mb-2 block text-sm font-medium tracking-wide", vintage ? "text-[#CAAA98]" : "text-[#f4ecdc]/75")} style={{ fontFamily: SANS }}>{label}</label> : null}
-      <div className="relative">
+    <div className={vintage ? loginStyles.field : undefined}>
+      {label ? (
+        <label
+          className={vintage ? loginStyles.fieldLabel : "mb-2 block text-sm font-medium tracking-wide text-[#f4ecdc]/75"}
+          htmlFor={inputId}
+          style={vintage ? undefined : { fontFamily: SANS }}
+        >
+          {label}
+        </label>
+      ) : null}
+      <div className={vintage ? loginStyles.passwordWrap : "relative"}>
         <input
-          autoComplete={confirm ? "new-password" : "current-password"}
+          aria-describedby={error ? errorId : undefined}
+          aria-invalid={Boolean(error)}
+          autoComplete={confirm || newPassword ? "new-password" : "current-password"}
           className={cn(
-            "h-12 w-full rounded-md border px-4 pr-12 text-[15px] outline-none transition",
+            vintage ? loginStyles.passwordInput : "h-12 w-full rounded-md border px-4 pr-12 text-[15px] outline-none transition",
             vintage
-              ? "rounded-lg border-[#9A8678] bg-[#CAAA98] text-[#202940] shadow-[inset_0_1px_2px_rgba(75,64,56,0.18)] placeholder:text-[#4B4038]/65 focus:border-[#4B4038] focus:ring-2 focus:ring-[#9A8678]/35"
+              ? undefined
               : "bg-[#f4ecdc]/[0.07] text-[#f4ecdc] focus:border-[#ff5c39] focus:bg-[#f4ecdc]/[0.1] focus:ring-2 focus:ring-[#ff5c39]/15",
-            error ? (vintage ? "border-[#CAAA98]" : "border-[#ff5c39]") : vintage ? "border-[#9A8678]" : "border-[#f4ecdc]/15",
+            error ? (vintage ? loginStyles.inputError : "border-[#ff5c39]") : vintage ? undefined : "border-[#f4ecdc]/15",
           )}
+          id={inputId}
           onChange={(event) => onChange(event.target.value)}
           placeholder={placeholder}
-          style={{ caretColor: SIG, fontFamily: SANS }}
+          style={vintage ? undefined : { caretColor: SIG, fontFamily: SANS }}
           type={show ? "text" : "password"}
           value={value}
         />
         <button
-          className={cn("absolute right-3 top-1/2 -translate-y-1/2 transition", vintage ? "text-[#4B4038]/65 hover:text-[#202940]" : "text-[#f4ecdc]/35 hover:text-[#f4ecdc]/80")}
+          aria-label={show ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+          aria-pressed={show}
+          className={vintage ? loginStyles.passwordToggle : "absolute right-3 top-1/2 -translate-y-1/2 text-[#f4ecdc]/35 transition hover:text-[#f4ecdc]/80"}
           onClick={() => setShow((current) => !current)}
           type="button"
         >
           {show ? <EyeOff size={15} /> : <Eye size={15} />}
         </button>
       </div>
-      <FieldError message={error} vintage={vintage} />
+      <FieldError id={errorId} message={error} vintage={vintage} />
     </div>
   );
 }
@@ -166,98 +270,33 @@ function SubmitButton({
 }) {
   return (
     <button
+      aria-busy={loading}
       className={cn(
-        "mt-2 flex h-12 w-full items-center justify-between rounded-md px-5 text-[15px] font-bold transition hover:brightness-[1.04] active:brightness-95 disabled:cursor-not-allowed disabled:opacity-70",
+        vintage
+          ? loginStyles.submitButton
+          : "mt-2 flex h-12 w-full items-center justify-between rounded-md px-5 text-[15px] font-bold transition hover:brightness-[1.04] active:brightness-95 disabled:cursor-not-allowed disabled:opacity-70",
         success
           ? vintage
-            ? "rounded-lg border border-[#4B4038] bg-[#9A8678] text-[#202940]"
+            ? loginStyles.submitSuccess
             : "rounded-[14px] bg-[#3f6b45] text-[#f0e6d6]"
           : vintage
-            ? "rounded-lg border border-[#9A8678] bg-[#CAAA98] text-[#202940] shadow-[0_10px_24px_rgba(75,64,56,0.24)]"
+            ? undefined
             : "bg-[#ff5c39] text-white",
       )}
       disabled={loading || success}
-      style={{ fontFamily: SANS }}
+      style={vintage ? undefined : { fontFamily: SANS }}
       type="submit"
     >
-      <span className="inline-flex items-center gap-2">
+      <span className={vintage ? loginStyles.submitContent : "inline-flex items-center gap-2"}>
         {success ? <Check size={18} /> : null}
         {success ? successLabel : loading ? loadingLabel : label}
       </span>
       {loading ? (
-        <span className={cn("h-5 w-5 animate-spin rounded-full border-2", vintage ? "border-[#202940]/30 border-t-[#202940]" : "border-white/30 border-t-white")} />
+        <InlineLoader label={loadingLabel} size={vintage ? 18 : 17} />
       ) : success ? null : (
         <ArrowRight size={18} />
       )}
     </button>
-  );
-}
-
-function AuthGrid({
-  left,
-  right,
-  leftCols = "lg:col-span-6",
-  rightCols = "lg:col-span-6",
-}: {
-  left: React.ReactNode;
-  right: React.ReactNode;
-  leftCols?: string;
-  rightCols?: string;
-}) {
-  return (
-    <FigmaChrome>
-      <main className="grid min-h-[calc(100vh-30px)] grid-cols-1 lg:grid-cols-12">
-        <section
-          className={cn(
-            "relative hidden flex-col justify-between overflow-hidden border-r border-[#f4ecdc]/10 px-12 py-16 lg:flex",
-            leftCols,
-          )}
-        >
-          <div className="absolute inset-0 opacity-[0.07]" style={{ backgroundImage: GRAIN }} />
-          {left}
-        </section>
-        <section className={cn("flex items-center justify-center px-6 py-24 lg:px-14 lg:py-12", rightCols)} style={{ background: PANEL_BG }}>
-          {right}
-        </section>
-      </main>
-    </FigmaChrome>
-  );
-}
-
-function OrnamentalCorner({ position }: { position: "tl" | "tr" | "br" | "bl" }) {
-  const placement = {
-    tl: "left-0 top-0",
-    tr: "right-0 top-0 rotate-90",
-    br: "bottom-0 right-0 rotate-180",
-    bl: "bottom-0 left-0 -rotate-90",
-  }[position];
-
-  return (
-    <div className={cn("absolute h-16 w-16 origin-center", placement)}>
-      <span className="absolute left-0 top-0 h-16 w-16 rounded-tl-[34px] border-l border-t border-current" />
-      <span className="absolute left-2 top-2 h-11 w-11 rounded-tl-[25px] border-l border-t border-current opacity-70" />
-      <span className="absolute left-[11px] top-[11px] h-5 w-5 rounded-tl-full border-l border-t border-current" />
-      <span className="absolute left-[30px] top-[5px] h-px w-7 bg-current" />
-      <span className="absolute left-[5px] top-[30px] h-7 w-px bg-current" />
-      <span className="absolute left-[22px] top-[22px] h-2 w-2 rotate-45 border border-current bg-current" />
-    </div>
-  );
-}
-
-function OrnamentalFrame() {
-  return (
-    <div className="pointer-events-none absolute inset-4 z-30 text-[#9A8678] sm:inset-6" aria-hidden="true">
-      <div className="absolute inset-0 rounded-[30px] border border-current" />
-      <div className="absolute inset-2 rounded-[24px] border border-current opacity-60" />
-      <span className="absolute left-20 right-20 top-2 h-px bg-current opacity-75" />
-      <span className="absolute bottom-2 left-20 right-20 h-px bg-current opacity-75" />
-      <span className="absolute bottom-20 left-2 top-20 w-px bg-current opacity-75" />
-      <span className="absolute bottom-20 right-2 top-20 w-px bg-current opacity-75" />
-      <OrnamentalCorner position="tl" />
-      <OrnamentalCorner position="tr" />
-      <OrnamentalCorner position="br" />
-      <OrnamentalCorner position="bl" />
-    </div>
   );
 }
 
@@ -268,6 +307,8 @@ export function LoginScreen() {
   const [errors, setErrors] = useState<Errors>({});
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+
+  useAuthViewportLock();
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -295,89 +336,102 @@ export function LoginScreen() {
   }
 
   return (
-    <main className="relative grid min-h-screen overflow-hidden bg-[#202940] lg:grid-cols-2" style={{ fontFamily: SANS }}>
-      <OrnamentalFrame />
-        {/* LEFT — restrained editorial welcome */}
-        <section
-          className="relative hidden min-h-screen overflow-hidden px-16 py-14 text-[#4B4038] lg:flex lg:flex-col xl:px-24 xl:py-20"
-          style={{ backgroundColor: V_PAPER }}
-        >
-          <div className="pointer-events-none absolute inset-0 opacity-[0.08]" style={{ backgroundImage: GRAIN, backgroundSize: "260px 260px", mixBlendMode: "multiply" }} />
+    <main className={loginStyles.authViewport}>
+      <VintageFrame className={loginStyles.authFrame} />
 
-          <div className="relative z-10 animate-[storeFadeUp_0.5s_ease-out]">
-            <Link className="text-[26px] font-medium italic text-[#4B4038]" href="/" style={{ fontFamily: VINTAGE_SERIF }}>acc re</Link>
-            <span className="mt-3 block h-px w-16 bg-[#4B4038]/45" />
-          </div>
+      <div className={loginStyles.authWindow}>
+        <AuthHeader loginIsCurrent />
 
-          <div className="relative z-10 my-auto max-w-2xl pb-6 animate-[storeFadeUp_0.65s_ease-out]">
-            <p className="mb-7 text-[11px] font-semibold uppercase tracking-[0.3em] text-[#4B4038]/65" style={{ fontFamily: MONO }}>Tài khoản khách hàng</p>
-            <h1 className="text-[clamp(58px,6.2vw,96px)] font-medium leading-[0.94] text-[#4B4038]" style={{ fontFamily: VINTAGE_SERIF }}>
-              Chào mừng
-              <br />
-              <span className="italic text-[#9A8678]">trở lại.</span>
-            </h1>
-            <div className="mt-8 flex max-w-md items-center gap-3" aria-hidden="true">
-              <span className="h-px w-28 bg-[#4B4038]/30" />
-              <span className="h-1.5 w-1.5 rotate-45 bg-[#4B4038]" />
-              <span className="h-px flex-1 bg-[#4B4038]/30" />
-            </div>
-            <p className="mt-7 max-w-md text-[17px] leading-8 text-[#4B4038]/85">
-              Đăng nhập để xem lịch sử mua, theo dõi đơn hàng và quản lý tài khoản.
-            </p>
-          </div>
-        </section>
-
-        {/* RIGHT — deep navy authentication panel */}
-        <section className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#202940] px-6 py-24 sm:px-12 lg:px-16 xl:px-24">
-          <div className="pointer-events-none absolute inset-0 opacity-[0.07]" style={{ backgroundImage: GRAIN, backgroundSize: "240px 240px", mixBlendMode: "soft-light" }} />
-
-          <nav className="absolute right-16 top-12 z-20 hidden items-center gap-3 lg:flex xl:right-24 xl:top-16" aria-label="Điều hướng đăng nhập">
-            <Link className="rounded-lg border border-[#9A8678] px-6 py-2.5 text-sm font-medium text-[#CAAA98] transition hover:bg-[#4B4038]/25" href="/#products">Sản phẩm</Link>
-            <Link aria-current="page" className="rounded-lg border border-[#9A8678] bg-[#CAAA98] px-6 py-2.5 text-sm font-semibold text-[#202940] transition hover:bg-[#9A8678]" href="/login">Đăng nhập</Link>
-          </nav>
-
-          <Link className="absolute left-12 top-10 z-20 text-xl font-medium italic text-[#CAAA98] lg:hidden" href="/" style={{ fontFamily: VINTAGE_SERIF }}>
-            acc re
-          </Link>
-
-          <div className="relative z-10 w-full max-w-[520px] animate-[storeFadeUp_0.5s_ease-out]">
-            <Link className="mb-8 inline-flex items-center gap-2 text-sm font-medium text-[#9A8678] transition hover:text-[#CAAA98] lg:hidden" href="/">
-              <ArrowLeft size={16} />
-              Về cửa hàng
-            </Link>
-
-            <div className="mb-9">
-              <h2 className="text-[clamp(48px,5vw,70px)] font-medium leading-none text-[#CAAA98]" style={{ fontFamily: VINTAGE_SERIF }}>Đăng nhập</h2>
-              <p className="mt-4 text-[15px] text-[#CAAA98]/70">
-                Chưa có tài khoản?{" "}
-                <Link className="font-semibold text-[#CAAA98] underline decoration-[#9A8678] underline-offset-4 transition hover:text-[#9A8678]" href="/register">Đăng ký ngay</Link>
-              </p>
-            </div>
-
-            <form className="space-y-5" onSubmit={submit}>
-              <TextInput autoComplete="email" error={errors.email} label="Email" onChange={(value) => { setEmail(value); setErrors((current) => ({ ...current, email: "" })); }} placeholder="Nhập email của bạn" type="email" value={email} vintage />
-              <div>
-                <PasswordInput error={errors.pass} label="Mật khẩu" onChange={(value) => { setPass(value); setErrors((current) => ({ ...current, pass: "" })); }} placeholder="Nhập mật khẩu của bạn" value={pass} vintage />
-                <div className="mt-2.5 flex justify-end">
-                  <Link className="text-sm font-medium text-[#CAAA98] transition hover:text-[#9A8678]" href="/forgot-password">Quên mật khẩu?</Link>
+        <div className={loginStyles.authContentClip}>
+          <div className={loginStyles.authContentScroller}>
+            <div className={loginStyles.authContent}>
+              <section className={loginStyles.authIntroduction}>
+                <p className={loginStyles.eyebrow}>Tài khoản khách hàng</p>
+                <h1 className={loginStyles.introHeading}>
+                  Chào mừng
+                  <span className={loginStyles.introHeadingAccent}>trở lại.</span>
+                </h1>
+                <div aria-hidden="true" className={loginStyles.introDivider}>
+                  <span className={loginStyles.introDiamond} />
                 </div>
-              </div>
-              <SubmitButton label="Đăng nhập" loading={loading} loadingLabel="Đang xác thực..." success={success} successLabel="Đăng nhập thành công" vintage />
-            </form>
+                <p className={loginStyles.introBody}>
+                  Đăng nhập để xem lịch sử mua, theo dõi đơn hàng và quản lý tài khoản.
+                </p>
+              </section>
 
-            <div className="my-7 flex items-center gap-4" aria-hidden="true">
-              <span className="h-px flex-1 bg-[#9A8678]/45" />
-              <span className="h-1.5 w-1.5 rotate-45 border border-[#9A8678]" />
-              <span className="text-[11px] font-semibold uppercase tracking-[0.3em] text-[#9A8678]" style={{ fontFamily: MONO }}>Hoặc</span>
-              <span className="h-1.5 w-1.5 rotate-45 border border-[#9A8678]" />
-              <span className="h-px flex-1 bg-[#9A8678]/45" />
+              <section className={loginStyles.authFormArea}>
+                <div className={loginStyles.authFormPanel}>
+                  <div className={loginStyles.formHeader}>
+                    <h2 className={loginStyles.formHeading}>Đăng nhập</h2>
+                    <p className={loginStyles.formHelper}>
+                      Chưa có tài khoản?{" "}
+                      <Link className={loginStyles.registerLink} href="/register">
+                        Đăng ký ngay
+                      </Link>
+                    </p>
+                  </div>
+
+                  <form className={loginStyles.authForm} onSubmit={submit}>
+                    <TextInput
+                      autoComplete="email"
+                      error={errors.email}
+                      label="Email"
+                      onChange={(value) => {
+                        setEmail(value);
+                        setErrors((current) => ({ ...current, email: "" }));
+                      }}
+                      placeholder="Nhập email của bạn"
+                      type="email"
+                      value={email}
+                      vintage
+                    />
+                    <div>
+                      <PasswordInput
+                        error={errors.pass}
+                        label="Mật khẩu"
+                        onChange={(value) => {
+                          setPass(value);
+                          setErrors((current) => ({ ...current, pass: "" }));
+                        }}
+                        placeholder="Nhập mật khẩu của bạn"
+                        value={pass}
+                        vintage
+                      />
+                      <div className={loginStyles.forgotRow}>
+                        <Link className={loginStyles.forgotLink} href="/forgot-password">
+                          Quên mật khẩu?
+                        </Link>
+                      </div>
+                    </div>
+                    <SubmitButton
+                      label="Đăng nhập"
+                      loading={loading}
+                      loadingLabel="Đang xác thực..."
+                      success={success}
+                      successLabel="Đăng nhập thành công"
+                      vintage
+                    />
+                  </form>
+
+                  <div aria-hidden="true" className={loginStyles.divider}>
+                    <span className={loginStyles.dividerLine} />
+                    <span className={loginStyles.dividerDiamond} />
+                    <span className={loginStyles.dividerText}>Hoặc</span>
+                    <span className={loginStyles.dividerDiamond} />
+                    <span className={loginStyles.dividerLine} />
+                  </div>
+
+                  <p className={loginStyles.comingSoon}>
+                    Đăng nhập bằng{" "}
+                    <span className={loginStyles.comingSoonAccent}>Telegram</span> ·{" "}
+                    <span className={loginStyles.comingSoonAccent}>Zalo</span> · Sắp ra mắt
+                  </p>
+                </div>
+              </section>
             </div>
-
-            <p className="text-center text-sm text-[#CAAA98]/55">
-              Đăng nhập bằng <span className="font-medium text-[#CAAA98]">Telegram</span> · <span className="font-medium text-[#CAAA98]">Zalo</span> · <span className="text-[#9A8678]">Sắp ra mắt</span>
-            </p>
           </div>
-        </section>
+        </div>
+      </div>
     </main>
   );
 }
@@ -392,6 +446,8 @@ export function RegisterScreen() {
   const [errors, setErrors] = useState<Errors>({});
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+
+  useAuthViewportLock();
 
   function clear(key: string) {
     setErrors((current) => ({ ...current, [key]: "" }));
@@ -424,106 +480,176 @@ export function RegisterScreen() {
     window.setTimeout(() => router.replace("/login"), 1200);
   }
 
-  const left = (
-    <>
-      <div className="relative z-10 animate-[storeFadeUp_0.45s_ease-out]">
-        <div className="flex items-baseline gap-3">
-          <span className="text-xl font-light italic text-[#ff5c39]" style={{ fontFamily: SERIF }}>
-            —
-          </span>
-          <span className="text-[10px] uppercase tracking-[0.35em] text-[#f4ecdc]/40" style={{ fontFamily: MONO }}>
-            08 / Đăng ký
-          </span>
-        </div>
-      </div>
-      <div className="relative z-10 animate-[storeFadeUp_0.65s_ease-out]">
-        <h1 className="text-[clamp(52px,6vw,96px)] font-normal leading-[0.88] tracking-[-0.04em] text-[#f4ecdc]" style={{ fontFamily: SERIF }}>
-          Tham gia
-          <br />
-          <span className="font-light italic text-[#ff5c39]">cộng đồng</span>
-          <br />
-          acc re.
-        </h1>
-        <div className="mt-12 space-y-5">
-          {registerPerks.map((item, index) => (
-            <div className="flex items-center gap-4" key={item.u} style={{ animation: `storeFadeUp 0.45s ease-out ${0.45 + index * 0.08}s both` }}>
-              <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[#ff5c39]/40 bg-[#ff5c39]/20">
-                <Check className="text-[#ff5c39]" size={13} />
-              </div>
-              <div>
-                <span className="text-xl font-normal text-[#ff5c39]" style={{ fontFamily: SERIF }}>
-                  {item.n}
-                </span>{" "}
-                <span className="text-sm text-[#f4ecdc]/60" style={{ fontFamily: SERIF }}>
-                  {item.u}
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className="relative z-10 animate-[storeFadeUp_0.9s_ease-out] rounded-2xl border border-[#ff5c39]/30 bg-[#ff5c39]/15 p-4">
-        <div className="flex items-center gap-3">
-          <Gift className="shrink-0 text-[#ff5c39]" size={20} />
-          <div>
-            <div className="text-sm font-semibold text-[#f4ecdc]" style={{ fontFamily: SANS }}>
-              Ưu đãi tân thành viên
-            </div>
-            <div className="mt-0.5 text-[10px] uppercase tracking-[0.1em] text-[#f4ecdc]/55" style={{ fontFamily: MONO }}>
-              Thưởng 10% nạp tiền lần đầu
+  return (
+    <main className={loginStyles.authViewport}>
+      <VintageFrame className={loginStyles.authFrame} />
+
+      <div className={loginStyles.authWindow}>
+        <AuthHeader />
+
+        <div className={loginStyles.authContentClip}>
+          <div className={loginStyles.authContentScroller}>
+            <div className={cn(loginStyles.authContent, loginStyles.authContentRegister)}>
+              <section
+                className={cn(
+                  loginStyles.authIntroduction,
+                  loginStyles.registerIntroduction,
+                )}
+              >
+                <p className={loginStyles.eyebrow}>Tài khoản khách hàng</p>
+                <h1 className={loginStyles.introHeading}>
+                  Gia nhập
+                  <span className={loginStyles.introHeadingAccent}>kho tài nguyên.</span>
+                </h1>
+                <div aria-hidden="true" className={loginStyles.introDivider}>
+                  <span className={loginStyles.introDiamond} />
+                </div>
+                <p className={loginStyles.introBody}>
+                  Tạo tài khoản để mua sản phẩm, theo dõi đơn hàng và quản lý bảo hành
+                  tại một nơi.
+                </p>
+
+                <div className={loginStyles.registerBenefits}>
+                  {registerPerks.map((item) => (
+                    <div className={loginStyles.registerBenefit} key={item.u}>
+                      <span aria-hidden="true" className={loginStyles.benefitMark}>
+                        <Check size={13} />
+                      </span>
+                      <p>
+                        <strong>{item.n}</strong>
+                        <span>{item.u}</span>
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              <section className={loginStyles.authFormArea}>
+                <div
+                  className={cn(
+                    loginStyles.authFormPanel,
+                    loginStyles.authFormPanelRegister,
+                  )}
+                >
+                  <div className={loginStyles.formHeader}>
+                    <h2 className={loginStyles.formHeading}>Tạo tài khoản</h2>
+                    <p className={loginStyles.formHelper}>
+                      Đã có tài khoản?{" "}
+                      <Link className={loginStyles.registerLink} href="/login">
+                        Đăng nhập
+                      </Link>
+                    </p>
+                  </div>
+
+                  <form
+                    className={cn(loginStyles.authForm, loginStyles.registerForm)}
+                    onSubmit={submit}
+                  >
+                    <TextInput
+                      autoComplete="name"
+                      error={errors.name}
+                      label="Họ và tên"
+                      onChange={(value) => {
+                        setName(value);
+                        clear("name");
+                      }}
+                      placeholder="Nhập họ và tên của bạn"
+                      value={name}
+                      vintage
+                    />
+                    <TextInput
+                      autoComplete="email"
+                      error={errors.email}
+                      label="Email"
+                      onChange={(value) => {
+                        setEmail(value);
+                        clear("email");
+                      }}
+                      placeholder="Nhập email của bạn"
+                      type="email"
+                      value={email}
+                      vintage
+                    />
+
+                    <div className={loginStyles.registerPasswordGrid}>
+                      <PasswordInput
+                        error={errors.pass}
+                        label="Mật khẩu"
+                        newPassword
+                        onChange={(value) => {
+                          setPass(value);
+                          clear("pass");
+                        }}
+                        placeholder="Tối thiểu 12 ký tự"
+                        value={pass}
+                        vintage
+                      />
+                      <PasswordInput
+                        confirm
+                        error={errors.confirm}
+                        label="Xác nhận mật khẩu"
+                        onChange={(value) => {
+                          setConfirm(value);
+                          clear("confirm");
+                        }}
+                        placeholder="Nhập lại mật khẩu"
+                        value={confirm}
+                        vintage
+                      />
+                    </div>
+
+                    <div className={loginStyles.termsField}>
+                      <label className={loginStyles.termsLabel}>
+                        <input
+                          aria-describedby={errors.agree ? "register-terms-error" : undefined}
+                          aria-invalid={Boolean(errors.agree)}
+                          checked={agreed}
+                          className={loginStyles.termsCheckbox}
+                          onChange={(event) => {
+                            setAgreed(event.target.checked);
+                            clear("agree");
+                          }}
+                          type="checkbox"
+                        />
+                        <span className={loginStyles.termsCopy}>
+                          Tôi đồng ý với{" "}
+                          <span className={loginStyles.termsLink}>Điều khoản dịch vụ</span>{" "}
+                          và{" "}
+                          <span className={loginStyles.termsLink}>
+                            Chính sách bảo mật
+                          </span>
+                        </span>
+                      </label>
+                      <FieldError
+                        id="register-terms-error"
+                        message={errors.agree}
+                        vintage
+                      />
+                    </div>
+
+                    <SubmitButton
+                      label="Tạo tài khoản"
+                      loading={loading}
+                      loadingLabel="Đang tạo tài khoản..."
+                      success={success}
+                      successLabel="Đã gửi, chờ admin duyệt"
+                      vintage
+                    />
+
+                    {success ? (
+                      <p aria-live="polite" className={loginStyles.registerSuccess}>
+                        Admin cần duyệt tài khoản trước khi bạn có thể đăng nhập.
+                      </p>
+                    ) : null}
+                  </form>
+                </div>
+              </section>
             </div>
           </div>
         </div>
       </div>
-    </>
+    </main>
   );
-
-  const right = (
-    <div className="w-full max-w-[460px] animate-[storeFadeUp_0.6s_ease-out]">
-      <FigmaBrand className="mb-10 block" />
-      <div className="mb-7">
-        <h2 className="text-[32px] font-normal leading-none tracking-[-0.02em] text-[#f4ecdc]" style={{ fontFamily: SERIF }}>
-          Tạo tài khoản
-        </h2>
-        <p className="mt-2 text-sm text-[#f4ecdc]/45" style={{ fontFamily: SANS }}>
-          Đã có tài khoản?{" "}
-          <Link className="font-medium text-[#ff5c39]" href="/login">
-            Đăng nhập
-          </Link>
-        </p>
-      </div>
-      <form className="space-y-4" onSubmit={submit}>
-        <TextInput error={errors.name} label="Họ và tên" onChange={(value) => { setName(value); clear("name"); }} placeholder="Nguyễn Văn A" value={name} />
-        <TextInput error={errors.email} label="Email" onChange={(value) => { setEmail(value); clear("email"); }} placeholder="email@gmail.com" type="email" value={email} />
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <PasswordInput error={errors.pass} label="Mật khẩu" onChange={(value) => { setPass(value); clear("pass"); }} value={pass} />
-          <PasswordInput confirm error={errors.confirm} label="Xác nhận" onChange={(value) => { setConfirm(value); clear("confirm"); }} value={confirm} />
-        </div>
-        <div className="pt-1">
-          <button
-            className="flex cursor-pointer items-start gap-3 text-left"
-            onClick={() => {
-              setAgreed((current) => !current);
-              clear("agree");
-            }}
-            type="button"
-          >
-            <span className={cn("mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md border transition", agreed ? "border-[#ff5c39] bg-[#ff5c39]" : errors.agree ? "border-[#ff5c39]" : "border-[#f4ecdc]/30")}>
-              {agreed ? <Check className="text-[#0a0f1c]" size={11} /> : null}
-            </span>
-            <span className="text-[13px] leading-5 text-[#f4ecdc]/55" style={{ fontFamily: SANS }}>
-              Tôi đồng ý với <span className="text-[#ff5c39]">Điều khoản dịch vụ</span> và <span className="text-[#ff5c39]">Chính sách bảo mật</span>
-            </span>
-          </button>
-          <FieldError message={errors.agree} />
-        </div>
-        <SubmitButton label="Tạo tài khoản" loading={loading} loadingLabel="Đang gửi đăng ký..." success={success} successLabel="Đã gửi, chờ admin duyệt" />
-        {success ? <p className="text-center text-sm text-emerald-300">Admin cần duyệt tài khoản trước khi bạn có thể đăng nhập.</p> : null}
-      </form>
-    </div>
-  );
-
-  return <AuthGrid left={left} leftCols="lg:col-span-5" right={right} rightCols="lg:col-span-7" />;
 }
 
 export function ForgotPasswordScreen({ support }: { support: PaymentSettings }) {

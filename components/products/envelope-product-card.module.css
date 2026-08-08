@@ -1,0 +1,777 @@
+.cardShell {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0;
+  perspective: 1200px;
+}
+
+.envelopeCard {
+  --envelope-top: var(--envelope-flap);
+  --envelope-mid: var(--envelope-back);
+  --envelope-low: var(--envelope-pocket);
+  --flap-top: var(--envelope-flap);
+  --flap-low: #ceb083;
+  --ink: var(--paper-ink);
+  --ink-muted: var(--paper-muted);
+  --gold: var(--frame-line);
+  --action: var(--accent-main);
+
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: 390px;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid rgba(157, 119, 72, 0.72);
+  border-radius: 12px;
+  outline: none;
+  background-color: #c69b68;
+  color: var(--ink);
+  box-shadow:
+    0 15px 30px rgba(0, 0, 0, 0.26),
+    inset 0 1px 0 rgba(240, 225, 199, 0.28);
+  transform: translateZ(0) rotateX(0.4deg);
+  transform-style: preserve-3d;
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease;
+}
+
+.envelopeCard::before {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  border: 0;
+  border-radius: inherit;
+  background: url("/envelope-textures/grain-overlay.webp") center / cover no-repeat;
+  box-shadow: none;
+  content: "";
+  mix-blend-mode: multiply;
+  opacity: 0.09;
+  pointer-events: none;
+  -webkit-mask-image: radial-gradient(
+    ellipse 58% 50% at 50% 44%,
+    rgba(0, 0, 0, 0.2) 0%,
+    rgba(0, 0, 0, 0.42) 52%,
+    #000 100%
+  );
+  mask-image: radial-gradient(
+    ellipse 58% 50% at 50% 44%,
+    rgba(0, 0, 0, 0.2) 0%,
+    rgba(0, 0, 0, 0.42) 52%,
+    #000 100%
+  );
+}
+
+.envelopeCard::after {
+  position: absolute;
+  inset: 0;
+  z-index: 41;
+  border-radius: inherit;
+  background: url("/envelope-textures/edge-wear-overlay.webp") center / 100% 100%
+    no-repeat;
+  content: "";
+  mix-blend-mode: multiply;
+  opacity: 0.34;
+  pointer-events: none;
+}
+
+.envelopeBack,
+.frontPocket,
+.flapDepth,
+.closedFlap,
+.waxSeal {
+  position: absolute;
+  pointer-events: none;
+}
+
+.envelopeBack {
+  z-index: 0;
+  inset: 0;
+  background-color: #c69b68;
+  overflow: hidden;
+}
+
+.envelopeBack::before {
+  position: absolute;
+  inset: 0;
+  background: url("/envelope-textures/paper-main.webp") center / cover no-repeat;
+  content: "";
+  opacity: 0.62;
+  -webkit-mask-image: radial-gradient(
+    ellipse 56% 48% at 50% 45%,
+    rgba(0, 0, 0, 0.46) 0%,
+    rgba(0, 0, 0, 0.7) 58%,
+    #000 100%
+  );
+  mask-image: radial-gradient(
+    ellipse 56% 48% at 50% 45%,
+    rgba(0, 0, 0, 0.46) 0%,
+    rgba(0, 0, 0, 0.7) 58%,
+    #000 100%
+  );
+}
+
+.frontPocket {
+  z-index: 3;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 148px;
+  background-color: #a67246;
+  clip-path: polygon(0 0, 50% 18.75%, 100% 0, 100% 100%, 0 100%);
+  filter: drop-shadow(0 -2px 2px rgba(67, 41, 22, 0.18));
+}
+
+.frontPocket::before {
+  position: absolute;
+  inset: 0;
+  background: url("/envelope-textures/paper-dark.webp") center / cover no-repeat;
+  content: "";
+  opacity: 0.64;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.52) 0%,
+    rgba(0, 0, 0, 0.72) 44%,
+    #000 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.52) 0%,
+    rgba(0, 0, 0, 0.72) 44%,
+    #000 100%
+  );
+}
+
+.frontPocket svg {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+}
+
+.frontPocket polygon {
+  fill: transparent;
+}
+
+.frontPocket line {
+  stroke: rgba(63, 39, 22, 0.36);
+  stroke-width: 0.9;
+  filter: drop-shadow(0 1px 0 rgba(238, 207, 160, 0.24));
+  vector-effect: non-scaling-stroke;
+}
+
+.flapDepth {
+  z-index: 4;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 150px;
+  background: rgba(57, 34, 18, 0.4);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  filter: drop-shadow(0 4px 4px rgba(44, 25, 13, 0.22));
+  opacity: 0.34;
+  transform: translateY(3px) scaleX(0.992);
+  transform-origin: top center;
+  transition:
+    opacity 220ms ease,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.closedFlap {
+  z-index: 5;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 150px;
+  border-radius: 12px 12px 0 0;
+  background-color: #ddc08f;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  filter: drop-shadow(0 5px 6px rgba(58, 35, 19, 0.18));
+  backface-visibility: hidden;
+  transform: translateZ(4px);
+  transform-origin: top center;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.closedFlap::before {
+  position: absolute;
+  inset: 0;
+  background: url("/envelope-textures/paper-light.webp") center / cover no-repeat;
+  content: "";
+  opacity: 0.43;
+  -webkit-mask-image: radial-gradient(
+    ellipse 50% 44% at 50% 72%,
+    rgba(0, 0, 0, 0.56) 0%,
+    rgba(0, 0, 0, 0.76) 56%,
+    #000 100%
+  );
+  mask-image: radial-gradient(
+    ellipse 50% 44% at 50% 72%,
+    rgba(0, 0, 0, 0.56) 0%,
+    rgba(0, 0, 0, 0.76) 56%,
+    #000 100%
+  );
+}
+
+.closedFlap svg {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.flapFoldShadow,
+.flapFoldHighlight {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.flapFoldShadow {
+  stroke: rgba(52, 30, 16, 0.38);
+  stroke-width: 1.05;
+  filter: drop-shadow(0 1px 0 rgba(246, 220, 177, 0.18));
+}
+
+.flapFoldHighlight {
+  stroke: rgba(248, 226, 190, 0.3);
+  stroke-width: 0.68;
+}
+
+.featuredStamp {
+  position: absolute;
+  z-index: 42;
+  top: 13px;
+  left: 0;
+  display: inline-flex;
+  min-height: 25px;
+  align-items: center;
+  padding: 0 19px 0 14px;
+  border: 1px solid rgba(80, 39, 28, 0.42);
+  border-left: 0;
+  border-radius: 0 3px 3px 0;
+  background: #8a4b3c;
+  color: #f0dfc3;
+  font-family: var(--font-vintage-mono), Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1;
+  text-transform: uppercase;
+  box-shadow:
+    0 4px 9px rgba(71, 38, 23, 0.24),
+    inset 0 1px 0 rgba(255, 244, 224, 0.18);
+  clip-path: polygon(0 0, 100% 0, 88% 50%, 100% 100%, 0 100%);
+  transform: rotate(-1deg);
+  transform-origin: left center;
+}
+
+.postage {
+  position: absolute;
+  z-index: 42;
+  top: 18px;
+  right: 18px;
+  width: clamp(74px, 4.2vw, 80px);
+  height: clamp(88px, 5vw, 96px);
+  box-sizing: border-box;
+  padding: 7px;
+  border: 0;
+  background: transparent;
+  filter: drop-shadow(0 3px 5px rgba(58, 39, 25, 0.2));
+  transform: rotate(0.4deg);
+  transform-origin: center;
+  transition: transform 180ms ease;
+}
+
+.postage::before {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-color: #d8bd91;
+  background-image: url("/envelope-textures/paper-light.webp");
+  background-position: center;
+  background-size: cover;
+  content: "";
+  pointer-events: none;
+  -webkit-mask: url("/envelope/stamp-edge.svg") center / 100% 100% no-repeat;
+  mask: url("/envelope/stamp-edge.svg") center / 100% 100% no-repeat;
+}
+
+.postage::after {
+  position: absolute;
+  z-index: 1;
+  top: 29%;
+  left: -20px;
+  width: 36px;
+  height: 36px;
+  border: 1px solid #72553d;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 3px rgba(114, 85, 61, 0.12);
+  content: "";
+  opacity: 0.11;
+  pointer-events: none;
+}
+
+.postagePaper {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid rgba(101, 72, 43, 0.22);
+  background: rgba(239, 220, 184, 0.72);
+}
+
+.postagePaper::after {
+  position: absolute;
+  z-index: 0;
+  top: 37%;
+  left: -8px;
+  width: 26px;
+  height: 1px;
+  background: #72553d;
+  box-shadow:
+    0 6px 0 #72553d,
+    0 12px 0 #72553d;
+  content: "";
+  opacity: 0.1;
+  pointer-events: none;
+}
+
+.postageLogo {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 62%;
+  height: 62%;
+  object-fit: contain;
+  object-position: center;
+}
+
+.postagePhoto {
+  width: 76%;
+  height: 76%;
+  border-radius: 2px;
+  filter: saturate(0.82);
+  object-fit: cover;
+}
+
+.cardShell:nth-child(4n + 2) .postage {
+  transform: rotate(-0.55deg);
+}
+
+.cardShell:nth-child(4n + 3) .postage {
+  transform: rotate(0.65deg);
+}
+
+.cardShell:nth-child(4n) .postage {
+  transform: rotate(-0.25deg);
+}
+
+.waxSeal {
+  z-index: 42;
+  top: 128px;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  transform: translateX(-50%);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.waxSeal::before {
+  position: absolute;
+  z-index: 0;
+  top: 50%;
+  left: 50%;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(66, 38, 20, 0.2) 0 34%,
+    rgba(66, 38, 20, 0.11) 42%,
+    rgba(66, 38, 20, 0.04) 55%,
+    transparent 70%
+  );
+  box-shadow:
+    inset 0 2px 4px rgba(66, 38, 20, 0.13),
+    0 1px 0 rgba(245, 218, 174, 0.13);
+  content: "";
+  opacity: 0.9;
+  transform: translate(-50%, -48%) scaleX(1.12);
+}
+
+.waxSeal::after {
+  position: absolute;
+  z-index: 1;
+  right: 4px;
+  bottom: 1px;
+  left: 4px;
+  height: 12px;
+  border-radius: 50%;
+  background: rgba(39, 15, 17, 0.28);
+  filter: blur(3px);
+  content: "";
+  transform: translateY(4px);
+}
+
+.waxSealArtwork {
+  position: relative;
+  z-index: 2;
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter:
+    drop-shadow(0 2px 1px rgba(48, 13, 19, 0.42))
+    drop-shadow(0 5px 6px rgba(46, 22, 14, 0.25));
+}
+
+.featuredMark {
+  position: absolute;
+  z-index: 42;
+  top: 119px;
+  left: 14px;
+  padding: 3px 6px;
+  border: 1px solid rgba(90, 47, 38, 0.35);
+  border-radius: 2px;
+  background: rgba(132, 63, 52, 0.12);
+  color: var(--action);
+  font-family: var(--font-vintage-mono), Consolas, monospace;
+  font-size: 0.45rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.coverSummary {
+  position: absolute;
+  z-index: 44;
+  right: 17px;
+  bottom: 13px;
+  left: 17px;
+  display: grid;
+  height: calc(clamp(47px, 3.05vw, 59px) + 56px);
+  min-width: 0;
+  grid-template-rows: 11px clamp(47px, 3.05vw, 59px) 43px;
+  row-gap: 1px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.coverCategory {
+  display: block;
+  height: 11px;
+  margin: 0;
+  overflow: hidden;
+  color: #73563d;
+  font-family: var(--font-vintage-mono), Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  line-height: 1;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.coverSummary h3 {
+  display: -webkit-box;
+  height: clamp(47px, 3.05vw, 59px);
+  max-height: clamp(47px, 3.05vw, 59px);
+  min-height: clamp(47px, 3.05vw, 59px);
+  margin: 0;
+  overflow: hidden;
+  color: #2b1d14;
+  font-family: var(--font-vintage-heading), Georgia, serif;
+  font-size: clamp(22px, 1.45vw, 28px);
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.05;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 0 rgba(255, 242, 215, 0.42);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.actionRail {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  height: 43px;
+  min-height: 43px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  grid-row: 3;
+  margin: 0;
+  padding-top: 2px;
+  border-top: 1px solid rgba(113, 91, 71, 0.42);
+}
+
+.price {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+
+.price strong {
+  color: #8b4035;
+  font-family: var(--font-vintage-heading), Georgia, serif;
+  font-size: clamp(27px, 1.7vw, 34px);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.actionButton {
+  display: inline-flex;
+  min-height: 40px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 13px;
+  border: 1px solid var(--accent-dark);
+  border-radius: 6px;
+  background: var(--accent-main);
+  color: var(--accent-text);
+  box-shadow:
+    0 8px 18px rgba(0, 0, 0, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.13);
+  font-family: var(--font-vintage-body), sans-serif;
+  font-size: 0.76rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  pointer-events: auto;
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms ease,
+    border-color 180ms ease;
+}
+
+.actionButton svg {
+  width: 15px;
+  height: 15px;
+}
+
+.actionButton:focus-visible {
+  outline: 2px solid var(--dark-muted);
+  outline-offset: 3px;
+}
+
+.actionButton:disabled {
+  border-color: rgba(154, 134, 120, 0.32);
+  background: var(--paper-ink);
+  color: rgba(240, 225, 199, 0.58);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.clickTarget {
+  position: absolute;
+  z-index: 43;
+  inset: 4px;
+  border: 0;
+  border-radius: 8px;
+  outline: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.clickTarget:focus-visible {
+  outline: 2px solid var(--dark-text);
+  outline-offset: -3px;
+}
+
+.unavailable .envelopeCard {
+  opacity: 0.68;
+}
+
+.unavailable .price strong {
+  color: var(--paper-muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cardShell:hover .envelopeCard {
+    border-color: var(--frame-line);
+    transform: translateY(-6px) rotateX(1.2deg) rotateY(-0.35deg);
+  }
+
+  .cardShell:hover .closedFlap {
+    transform: translateY(-3px) translateZ(6px) rotateX(-5deg);
+  }
+
+  .cardShell:hover .flapDepth {
+    opacity: 0.58;
+    transform: translateY(5px) scaleX(0.986);
+  }
+
+  .cardShell:hover .waxSeal {
+    transform: translateX(-50%) scale(1.035);
+  }
+
+  .cardShell:hover .postage {
+    transform: translateY(-1px) rotate(1deg);
+  }
+
+  .cardShell:hover .actionButton:not(:disabled) {
+    border-color: var(--accent-dark);
+    background: var(--accent-hover);
+    transform: translateY(-2px);
+  }
+}
+
+.attention .envelopeCard {
+  animation: envelope-invite 3.8s cubic-bezier(0.22, 1, 0.36, 1) 700ms infinite;
+}
+
+.attention .envelopeCard::before {
+  opacity: 0.1;
+}
+
+.attention .envelopeCard::after {
+  opacity: 0.35;
+}
+
+.cardShell:nth-child(4n + 2) .envelopeBack::before {
+  background-position: 42% 54%;
+  opacity: 0.59;
+}
+
+.cardShell:nth-child(4n + 2) .closedFlap::before {
+  background-position: 56% 42%;
+  opacity: 0.4;
+}
+
+.cardShell:nth-child(4n + 2) .frontPocket::before {
+  background-position: 58% 60%;
+  opacity: 0.66;
+}
+
+.cardShell:nth-child(4n + 2) .envelopeCard::before {
+  background-position: 42% 50%;
+  opacity: 0.08;
+}
+
+.cardShell:nth-child(4n + 2) .envelopeCard::after {
+  opacity: 0.3;
+}
+
+.cardShell:nth-child(4n + 3) .envelopeBack::before {
+  background-position: 57% 46%;
+  opacity: 0.64;
+}
+
+.cardShell:nth-child(4n + 3) .closedFlap::before {
+  background-position: 45% 57%;
+  opacity: 0.44;
+}
+
+.cardShell:nth-child(4n + 3) .frontPocket::before {
+  background-position: 46% 42%;
+  opacity: 0.62;
+}
+
+.cardShell:nth-child(4n + 3) .envelopeCard::before {
+  background-position: 57% 48%;
+  opacity: 0.105;
+}
+
+.cardShell:nth-child(4n + 3) .envelopeCard::after {
+  opacity: 0.37;
+}
+
+.cardShell:nth-child(4n) .envelopeBack::before {
+  background-position: 48% 58%;
+  opacity: 0.61;
+}
+
+.cardShell:nth-child(4n) .closedFlap::before {
+  background-position: 52% 38%;
+  opacity: 0.42;
+}
+
+.cardShell:nth-child(4n) .frontPocket::before {
+  background-position: 54% 55%;
+  opacity: 0.65;
+}
+
+.cardShell:nth-child(4n) .envelopeCard::before {
+  background-position: 48% 54%;
+  opacity: 0.09;
+}
+
+.cardShell:nth-child(4n) .envelopeCard::after {
+  opacity: 0.32;
+}
+
+.attention:hover .envelopeCard,
+.attention:hover .actionButton {
+  animation: none;
+}
+
+@keyframes envelope-invite {
+  0%,
+  100% {
+    transform: translateY(0) rotateX(0.4deg) rotateZ(0);
+  }
+
+  6% {
+    transform: translateY(-13px) rotateX(1.35deg) rotateZ(-0.45deg);
+  }
+
+  12% {
+    transform: translateY(0) rotateX(0.4deg) rotateZ(0);
+  }
+
+  18% {
+    transform: translateY(-7px) rotateX(0.9deg) rotateZ(0.25deg);
+  }
+
+  24% {
+    transform: translateY(0) rotateX(0.4deg) rotateZ(0);
+  }
+}
+
+@media (max-width: 1024px) {
+  .postage {
+    width: 66px;
+    height: 80px;
+  }
+}
+
+@media (max-width: 640px) {
+  .envelopeCard {
+    height: 400px;
+  }
+
+  .coverSummary {
+    right: 16px;
+    left: 16px;
+  }
+
+  .actionRail {
+    min-height: 43px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .envelopeCard,
+  .closedFlap,
+  .waxSeal,
+  .postage {
+    transition-duration: 1ms;
+  }
+
+  .attention .envelopeCard,
+  .attention .actionButton {
+    animation: none;
+  }
+}

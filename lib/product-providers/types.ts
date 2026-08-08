@@ -11,15 +11,26 @@ export type FulfillmentInput = {
   customerName: string;
   customerContact: string;
   idempotencyKey: string;
+  checkpoint?: Record<string, unknown> | null;
 };
 
 export type FulfillmentResult = {
   success: boolean;
+  errorCode?: string;
   providerOrderId?: string;
   deliveryData?: {
     type: string;
     content: string;
     raw?: unknown;
+  };
+  pending?: {
+    checkpoint: Record<string, unknown>;
+    progressData: {
+      type: string;
+      content: string;
+      raw?: unknown;
+    };
+    retryAfterSeconds: number;
   };
   rawResponse?: unknown;
   errorMessage?: string;

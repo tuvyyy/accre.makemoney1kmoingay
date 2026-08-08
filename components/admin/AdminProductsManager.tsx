@@ -113,6 +113,7 @@ function providerAccentColor(product: Product) {
   if (code === "QUAN_CANBOSO") return "#7c3aed";
   if (code === "GPT_GIA_RE") return "#06b6d4";
   if (code === "HSOULZ") return "#0284c7";
+  if (code === "HIT_MEOW") return "#be123c";
   if (code === "BLACKHATWORLD") return "#94a3b8";
   return "#64748b";
 }
@@ -142,6 +143,10 @@ function providerBadgeClass(product: Product) {
 
   if (code === "GPT_GIA_RE") {
     return "bg-cyan-50 text-cyan-800 ring-cyan-200";
+  }
+
+  if (code === "HIT_MEOW") {
+    return "bg-rose-50 text-rose-800 ring-rose-200";
   }
 
   return "bg-slate-100 text-slate-800 ring-slate-200";

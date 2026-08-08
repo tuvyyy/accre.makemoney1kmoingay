@@ -7,7 +7,6 @@ import {
   Circle,
   Copy,
   Eye,
-  Loader2,
   ReceiptText,
   X,
 } from "lucide-react";
@@ -15,6 +14,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { InlineLoader } from "@/components/loading/InlineLoader";
 import { cn, formatCurrency, formatDateTime, getOrderStatusLabel } from "@/lib/utils";
 import type { OrderStatus, PublicOrder } from "@/types";
 
@@ -351,13 +351,7 @@ export function OrderTicket({ order }: { order: PublicOrder }) {
                   const isDone = index <= progress.completedIndex;
                   const isActive = index === progress.activeIndex;
                   const isError = isActive && progress.tone === "amber";
-                  const Icon = isDone
-                    ? CheckCircle2
-                    : isError
-                      ? AlertTriangle
-                      : isActive
-                        ? Loader2
-                        : Circle;
+                  const Icon = isDone ? CheckCircle2 : isError ? AlertTriangle : Circle;
 
                   return (
                     <div key={step.key}>
@@ -373,19 +367,20 @@ export function OrderTicket({ order }: { order: PublicOrder }) {
                         )}
                       />
                       <div className="mt-2 flex min-h-10 items-center gap-2 text-xs font-semibold text-slate-600">
-                        <Icon
-                          className={cn(
-                            isActive && !isDone && "animate-spin",
-                            isDone
-                              ? "text-mint"
-                              : isError
-                                ? "text-amber-500"
-                                : isActive
-                                  ? "text-blue-500"
+                        {isActive && !isDone && !isError ? (
+                          <InlineLoader className="text-blue-500" label="Đơn hàng đang xử lý" size={15} />
+                        ) : (
+                          <Icon
+                            className={cn(
+                              isDone
+                                ? "text-mint"
+                                : isError
+                                  ? "text-amber-500"
                                   : "text-slate-300",
-                          )}
-                          size={15}
-                        />
+                            )}
+                            size={15}
+                          />
+                        )}
                         <span className="leading-tight">{step.label}</span>
                       </div>
                     </div>

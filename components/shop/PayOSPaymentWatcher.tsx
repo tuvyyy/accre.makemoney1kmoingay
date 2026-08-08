@@ -1,9 +1,10 @@
 "use client";
 
-import { CheckCircle2, LoaderCircle } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { preauthCsrfHeader } from "@/lib/client/csrf";
+import { InlineLoader } from "@/components/loading/InlineLoader";
 
 export function PayOSPaymentWatcher({ orderCode }: { orderCode: string }) {
   const router = useRouter();
@@ -42,7 +43,7 @@ export function PayOSPaymentWatcher({ orderCode }: { orderCode: string }) {
 
   return (
     <div aria-live="polite" className="mt-4 flex items-center justify-center gap-2 text-xs font-semibold text-[#f4ecdc]/55">
-      {paid ? <CheckCircle2 className="text-emerald-400" size={15} /> : <LoaderCircle className={checking ? "animate-spin text-[#ff5c39]" : "text-[#f4ecdc]/35"} size={15} />}
+      {paid ? <CheckCircle2 className="text-emerald-400" size={15} /> : <InlineLoader className={checking ? "text-[#d0ae72]" : "text-[#f1e5cf]/35"} label="Đang kiểm tra thanh toán" size={15} />}
       {paid ? "Đã nhận thanh toán, đang mở đơn hàng..." : "Tự động kiểm tra giao dịch mỗi 5 giây"}
     </div>
   );

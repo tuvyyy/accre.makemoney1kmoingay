@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Loader2, Mail, ShieldCheck, UserRound } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Mail, ShieldCheck, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -8,6 +8,7 @@ import type { Product } from "@/types";
 import { preauthCsrfHeader } from "@/lib/client/csrf";
 import { displayWarrantyPolicy } from "@/lib/warranty";
 import { formatCurrency } from "@/lib/utils";
+import { InlineLoader } from "@/components/loading/InlineLoader";
 
 const SERIF = "var(--font-store-serif)";
 
@@ -79,7 +80,7 @@ export function CheckoutForm({ product, disabledReason }: { product: Product; di
               {error ? <p className="flex items-center gap-2 text-sm font-semibold text-[#ff8f78]"><AlertCircle size={16} /> {error}</p> : null}
               <div className="grid gap-3 sm:grid-cols-[auto_1fr]">
                 <button className="h-12 rounded-md border border-white/20 px-5 font-semibold hover:bg-white/10" disabled={submitting} onClick={() => setStep("DETAILS")} type="button">Sửa thông tin</button>
-                <button className="flex h-12 items-center justify-center gap-2 rounded-md bg-[#ff5c39] px-6 font-bold text-white transition hover:bg-[#ff7659] disabled:opacity-60" disabled={submitting} onClick={createOrder} type="button">{submitting ? <Loader2 className="animate-spin" size={18} /> : <CheckCircle2 size={18} />}{submitting ? "Đang tạo mã QR..." : "Xác nhận và tạo mã QR"}</button>
+                <button aria-busy={submitting} className="flex h-12 items-center justify-center gap-2 rounded-md bg-[#ff5c39] px-6 font-bold text-white transition hover:bg-[#ff7659] disabled:opacity-60" disabled={submitting} onClick={createOrder} type="button">{submitting ? <InlineLoader label="Đang tạo mã QR" /> : <CheckCircle2 size={18} />}{submitting ? "Đang tạo mã QR..." : "Xác nhận và tạo mã QR"}</button>
               </div>
             </div>
           )}

@@ -41,6 +41,7 @@ const artworkRules: Array<{ pattern: RegExp; src: string; label: string }> = [
   { pattern: /\bperplexity\b/i, src: "/catalog/perplexity.svg", label: "Perplexity" },
   { pattern: /\b(google drive|drive 2tb|drive 5tb)\b/i, src: "/catalog/google-drive.svg", label: "Google Drive" },
   { pattern: /\bgoogle cloud\b/i, src: "/catalog/google-cloud.svg", label: "Google Cloud" },
+  { pattern: /\bgoogle\b/i, src: "/catalog/google-cloud.svg", label: "Google" },
   { pattern: /\b(kiro|aws|amazon web services)\b/i, src: "/catalog/aws.svg", label: "Amazon Web Services" },
   { pattern: /\bscribd\b/i, src: "/catalog/scribd.svg", label: "Scribd" },
   { pattern: /\bxbox\b/i, src: "/catalog/xbox.svg", label: "Xbox" },

@@ -12,6 +12,7 @@ import {
   QrCode,
   RefreshCw,
   Shield,
+  Smartphone,
   Star,
   TriangleAlert,
 } from "lucide-react";
@@ -26,6 +27,8 @@ import {
 } from "@/components/shop/FigmaChrome";
 import { PayOSCreatePaymentButton } from "@/components/shop/PayOSCreatePaymentButton";
 import { PaymentCountdown } from "@/components/shop/PaymentCountdown";
+import { InlineLoader } from "@/components/loading/InlineLoader";
+import { MerchantSealLoader } from "@/components/loading/MerchantSealLoader";
 import { parseDeliveryContent, type DeliveryFields } from "@/lib/delivery-content";
 import { cn, formatCurrency, getOrderStatusLabel } from "@/lib/utils";
 import type { OrderStatus, PaymentSettings, PublicOrder } from "@/types";
@@ -119,16 +122,6 @@ function getPayOSQrUrl(qrCode: string | null) {
   return `https://api.qrserver.com/v1/create-qr-code/?size=420x420&data=${encodeURIComponent(qrCode)}`;
 }
 
-function SpinnerRing({ size = 96 }: { size?: number }) {
-  return (
-    <div className="relative" style={{ height: size, width: size }}>
-      <div className="absolute inset-0 rounded-full border-2 border-[#f4ecdc]/15" />
-      <div className="absolute inset-0 animate-spin rounded-full border-2 border-transparent border-t-[#ff5c39]" />
-      <div className="absolute inset-[20%] animate-pulse rounded-full bg-[#ff5c39]/15" />
-    </div>
-  );
-}
-
 function CopyMiniButton({ text, label = "Copy" }: { text: string; label?: string }) {
   const [copied, setCopied] = useState(false);
 
@@ -194,7 +187,7 @@ function StagePanel({
         )}
         style={{ fontFamily: MONO }}
       >
-        <RefreshCw className={liveState === "connected" ? "" : "animate-spin"} size={12} />
+        {liveState === "connected" ? <RefreshCw size={12} /> : <InlineLoader label="Đang kết nối cập nhật trực tiếp" size={12} />}
         {liveState === "connected" ? "Cập nhật trực tiếp" : "Đang kết nối"}
       </div>
       <div
@@ -213,7 +206,7 @@ function StagePanel({
           <Check size={48} />
         </div>
       ) : (
-        <SpinnerRing size={128} />
+        <MerchantSealLoader label={currentStage.label} size={128} />
       )}
 
       <div className="mt-12 min-h-[92px] max-w-xl">
@@ -492,6 +485,44 @@ function StatusSidePanel({ order, settings }: { order: PublicOrder; settings: Pa
   );
 }
 
+function ViotpWaitingSidePanel({ order }: { order: PublicOrder }) {
+  const progress = order.fulfillment_progress;
+  if (!progress) return null;
+
+  return (
+    <aside className="flex h-full min-h-0 flex-col rounded-[34px] border border-[#f4ecdc]/12 bg-[#0d1424]/70 p-6 shadow-[0_34px_120px_rgba(0,0,0,0.20)] xl:p-7">
+      <div className="text-[9px] uppercase tracking-[0.3em] text-[#f4ecdc]/40" style={{ fontFamily: MONO }}>
+        SIM Việt Nam / Đang chờ OTP
+      </div>
+      <h2 className="mt-3 text-3xl font-normal leading-tight text-[#f4ecdc]" style={{ fontFamily: SERIF }}>
+        Số điện thoại đã sẵn sàng
+      </h2>
+      <p className="mt-4 text-base leading-7 text-[#f4ecdc]/72">
+        {progress.message}
+      </p>
+
+      <div className="my-8 flex flex-1 flex-col items-center justify-center rounded-[28px] border border-emerald-300/20 bg-emerald-300/[0.06] px-6 text-center">
+        <div className="grid h-16 w-16 place-items-center rounded-full border border-emerald-300/25 bg-emerald-300/10 text-emerald-200">
+          <Smartphone size={28} />
+        </div>
+        <div className="mt-6 text-[10px] uppercase tracking-[0.2em] text-[#f4ecdc]/45" style={{ fontFamily: MONO }}>
+          Số điện thoại Việt Nam
+        </div>
+        <div className="mt-2 text-4xl font-bold tracking-[0.04em] text-[#f4ecdc]" style={{ fontFamily: MONO }}>
+          {progress.phone_number}
+        </div>
+        <div className="mt-5">
+          <CopyMiniButton label="Sao chép số" text={progress.phone_number} />
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-amber-300/20 bg-amber-300/10 p-4 text-sm leading-6 text-amber-50/90">
+        Không mua hoặc thuê thêm số khác cho đơn này. Hệ thống đang kiểm tra OTP bằng đúng phiên đã cấp và sẽ tự hiện mã khi nhận được.
+      </div>
+    </aside>
+  );
+}
+
 function StepDetailSidePanel({ order, stage }: { order: PublicOrder; stage: number }) {
   const step = DELIVERY_STAGES[stage] ?? DELIVERY_STAGES[1];
   const isApiStep = stage === 2;
@@ -526,7 +557,7 @@ function StepDetailSidePanel({ order, stage }: { order: PublicOrder; stage: numb
 
       <div className="my-8 grid flex-1 place-items-center rounded-[28px] border border-[#f4ecdc]/10 bg-[#f4ecdc]/[0.04]">
         <div className="flex flex-col items-center text-center">
-          <SpinnerRing size={84} />
+          <MerchantSealLoader label={isFinalStep ? "Đang mở thông tin nhận hàng" : "Đang chuẩn bị sản phẩm"} size={84} />
           <div className="mt-6 text-[10px] uppercase tracking-[0.25em] text-[#ff5c39]" style={{ fontFamily: MONO }}>
             {isFinalStep ? "Đang mở thông tin nhận hàng" : "Đang chuẩn bị sản phẩm"}
           </div>
@@ -786,6 +817,10 @@ function SidePanel({
 }) {
   if (allDone && order.status === "DA_GIAO_HANG") {
     return <DeliverySidePanel fields={fields} order={order} settings={paymentSettings} />;
+  }
+
+  if (order.fulfillment_progress?.type === "VIOTP_WAITING") {
+    return <ViotpWaitingSidePanel order={order} />;
   }
 
   if (!danger && stage === 0) {

@@ -7,7 +7,6 @@ import {
   Circle,
   Copy,
   Eye,
-  Loader2,
   LockKeyhole,
   Mail,
   MessageSquareText,
@@ -18,6 +17,7 @@ import {
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { InlineLoader } from "@/components/loading/InlineLoader";
 import { cn, formatCurrency, formatDateTime, getOrderStatusLabel } from "@/lib/utils";
 import type { OrderStatus, PublicOrder } from "@/types";
 
@@ -219,13 +219,7 @@ function OrderProgressTimeline({ status }: { status: OrderStatus }) {
           const isDone = index <= progress.completedIndex;
           const isActive = index === progress.activeIndex;
           const isWarning = isActive && progress.tone === "amber";
-          const Icon = isDone
-            ? CheckCircle2
-            : isWarning
-              ? AlertTriangle
-              : isActive
-                ? Loader2
-                : Circle;
+          const Icon = isDone ? CheckCircle2 : isWarning ? AlertTriangle : Circle;
 
           return (
             <div className="relative flex flex-col items-center text-center" key={step.key}>
@@ -252,7 +246,11 @@ function OrderProgressTimeline({ status }: { status: OrderStatus }) {
                         : "bg-slate-100 text-slate-400",
                 )}
               >
-                <Icon className={cn(isActive && !isDone && "animate-spin")} size={18} />
+                {isActive && !isDone && !isWarning ? (
+                  <InlineLoader label="Đơn hàng đang xử lý" size={18} />
+                ) : (
+                  <Icon size={18} />
+                )}
               </span>
               <span className="mt-2 max-w-20 text-xs font-bold leading-tight text-slate-700">
                 {step.label}

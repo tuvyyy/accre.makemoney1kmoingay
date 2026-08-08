@@ -37,7 +37,10 @@ async function hasPendingJob() {
   const [row] = await database`
     select exists (
       select 1 from private.fulfillment_jobs
-      where (status = 'PENDING' or (status = 'FAILED_SAFE' and next_attempt_at <= now()))
+      where (
+        (status = 'PENDING' and (next_attempt_at is null or next_attempt_at <= now()))
+        or (status = 'FAILED_SAFE' and next_attempt_at <= now())
+      )
         and attempts < max_attempts
         ${providerFilter}
     ) as pending

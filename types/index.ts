@@ -157,6 +157,13 @@ export type PublicOrder = {
   paid_amount: number | null;
   paid_at: string | null;
   delivery_data: Record<string, unknown> | null;
+  fulfillment_progress: {
+    type: "VIOTP_WAITING";
+    phone_number: string;
+    country_iso: "VN";
+    service_name: string;
+    message: string;
+  } | null;
   created_at: string;
   updated_at: string;
 };
@@ -227,6 +234,7 @@ export type FulfillmentJob = {
   last_error_code: string | null;
   last_error_safe: string | null;
   metadata: Record<string, unknown> | null;
+  next_attempt_at?: string | null;
   created_at: string;
   updated_at: string;
 };
