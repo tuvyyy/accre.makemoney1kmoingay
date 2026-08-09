@@ -18,15 +18,21 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import dynamic from "next/dynamic";
 import { useLiveProducts } from "@/components/shop/useLiveProducts";
 import { InlineLoader } from "@/components/loading/InlineLoader";
 import { ProductGridSkeleton } from "@/components/loading/ProductSkeleton";
 import { ProductCatalogueCard, type VintageProductPresentation } from "@/components/vintage/ProductCatalogueCard";
-import { ProductDetailDrawer } from "@/components/vintage/ProductDetailDrawer";
 import { VintageHeader } from "@/components/vintage/VintageHeader";
 import { VintageShell } from "@/components/vintage/VintageShell";
 import { getShortDescription } from "@/lib/utils";
+import { trackActivity } from "@/lib/tracking/client";
 import type { PaymentSettings, Product } from "@/types";
+
+const ProductDetailDrawer = dynamic(
+  () => import("@/components/vintage/ProductDetailDrawer").then((module) => module.ProductDetailDrawer),
+  { ssr: false },
+);
 
 const DEFAULT_CATEGORY = "Tất cả";
 const FALLBACK_CATEGORIES = [
@@ -132,6 +138,14 @@ export function MagazineProductsPage({
   const [selectedProduct, setSelectedProduct] = useState<VintageProductPresentation | null>(null);
   const [sort, setSort] = useState("default");
   const closeProductDetail = useCallback(() => setSelectedProduct(null), []);
+  const openProductDetail = useCallback((product: VintageProductPresentation) => {
+    trackActivity("PRODUCT_VIEW", {
+      path: window.location.pathname,
+      productSlug: product.slug,
+      source: "catalogue",
+    });
+    setSelectedProduct(product);
+  }, []);
 
   const displayProducts = useMemo(() => liveProducts.map(toDisplayProduct), [liveProducts]);
   const categories = useMemo(() => {
@@ -341,7 +355,7 @@ export function MagazineProductsPage({
                     <ProductCatalogueCard
                       attention={index === 0}
                       key={product.id}
-                      onView={setSelectedProduct}
+                      onView={openProductDetail}
                       product={product}
                     />
                   ))}

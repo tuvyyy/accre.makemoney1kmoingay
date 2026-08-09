@@ -10,7 +10,7 @@ describe.skipIf(!databaseUrl)("deployed database isolation", () => {
   it("keeps sensitive tables in private only", async () => {
     const rows = await sql!<{ table_schema: string; table_name: string }[]>`
       select table_schema, table_name from information_schema.tables
-      where table_name in ('orders','customers','customer_sessions','admin_users','admin_sessions','payment_events','order_events','api_logs','fulfillment_jobs','providers','provider_products','settings')
+      where table_name in ('orders','customers','customer_sessions','admin_users','admin_sessions','payment_events','order_events','api_logs','audit_logs','fulfillment_jobs','providers','provider_products','settings','visitors','visitor_sessions','activity_events')
     `;
     expect(rows.every((row) => row.table_schema === "private")).toBe(true);
   });

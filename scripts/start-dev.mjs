@@ -49,7 +49,7 @@ const nodePath = [
   path.join(workspace, "node_modules"),
   process.env.NODE_PATH,
 ].filter(Boolean).join(path.delimiter);
-const child = spawn(process.execPath, [nextBin, "dev", "--webpack", ...forwardedArgs], {
+const child = spawn(process.execPath, [nextBin, "dev", "--turbopack", ...forwardedArgs], {
   cwd: workspace,
   env: {
     ...process.env,
@@ -103,7 +103,9 @@ async function warmDevRoutes() {
   console.log("Dev route warmup finished.");
 }
 
-void warmDevRoutes();
+if (process.env.DEV_ROUTE_WARMUP === "true") {
+  void warmDevRoutes();
+}
 
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => {

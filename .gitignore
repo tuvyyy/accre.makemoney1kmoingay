@@ -1,6 +1,7 @@
 node_modules
 .next
 .next-local
+.next-*
 out
 dist
 coverage
@@ -22,3 +23,4 @@ supabase/runtime-login-bootstrap.sql
 .secrets
 secrets
 credentials
+public/envelope-textures/envelope_texture_pack/

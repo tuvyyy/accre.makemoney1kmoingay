@@ -12,6 +12,7 @@ import {
   Zap,
 } from "lucide-react";
 import Link from "next/link";
+import { TrackedCheckoutLink } from "@/components/tracking/TrackedCheckoutLink";
 import {
   FigmaChrome,
   GRAIN,
@@ -129,16 +130,18 @@ function PurchaseAction({
   }
 
   return (
-    <Link
+    <TrackedCheckoutLink
       className={`${baseClass} bg-[#ff5c39] text-white shadow-[0_20px_55px_rgba(255,92,57,0.24)] hover:-translate-y-0.5 hover:bg-[#ff744f]`}
       href={`/checkout/${slug}`}
+      productSlug={slug}
+      source="product_page"
     >
       <span className="flex items-center gap-2">
         <CreditCard size={18} />
         Mua ngay
       </span>
       <ArrowRight size={18} />
-    </Link>
+    </TrackedCheckoutLink>
   );
 }
 

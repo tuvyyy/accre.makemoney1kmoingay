@@ -16,6 +16,7 @@ import { resolveProductArtwork } from "@/components/shop/ProductArtwork";
 import type { VintageProductPresentation } from "@/components/vintage/ProductCatalogueCard";
 import styles from "@/components/vintage/product-detail-envelope.module.css";
 import { formatCurrency } from "@/lib/utils";
+import { trackActivity } from "@/lib/tracking/client";
 import { displayWarrantyPolicy } from "@/lib/warranty";
 
 type ProductStatus = { label: string; unavailable: boolean };
@@ -193,7 +194,14 @@ export function ProductDetailContent({
             {product.stock_status === "DISABLED" ? "Đang tạm ngưng" : "Đã hết hàng"}
           </span>
         ) : (
-          <Link href={`/checkout/${product.slug}`}>
+          <Link
+            href={`/checkout/${product.slug}`}
+            onClick={() => trackActivity("BUY_CLICK", {
+              path: window.location.pathname,
+              productSlug: product.slug,
+              source: "product_detail",
+            })}
+          >
             MUA NGAY
             <ArrowRight aria-hidden="true" size={16} />
           </Link>

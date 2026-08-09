@@ -5,11 +5,9 @@ import { env } from "@/lib/env";
 declare global {
   var __appSql: Sql | undefined;
   var __appSqlVersion: number | undefined;
-  var __appDbWatchdogVersion: number | undefined;
 }
 
-const DATABASE_CLIENT_VERSION = 2;
-const DATABASE_WATCHDOG_VERSION = 2;
+const DATABASE_CLIENT_VERSION = 3;
 const APP_NAME = process.env.NODE_ENV === "development" ? "botacc-next-dev" : "botacc-next";
 
 function createDatabaseClient() {
@@ -29,36 +27,6 @@ function createDatabaseClient() {
   });
 }
 
-function startDevelopmentWatchdog() {
-  if (process.env.NODE_ENV !== "development" || globalThis.__appDbWatchdogVersion === DATABASE_WATCHDOG_VERSION || !env.databaseUrl) return;
-  globalThis.__appDbWatchdogVersion = DATABASE_WATCHDOG_VERSION;
-
-  const watchdog = postgres(env.databaseUrl, {
-    max: 1,
-    idle_timeout: 20,
-    connect_timeout: 10,
-    max_lifetime: 60 * 30,
-    prepare: false,
-    connection: { application_name: "botacc-next-dev-watchdog" },
-    ssl: env.databaseUrl.includes("sslmode=require") ? "require" : undefined,
-    onnotice: () => undefined,
-  });
-
-  const timer = setInterval(() => {
-    void watchdog`
-      select pg_terminate_backend(pid)
-      from pg_stat_activity
-      where usename = current_user
-        and pid <> pg_backend_pid()
-        and state = 'active'
-        and wait_event_type = 'Client'
-        and wait_event = 'ClientRead'
-        and query_start < now() - interval '60 seconds'
-    `.catch(() => undefined);
-  }, 30_000);
-  timer.unref();
-}
-
 export function database(): Sql {
   if (globalThis.__appSql && globalThis.__appSqlVersion !== DATABASE_CLIENT_VERSION) {
     void globalThis.__appSql.end({ timeout: 0 }).catch(() => undefined);
@@ -67,7 +35,6 @@ export function database(): Sql {
   if (!globalThis.__appSql) {
     globalThis.__appSql = createDatabaseClient();
     globalThis.__appSqlVersion = DATABASE_CLIENT_VERSION;
-    startDevelopmentWatchdog();
   }
 
   return globalThis.__appSql;
@@ -76,8 +43,8 @@ export function database(): Sql {
 function isTransientConnectionError(error: unknown) {
   const code = (error as { code?: string })?.code ?? "";
   const message = error instanceof Error ? error.message : "";
-  return ["CONNECTION_CLOSED", "ECONNRESET", "EPIPE", "ETIMEDOUT", "XX000"].includes(code)
-    || /connection.+closed|socket.+closed|connection terminated/i.test(message);
+  return ["CONNECTION_CLOSED", "CONNECTION_DESTROYED", "ECONNRESET", "EPIPE", "ETIMEDOUT", "XX000"].includes(code)
+    || /connection.+(?:closed|destroyed)|socket.+closed|connection terminated/i.test(message);
 }
 
 function resetDatabaseClient() {

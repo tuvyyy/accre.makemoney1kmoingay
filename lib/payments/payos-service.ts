@@ -5,6 +5,8 @@ import { env } from "@/lib/env";
 import { getPayOSClient } from "@/lib/payments/payos-client";
 import { getProviderFulfillmentBlock, type ProviderFulfillmentState } from "@/lib/services/provider-fulfillment-readiness";
 import type { FulfillmentJob, Order } from "@/types";
+import { writeAuditLog } from "@/lib/security/audit";
+import { writeActivityEvent } from "@/lib/tracking/events";
 
 type PublicPayOSPaymentInfo = {
   checkoutUrl: string; qrCode: string | null; orderCode: number;
@@ -115,7 +117,10 @@ export async function processVerifiedPayOSWebhook(verifiedData: WebhookData, raw
         and status = 'MATCHED' limit 1
     `;
     if (duplicate) {
-      await tx`insert into private.audit_logs (event_type, actor_type, outcome, metadata) values ('PAYMENT_DUPLICATE', 'SYSTEM', 'DUPLICATE', ${tx.json({ transactionId: verifiedData.reference, payosOrderCode: verifiedData.orderCode })})`;
+      await writeAuditLog({
+        eventType: "PAYMENT_DUPLICATE", actorType: "SYSTEM", outcome: "DUPLICATE",
+        metadata: { transactionId: verifiedData.reference, payosOrderCode: verifiedData.orderCode }, sql: tx,
+      });
       return { ok: true, status: "DUPLICATE", message: "Duplicate payOS webhook skipped" };
     }
 
@@ -136,6 +141,10 @@ export async function processVerifiedPayOSWebhook(verifiedData: WebhookData, raw
         values ('PAYOS', ${verifiedData.reference}, ${verifiedData.orderCode}, ${verifiedData.amount}, ${verifiedData.description}, ${tx.json(rawPayload as never)}, 'UNMATCHED', 'No matching order')
         on conflict do nothing
       `;
+      await writeAuditLog({
+        eventType: "PAYMENT_UNMATCHED", actorType: "SYSTEM", outcome: "MISMATCH",
+        metadata: { payosOrderCode: verifiedData.orderCode }, sql: tx,
+      });
       return { ok: true, status: "UNMATCHED", message: "No matching order" };
     }
 
@@ -146,18 +155,39 @@ export async function processVerifiedPayOSWebhook(verifiedData: WebhookData, raw
         values ('PAYOS', ${verifiedData.reference}, ${order.order_code}, ${verifiedData.orderCode}, ${verifiedData.amount}, ${verifiedData.description}, ${tx.json(rawPayload as never)}, ${order.id}, ${status}, 'Payment did not satisfy order')
         on conflict do nothing
       `;
-      await tx`insert into private.audit_logs (event_type, actor_type, order_id, outcome, metadata) values (${`PAYMENT_${status}`}, 'SYSTEM', ${order.id}, 'MISMATCH', ${tx.json({ payosOrderCode: verifiedData.orderCode })})`;
+      await writeAuditLog({
+        eventType: `PAYMENT_${status}`, actorType: "SYSTEM", orderId: order.id,
+        outcome: "MISMATCH", visitorId: order.visitor_id, visitorSessionId: order.visitor_session_id,
+        entityType: "ORDER", entityId: order.id,
+        metadata: { payosOrderCode: verifiedData.orderCode }, sql: tx,
+      });
       return { ok: true, status, orderCode: order.order_code, message: "Payment did not satisfy order" };
     }
 
-    if (order.status !== "CHO_THANH_TOAN") return { ok: true, status: "DUPLICATE", orderCode: order.order_code, message: "Order already processed" };
+    if (order.status !== "CHO_THANH_TOAN") {
+      await writeAuditLog({
+        eventType: "PAYMENT_DUPLICATE", actorType: "SYSTEM", orderId: order.id,
+        outcome: "DUPLICATE", visitorId: order.visitor_id, visitorSessionId: order.visitor_session_id,
+        entityType: "ORDER", entityId: order.id,
+        metadata: { reason: "ORDER_ALREADY_PROCESSED", orderStatus: order.status }, sql: tx,
+      });
+      return { ok: true, status: "DUPLICATE", orderCode: order.order_code, message: "Order already processed" };
+    }
 
     const [paymentEvent] = await tx<{ id: string }[]>`
       insert into private.payment_events (provider_code, transaction_id, order_code, payos_order_code, amount, description, raw_payload, matched_order_id, status)
       values ('PAYOS', ${verifiedData.reference}, ${order.order_code}, ${verifiedData.orderCode}, ${verifiedData.amount}, ${verifiedData.description}, ${tx.json(rawPayload as never)}, ${order.id}, 'MATCHED')
       on conflict do nothing returning id
     `;
-    if (!paymentEvent) return { ok: true, status: "DUPLICATE", orderCode: order.order_code, message: "Duplicate transaction skipped" };
+    if (!paymentEvent) {
+      await writeAuditLog({
+        eventType: "PAYMENT_DUPLICATE", actorType: "SYSTEM", orderId: order.id,
+        outcome: "DUPLICATE", visitorId: order.visitor_id, visitorSessionId: order.visitor_session_id,
+        entityType: "ORDER", entityId: order.id,
+        metadata: { reason: "PAYMENT_EVENT_CONFLICT" }, sql: tx,
+      });
+      return { ok: true, status: "DUPLICATE", orderCode: order.order_code, message: "Duplicate transaction skipped" };
+    }
 
     const isManualFulfillment = order.fulfillment_type === "MANUAL" || order.provider_code === "OWN_STORE";
     // A cached LOW flag must not block a newly topped-up wallet. The provider
@@ -177,6 +207,26 @@ export async function processVerifiedPayOSWebhook(verifiedData: WebhookData, raw
       insert into private.order_events (order_id, order_code, action, old_status, new_status, actor, metadata)
       values (${order.id}, ${order.order_code}, 'PAYMENT_CONFIRMED', 'CHO_THANH_TOAN', ${paidStatus}, 'PAYOS', ${tx.json({ transactionId: verifiedData.reference, amount: verifiedData.amount, fulfillmentType: order.fulfillment_type, deferredReason: fulfillmentBlock?.code ?? null })})
     `;
+    if (order.visitor_id && order.visitor_session_id) {
+      await writeActivityEvent({
+        context: {
+          visitorId: order.visitor_id,
+          sessionId: order.visitor_session_id,
+          customerId: order.customer_id,
+        },
+        eventType: "PAYMENT_SUCCESS",
+        path: `/order/${order.order_code}/payment`,
+        shopProductId: order.shop_product_id,
+        orderId: order.id,
+        metadata: { provider: "PAYOS" },
+      }, tx);
+    }
+    await writeAuditLog({
+      eventType: "PAYMENT_MATCHED", actorType: "SYSTEM", orderId: order.id,
+      outcome: "SUCCESS", visitorId: order.visitor_id, visitorSessionId: order.visitor_session_id,
+      entityType: "ORDER", entityId: order.id,
+      metadata: { transactionId: verifiedData.reference, amount: verifiedData.amount }, sql: tx,
+    });
     if (requiresAdmin) {
       await tx`insert into private.audit_logs (event_type, actor_type, order_id, outcome, metadata) values ('MANUAL_FULFILLMENT_QUEUED', 'SYSTEM', ${order.id}, 'SUCCESS', ${tx.json({ transactionId: verifiedData.reference, reason: fulfillmentBlock?.code ?? "MANUAL_ORDER" })})`;
       return { ok: true, status: "MATCHED", orderCode: order.order_code, message: "Payment confirmed; order queued for admin delivery" };
@@ -188,7 +238,11 @@ export async function processVerifiedPayOSWebhook(verifiedData: WebhookData, raw
       on conflict do nothing returning *
     `;
     if (!job) throw new Error("Paid order could not create fulfillment outbox job");
-    await tx`insert into private.audit_logs (event_type, actor_type, order_id, outcome, metadata) values ('PAYMENT_MATCHED', 'SYSTEM', ${order.id}, 'SUCCESS', ${tx.json({ transactionId: verifiedData.reference })})`;
+    await writeAuditLog({
+      eventType: "FULFILLMENT_QUEUED", actorType: "SYSTEM", orderId: order.id,
+      outcome: "SUCCESS", entityType: "FULFILLMENT_JOB", entityId: job.id,
+      metadata: { providerCode, attempts: 0 }, sql: tx,
+    });
     return { ok: true, status: "MATCHED", orderCode: order.order_code, fulfillmentJob: job, message: "Payment and outbox committed" };
   });
 }

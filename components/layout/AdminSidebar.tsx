@@ -1,9 +1,9 @@
 "use client";
 
 import {
+  Activity,
   BarChart3,
   Boxes,
-  ChevronDown,
   CreditCard,
   Gauge,
   ListChecks,
@@ -35,13 +35,12 @@ const links = [
   { href: "/admin/fulfillment-jobs", label: "Xử lý giao hàng", icon: ListChecks },
   { href: "/admin/providers", label: "Nguồn hàng/API", icon: Plug },
   { href: "/admin/balances", label: "Số dư ví", icon: WalletCards },
+  { href: "/admin/activity", label: "Nhật ký & Theo dõi", icon: Activity },
   { href: "/admin/settings", label: "Cài đặt", icon: Settings },
 ];
 
 export function AdminSidebar({
   initialOrderSummary,
-  productProviderTabs = [],
-  productTotal = 0,
   initialCustomerSummary,
 }: {
   initialOrderSummary: AdminOrderSummary;
@@ -51,64 +50,39 @@ export function AdminSidebar({
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const providerFromUrl = pathname === "/admin/products"
-    ? searchParams.get("provider") ?? "ALL"
-    : null;
-  const [optimisticProvider, setOptimisticProvider] = useState<string | null>(null);
+  const productView = searchParams.get("view") === "source" ? "source" : "shop";
   const [orderSummary, setOrderSummary] = useState(initialOrderSummary);
   const [newOrderCount, setNewOrderCount] = useState(0);
   const previousOrderTotal = useRef(initialOrderSummary.total);
-  const activeProvider = pathname === "/admin/products"
-    ? optimisticProvider ?? providerFromUrl
-    : null;
 
   useEffect(() => {
-    const syncFromBrowserHistory = () => {
-      setOptimisticProvider(new URLSearchParams(window.location.search).get("provider") ?? "ALL");
-    };
-    window.addEventListener("popstate", syncFromBrowserHistory);
-    return () => window.removeEventListener("popstate", syncFromBrowserHistory);
-  }, []);
-
-  useEffect(() => {
-    const events = new EventSource("/api/admin/orders/stream");
+    let events: EventSource | null = null;
     let notificationTimer: number | undefined;
-    events.onmessage = (event) => {
-      try {
-        const next = JSON.parse(event.data) as AdminOrderSummary;
-        if (next.total > previousOrderTotal.current) {
-          setNewOrderCount(next.total - previousOrderTotal.current);
-          if (notificationTimer) window.clearTimeout(notificationTimer);
-          notificationTimer = window.setTimeout(() => setNewOrderCount(0), 5000);
+    const connectTimer = window.setTimeout(() => {
+      events = new EventSource("/api/admin/orders/stream");
+      events.onmessage = (event) => {
+        try {
+          const next = JSON.parse(event.data) as AdminOrderSummary;
+          if (next.total > previousOrderTotal.current) {
+            setNewOrderCount(next.total - previousOrderTotal.current);
+            if (notificationTimer) window.clearTimeout(notificationTimer);
+            notificationTimer = window.setTimeout(() => setNewOrderCount(0), 5000);
+          }
+          previousOrderTotal.current = next.total;
+          setOrderSummary(next);
+          window.dispatchEvent(new CustomEvent("admin-order-summary", { detail: next }));
+        } catch {
+          // Ignore malformed reconnect frames.
         }
-        previousOrderTotal.current = next.total;
-        setOrderSummary(next);
-        window.dispatchEvent(new CustomEvent("admin-order-summary", { detail: next }));
-      } catch {
-        // Ignore malformed reconnect frames.
-      }
-    };
-    events.onerror = () => undefined;
+      };
+      events.onerror = () => undefined;
+    }, 1_500);
     return () => {
-      events.close();
+      window.clearTimeout(connectTimer);
+      events?.close();
       if (notificationTimer) window.clearTimeout(notificationTimer);
     };
   }, []);
-
-  function switchProvider(event: React.MouseEvent<HTMLAnchorElement>, providerCode: string) {
-    if (
-      pathname !== "/admin/products" ||
-      event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0
-    ) return;
-
-    event.preventDefault();
-    const nextUrl = providerCode === "ALL"
-      ? "/admin/products"
-      : `/admin/products?provider=${encodeURIComponent(providerCode)}`;
-    window.history.pushState(null, "", nextUrl);
-    setOptimisticProvider(providerCode);
-    window.dispatchEvent(new CustomEvent("admin-provider-change", { detail: providerCode }));
-  }
 
   return (
     <aside className="shrink-0 border-b border-slate-200 bg-ink text-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-72 lg:flex-col lg:self-start lg:overflow-y-auto lg:border-b-0 lg:border-r lg:border-slate-800">
@@ -174,53 +148,38 @@ export function AdminSidebar({
           Sản phẩm
         </Link>
 
-        <details className="group hidden min-w-max lg:block lg:min-w-0" open>
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-md px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white">
+        <div className="hidden min-w-max lg:block lg:min-w-0">
+          <div className="flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-slate-200">
             <span className="inline-flex items-center gap-3">
               <Boxes size={17} />
               Sản phẩm
             </span>
-            <ChevronDown
-              className="text-slate-400 transition group-open:rotate-180"
-              size={15}
-            />
-          </summary>
+          </div>
           <div className="mt-1 space-y-1 rounded-lg border border-white/10 bg-white/[0.04] p-1 lg:ml-7">
             <Link
-              aria-current={activeProvider === "ALL" ? "page" : undefined}
+              aria-current={pathname === "/admin/products" && productView === "shop" ? "page" : undefined}
               className={cn(
-                "flex items-center justify-between rounded-md px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/10 hover:text-white",
-                activeProvider === "ALL" && "bg-white/15 text-white ring-1 ring-white/15",
+                "flex items-center rounded-md px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/10 hover:text-white",
+                pathname === "/admin/products" && productView === "shop" && "bg-white/15 text-white ring-1 ring-white/15",
               )}
               href="/admin/products"
-              onClick={(event) => switchProvider(event, "ALL")}
               prefetch={false}
             >
-              <span>Tất cả kho</span>
-              <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-slate-300">
-                {productTotal}
-              </span>
+              Danh sách
             </Link>
-            {productProviderTabs.map((provider) => (
-              <Link
-                aria-current={activeProvider === provider.code ? "page" : undefined}
-                className={cn(
-                  "flex items-center justify-between gap-3 rounded-md px-3 py-2 text-xs font-semibold text-slate-300 transition hover:bg-white/10 hover:text-white",
-                  activeProvider === provider.code && "bg-white/15 text-white ring-1 ring-white/15",
-                )}
-                href={`/admin/products?provider=${encodeURIComponent(provider.code)}`}
-                key={provider.code}
-                onClick={(event) => switchProvider(event, provider.code)}
-                prefetch={false}
-              >
-                <span className="truncate">{provider.name}</span>
-                <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-slate-300">
-                  {provider.count}
-                </span>
-              </Link>
-            ))}
+            <Link
+              aria-current={pathname === "/admin/products" && productView === "source" ? "page" : undefined}
+              className={cn(
+                "flex items-center rounded-md px-3 py-2 text-xs font-semibold text-slate-300 transition hover:bg-white/10 hover:text-white",
+                pathname === "/admin/products" && productView === "source" && "bg-white/15 text-white ring-1 ring-white/15",
+              )}
+              href="/admin/products?view=source"
+              prefetch={false}
+            >
+              Thêm từ kho
+            </Link>
           </div>
-        </details>
+        </div>
 
         {links.slice(3).map((item) => {
           const Icon = item.icon;

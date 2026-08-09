@@ -1,6 +1,7 @@
 import "server-only";
 import { database } from "@/lib/database";
 import { env } from "@/lib/env";
+import { parseProviderBalancePayload } from "@/lib/services/provider-balance-parser";
 
 export type ProviderBalanceStatus = "OK" | "ERROR" | "SKIPPED";
 
@@ -15,6 +16,10 @@ export type ProviderBalance = {
   currency?: string;
   message: string;
 };
+
+const BALANCE_CACHE_TTL_MS = 60_000;
+let balanceCache: { expiresAt: number; value: ProviderBalance[] } | null = null;
+let balanceRequest: Promise<ProviderBalance[]> | null = null;
 
 type FetchResult = {
   ok: boolean;
@@ -57,26 +62,6 @@ function pickString(payload: unknown, paths: string[][]) {
 
     if (typeof value === "string" && value.trim()) {
       return value.trim();
-    }
-  }
-
-  return undefined;
-}
-
-function pickNumber(payload: unknown, paths: string[][]) {
-  for (const path of paths) {
-    const value = readPath(payload, path);
-
-    if (typeof value === "number" && Number.isFinite(value)) {
-      return value;
-    }
-
-    if (typeof value === "string") {
-      const normalized = Number(value.replace(/[^\d.-]/g, ""));
-
-      if (Number.isFinite(normalized)) {
-        return normalized;
-      }
     }
   }
 
@@ -139,55 +124,15 @@ function balanceFromPayload(
     };
   }
 
-  const amountText = pickString(payload, [
-    ["balanceText"],
-    ["balance_text"],
-    ["data", "balanceText"],
-    ["data", "balance_text"],
-    ["data", "balance_display"],
-    ["owner", "balance_text"],
-  ]);
-  const vndAmount = pickNumber(payload, [
-    ["balanceVnd"],
-    ["balance_vnd"],
-    ["vndBalance"],
-    ["vnd_balance"],
-    ["data", "balanceVnd"],
-    ["data", "balance_vnd"],
-    ["data", "vndBalance"],
-    ["data", "vnd_balance"],
-    ["owner", "balanceVnd"],
-    ["owner", "balance_vnd"],
-    ["owner", "vndBalance"],
-    ["owner", "vnd_balance"],
-  ]);
-  const amount = pickNumber(payload, [
-    ["balance"],
-    ["current_balance"],
-    ["data", "balance"],
-    ["data", "current_balance"],
-    ["data", "wallet", "balance"],
-    ["owner", "balance"],
-  ]);
-  const currency = pickString(payload, [
-    ["walletCurrency"],
-    ["currency"],
-    ["data", "walletCurrency"],
-    ["data", "currency"],
-    ["data", "wallet", "currency"],
-  ]);
-
-  if (amountText || amount !== undefined || vndAmount !== undefined) {
+  const parsed = parseProviderBalancePayload(payload);
+  if (parsed) {
     return {
-      amount,
-      amountText,
+      ...parsed,
       code,
-      currency,
       endpoint,
       message: "Đã lấy số dư",
       name,
       status: "OK",
-      vndAmount,
     };
   }
 
@@ -294,7 +239,7 @@ function maskedViotpBalanceEndpoint(baseUrl: string) {
   return endpoint.toString();
 }
 
-export async function getProviderBalances(): Promise<ProviderBalance[]> {
+async function fetchProviderBalances(): Promise<ProviderBalance[]> {
   const balances = await Promise.all([
     checkBalance({
       code: "SUMISTORE",
@@ -458,10 +403,29 @@ export async function getProviderBalances(): Promise<ProviderBalance[]> {
 
   return balances.map((balance) => {
     if (balance.code !== "BLACKHATWORLD" || balance.status !== "OK") return balance;
-    if (balance.vndAmount !== undefined) return { ...balance, message: "Đã lấy ví VND và ví khách hàng từ provider" };
+    if (balance.vndAmount !== undefined) return { ...balance, message: "Đã lấy số dư VND từ provider" };
     return {
       ...balance,
       message: "API hiện chỉ trả ví khách hàng USDT; không trả số dư VND đang thấy trong Telegram bot",
     };
   });
+}
+
+export async function getProviderBalances(options: { forceRefresh?: boolean } = {}): Promise<ProviderBalance[]> {
+  const now = Date.now();
+  if (!options.forceRefresh && balanceCache && balanceCache.expiresAt > now) {
+    return balanceCache.value;
+  }
+  if (!options.forceRefresh && balanceRequest) return balanceRequest;
+
+  balanceRequest = fetchProviderBalances()
+    .then((value) => {
+      balanceCache = { expiresAt: Date.now() + BALANCE_CACHE_TTL_MS, value };
+      return value;
+    })
+    .finally(() => {
+      balanceRequest = null;
+    });
+
+  return balanceRequest;
 }

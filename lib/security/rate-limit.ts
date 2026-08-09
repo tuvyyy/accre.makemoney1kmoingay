@@ -6,6 +6,13 @@ function subjectHash(subject: string) {
   return createHash("sha256").update(subject.toLowerCase()).digest("hex");
 }
 
+export function rateLimitDecision(attempts: number, blocked: boolean, limit: number) {
+  return {
+    allowed: !blocked && attempts <= limit,
+    remaining: Math.max(0, limit - attempts),
+  };
+}
+
 export async function consumeRateLimit(input: {
   scope: string;
   subject: string;
@@ -40,5 +47,5 @@ export async function consumeRateLimit(input: {
     returning attempts, coalesce(blocked_until > now(), false) as blocked
   `;
 
-  return { allowed: !row.blocked && row.attempts <= input.limit, remaining: Math.max(0, input.limit - row.attempts) };
+  return rateLimitDecision(row.attempts, row.blocked, input.limit);
 }

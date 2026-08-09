@@ -30,6 +30,7 @@ function formatBalance(balance: ProviderBalance) {
 
 function walletBalance(balance: ProviderBalance) {
   if (balance.vndAmount === undefined || (!balance.amountText && balance.amount === undefined)) return null;
+  if (balance.currency?.toUpperCase() === "VND") return null;
   if (balance.amountText) return balance.amountText;
   const amount = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(balance.amount ?? 0);
   return `${amount} ${balance.currency ?? ""}`.trim();

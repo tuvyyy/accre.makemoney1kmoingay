@@ -7,6 +7,8 @@ import { getCustomerSession, requirePreauthCsrf } from "@/lib/auth/session";
 import { ORDER_ACCESS_COOKIE, orderAccessCookieName } from "@/lib/auth/order-access";
 import { clientAddress, enforceRequestBodyLimit } from "@/lib/security/request";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
+import { applyTrackingCookies, resolveTrackingContext } from "@/lib/tracking/visitor";
+import { hasTrackingSchema } from "@/lib/tracking/schema";
 
 export async function POST(request: Request) {
   const blocked = enforceRequestBodyLimit(request, 16 * 1024) ?? await requirePreauthCsrf(request);
@@ -35,7 +37,13 @@ export async function POST(request: Request) {
 
   try {
     const customer = await getCustomerSession();
-    const created = await createOrder(validation.data, customer?.customer_id);
+    const tracking = await hasTrackingSchema()
+      ? await resolveTrackingContext(request, {
+          customerId: customer?.customer_id ?? null,
+          landingPath: `/checkout/${validation.data.product_slug}`,
+        })
+      : null;
+    const created = await createOrder(validation.data, customer?.customer_id, tracking?.context);
     const order = created.order;
     let payosPayment:
       | Awaited<ReturnType<typeof createPayOSPaymentForOrder>>
@@ -79,6 +87,7 @@ export async function POST(request: Request) {
       path: "/",
       maxAge: 30 * 24 * 60 * 60,
     });
+    if (tracking) applyTrackingCookies(response, tracking);
     return response;
   } catch (error) {
     return NextResponse.json(

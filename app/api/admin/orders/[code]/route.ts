@@ -6,7 +6,8 @@ import { withTransaction } from "@/lib/database";
 import { getOrderByCode } from "@/lib/db";
 import { parseMoneyInput } from "@/lib/money";
 import { encryptDeliveryData } from "@/lib/security/crypto";
-import { enforceRequestBodyLimit } from "@/lib/security/request";
+import { clientAddress, enforceRequestBodyLimit } from "@/lib/security/request";
+import { writeAuditLog } from "@/lib/security/audit";
 import { isWarrantyPolicy } from "@/lib/warranty";
 import type { Order, OrderStatus } from "@/types";
 
@@ -231,11 +232,46 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ co
             deliveryContentUpdated: Boolean(encryptedDelivery),
           })})
       `;
-      await tx`
-        insert into private.audit_logs (event_type, actor_type, actor_id, order_id, outcome, metadata)
-        values ('ADMIN_ORDER_UPDATED', 'ADMIN', ${session?.adminId ?? null}, ${order.id}, 'SUCCESS',
-          ${tx.json({ changedFields, oldStatus: order.status, newStatus: nextStatus })})
-      `;
+      const safeBefore = {
+        status: order.status,
+        productName: order.product_name,
+        sellPrice: Number(order.sell_price),
+        costPrice: Number(order.cost_price),
+        warrantyPolicy: order.warranty_policy_snapshot,
+        providerId: order.provider_id,
+        shopProductId: order.shop_product_id,
+      };
+      const safeAfter = {
+        status: nextStatus,
+        productName: nextProductName,
+        sellPrice,
+        costPrice: nextCostPrice,
+        warrantyPolicy,
+        providerId: nextSource?.provider_id ?? order.provider_id,
+        shopProductId: nextSource?.shop_product_id ?? order.shop_product_id,
+      };
+      await writeAuditLog({
+        eventType: "ADMIN_ORDER_UPDATED", actorType: "ADMIN", actorId: session?.adminId,
+        authSessionId: session?.sessionId, orderId: order.id, outcome: "SUCCESS",
+        ip: clientAddress(request), userAgent: request.headers.get("user-agent"),
+        entityType: "ORDER", entityId: order.id,
+        metadata: { changedFields, before: safeBefore, after: safeAfter, reason }, sql: tx,
+      });
+      if (nextStatus !== order.status) {
+        await writeAuditLog({
+          eventType: "ORDER_STATUS_CHANGED", actorType: "ADMIN", actorId: session?.adminId,
+          authSessionId: session?.sessionId, orderId: order.id, outcome: "SUCCESS",
+          entityType: "ORDER", entityId: order.id,
+          metadata: { changedFields: ["status"], before: { status: order.status }, after: { status: nextStatus }, reason }, sql: tx,
+        });
+      }
+      if (encryptedDelivery) {
+        await writeAuditLog({
+          eventType: "MANUAL_DELIVERY", actorType: "ADMIN", actorId: session?.adminId,
+          authSessionId: session?.sessionId, orderId: order.id, outcome: "SUCCESS",
+          entityType: "ORDER", entityId: order.id, metadata: { deliveryContentUpdated: true }, sql: tx,
+        });
+      }
     });
 
     return NextResponse.json({ data: await getOrderByCode(code), ok: true });

@@ -13,9 +13,15 @@ export async function POST(request: Request) {
   const token = typeof body?.token === "string" ? body.token : "";
   const admin = await getAdminAuthRow(session.adminId);
   const valid = admin ? verifyAdminTotp(admin, token) : false;
-  await writeAuditLog({ eventType: "ADMIN_MFA", actorType: "ADMIN", actorId: session.adminId, outcome: valid ? "SUCCESS" : "FAILURE", ip: clientAddress(request) });
+  const ip = clientAddress(request);
+  const userAgent = request.headers.get("user-agent");
+  await writeAuditLog({
+    eventType: valid ? "ADMIN_MFA_SUCCESS" : "ADMIN_MFA_FAILURE",
+    actorType: "ADMIN", actorId: session.adminId, outcome: valid ? "SUCCESS" : "FAILURE",
+    ip, userAgent, authSessionId: session.sessionId, entityType: "ADMIN", entityId: session.adminId,
+  });
   if (!valid) return NextResponse.json({ ok: false, message: "Invalid verification code" }, { status: 401 });
-  const rotated = await rotateAdminSession(session.sessionId, true);
+  const rotated = await rotateAdminSession(session.sessionId, true, { ip, userAgent });
   const response = NextResponse.json({ ok: true });
   setSessionCookies(response, "admin", rotated.rawToken, rotated.csrfToken);
   return response;

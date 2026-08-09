@@ -6,6 +6,8 @@ import { requireAdminApi } from "@/lib/api-auth";
 import { getAdminProviders } from "@/lib/db";
 import { database } from "@/lib/database";
 import { getProviderBalances } from "@/lib/services/provider-balances";
+import { getAdminSession } from "@/lib/auth/session";
+import { writeAuditLog } from "@/lib/security/audit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -34,7 +36,8 @@ export async function GET(request: Request) {
   }
 
   const includeBalances = new URL(request.url).searchParams.get("include_balances") === "true";
-  const balances = includeBalances ? await getProviderBalances() : undefined;
+  const refreshBalances = new URL(request.url).searchParams.get("refresh_balances") === "true";
+  const balances = includeBalances ? await getProviderBalances({ forceRefresh: refreshBalances }) : undefined;
   const providers = await getAdminProviders();
 
   return NextResponse.json({
@@ -103,6 +106,11 @@ function startProviderSync({
             { products_synced: synced },
           ),
           touchCatalogRevision(providerCode),
+          writeAuditLog({
+            eventType: "PROVIDER_SYNC_SUCCESS", actorType: "SYSTEM", outcome: "SUCCESS",
+            entityType: "PROVIDER", entityId: providerId,
+            metadata: { providerCode, productsSynced: synced },
+          }),
         ]);
         return;
       }
@@ -110,6 +118,11 @@ function startProviderSync({
       const detail = stderr.trim() || error.message;
       const safeMessage = detail.replace(/[\r\n]+/g, " ").slice(0, 240) || "Đồng bộ thất bại";
       await updateSyncStatus(providerId, supportsSyncStatus, "FAILED", safeMessage, { errors: 1 });
+      await writeAuditLog({
+        eventType: "PROVIDER_API_ERROR", actorType: "SYSTEM", outcome: "FAILURE",
+        entityType: "PROVIDER", entityId: providerId,
+        metadata: { providerCode, operation: "SYNC", errorCode: (error as NodeJS.ErrnoException).code ?? "SYNC_FAILED" },
+      });
     })().catch((syncError) => {
       console.error("Could not finalize provider sync", syncError);
     });
@@ -121,6 +134,7 @@ function startProviderSync({
 export async function POST(request: Request) {
   const authError = await requireAdminApi(request, { mutation: true });
   if (authError) return authError;
+  const session = await getAdminSession();
   const body = await request.json().catch(() => null) as { provider_code?: string } | null;
   const providerCode = body?.provider_code?.trim().toUpperCase() ?? "";
   const scriptName = SYNC_SCRIPTS[providerCode];
@@ -153,6 +167,12 @@ export async function POST(request: Request) {
       where id = ${provider.id}
     `;
   }
+
+  await writeAuditLog({
+    eventType: "ADMIN_PROVIDER_SYNC_QUEUED", actorType: "ADMIN", actorId: session?.adminId,
+    authSessionId: session?.sessionId, outcome: "SUCCESS", entityType: "PROVIDER",
+    entityId: provider.id, metadata: { providerCode },
+  });
 
   startProviderSync({ providerCode, providerId: provider.id, scriptName, supportsSyncStatus });
   return NextResponse.json({ ok: true, queued: true, message: "Đã bắt đầu đồng bộ kho" }, { status: 202 });

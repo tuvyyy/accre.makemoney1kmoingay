@@ -144,6 +144,20 @@ async function main() {
     stored.map((product) => [product.external_product_id, product]),
   );
 
+  const providerProductIds = stored.map((product) => product.id);
+  const { data: existingShopProducts, error: existingShopError } = await db
+    .from("shop_products")
+    .select("id,provider_product_id,slug,is_active,sell_price")
+    .in("provider_product_id", providerProductIds);
+  if (existingShopError) throw existingShopError;
+  const shopByProviderProductId = new Map();
+  for (const shopProduct of existingShopProducts) {
+    const current = shopByProviderProductId.get(shopProduct.provider_product_id);
+    if (!current || (!current.is_active && shopProduct.is_active)) {
+      shopByProviderProductId.set(shopProduct.provider_product_id, shopProduct);
+    }
+  }
+
   const shopRows = products.map((product) => {
     const id = productId(product);
     const providerProduct = byExternalId.get(id);
@@ -155,7 +169,7 @@ async function main() {
 
     return {
       provider_product_id: providerProduct.id,
-      slug: slugify(name, id),
+      slug: shopByProviderProductId.get(providerProduct.id)?.slug ?? slugify(name, id),
       name,
       sell_price: shopSellPrice(costPrice(product)),
       description: description || null,
@@ -169,7 +183,6 @@ async function main() {
     .upsert(shopRows, { onConflict: "slug" });
   if (shopError) throw shopError;
 
-  const providerProductIds = stored.map((product) => product.id);
   const { data: storedShopProducts, error: storedShopError } = await db
     .from("shop_products")
     .select("provider_product_id,is_active,sell_price")

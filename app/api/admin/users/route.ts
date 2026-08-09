@@ -40,6 +40,9 @@ export async function PATCH(request: Request) {
   let updated: boolean;
   if (fullApprovalSchema) {
     updated = await withTransaction(async (tx) => {
+    const [before] = await tx<{ approval_status: string; is_active: boolean }[]>`
+      select approval_status, is_active from private.customers where id = ${customerId} for update
+    `;
     const rows = action === "APPROVE"
       ? await tx<{ id: string }[]>`
           update private.customers set
@@ -81,10 +84,22 @@ export async function PATCH(request: Request) {
         where customer_id = ${customerId} and revoked_at is null
       `;
     }
+    const [after] = await tx<{ approval_status: string; is_active: boolean }[]>`
+      select approval_status, is_active from private.customers where id = ${customerId}
+    `;
+    await writeAuditLog({
+      eventType: `ADMIN_CUSTOMER_${action}`, actorType: "ADMIN", actorId: approvedBy,
+      authSessionId: session?.sessionId, outcome: "SUCCESS", ip: clientAddress(request),
+      userAgent: request.headers.get("user-agent"), entityType: "CUSTOMER", entityId: customerId,
+      metadata: { changedFields: ["approval_status", "is_active"], before, after }, sql: tx,
+    });
     return true;
     });
   } else {
     updated = await withTransaction(async (tx) => {
+      const [before] = await tx<{ is_active: boolean }[]>`
+        select is_active from private.customers where id = ${customerId} for update
+      `;
       const enable = action === "APPROVE" || action === "REACTIVATE";
       const rows = await tx<{ id: string }[]>`
         update private.customers set is_active = ${enable}, updated_at = now()
@@ -95,6 +110,15 @@ export async function PATCH(request: Request) {
       if (!enable) {
         await tx`update private.customer_sessions set revoked_at = now() where customer_id = ${customerId} and revoked_at is null`;
       }
+      const [after] = await tx<{ is_active: boolean }[]>`
+        select is_active from private.customers where id = ${customerId}
+      `;
+      await writeAuditLog({
+        eventType: `ADMIN_CUSTOMER_${action}`, actorType: "ADMIN", actorId: approvedBy,
+        authSessionId: session?.sessionId, outcome: "SUCCESS", ip: clientAddress(request),
+        userAgent: request.headers.get("user-agent"), entityType: "CUSTOMER", entityId: customerId,
+        metadata: { changedFields: ["is_active"], before, after }, sql: tx,
+      });
       return true;
     });
   }
@@ -102,15 +126,6 @@ export async function PATCH(request: Request) {
   if (!updated) {
     return NextResponse.json({ ok: false, message: "Không tìm thấy tài khoản." }, { status: 404 });
   }
-
-  await writeAuditLog({
-    eventType: `ADMIN_CUSTOMER_${action}`,
-    actorType: "ADMIN",
-    actorId: approvedBy,
-    outcome: "SUCCESS",
-    ip: clientAddress(request),
-    metadata: { customerId },
-  });
 
   const [customer] = fullApprovalSchema
     ? await database()<AdminCustomer[]>`

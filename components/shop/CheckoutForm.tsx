@@ -9,6 +9,7 @@ import { preauthCsrfHeader } from "@/lib/client/csrf";
 import { displayWarrantyPolicy } from "@/lib/warranty";
 import { formatCurrency } from "@/lib/utils";
 import { InlineLoader } from "@/components/loading/InlineLoader";
+import { trackActivity } from "@/lib/tracking/client";
 
 const SERIF = "var(--font-store-serif)";
 
@@ -26,6 +27,11 @@ export function CheckoutForm({ product, disabledReason }: { product: Product; di
     setError("");
     if (name.trim().length < 2) return setError("Vui lòng nhập tên người nhận.");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setError("Email nhận hàng chưa hợp lệ.");
+    trackActivity("CHECKOUT_STARTED", {
+      path: window.location.pathname,
+      productSlug: product.slug,
+      source: "checkout_form",
+    });
     setStep("CONFIRM");
   }
 

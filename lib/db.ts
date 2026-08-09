@@ -6,8 +6,10 @@ import { generateOrderCode } from "@/lib/order";
 import { decryptDeliveryData, hashToken, randomToken } from "@/lib/security/crypto";
 import { maskContact } from "@/lib/utils";
 import type { CreateOrderInput } from "@/lib/validations/order";
-import type { AdminCustomer, AdminCustomerSummary, AppSettings, FulfillmentJob, Order, PaymentEvent, PaymentSettings, Product, Provider, PublicOrder, Setting } from "@/types";
+import type { AdminCustomer, AdminCustomerSummary, AppSettings, FulfillmentJob, Order, PaymentEvent, PaymentSettings, Product, Provider, PublicOrder, Setting, TrackingContext } from "@/types";
 import { hasCustomerApprovalSchema } from "@/lib/auth/customer-approval-schema";
+import { writeAuditLog } from "@/lib/security/audit";
+import { writeActivityEvent } from "@/lib/tracking/events";
 
 type PublicShopProductRow = {
   id: string; name: string; slug: string; description: string | null;
@@ -74,6 +76,7 @@ function normalizeProduct(row: Product): Product {
     sell_price: toNumber(row.sell_price),
     compare_at_price: row.compare_at_price == null ? null : toNumber(row.compare_at_price),
     cost_price: toNumber(row.cost_price),
+    cost_price_known: row.cost_price_known ?? row.cost_price != null,
     provider_id: row.provider_product?.provider_id ?? row.provider_id ?? null,
     external_product_id: row.provider_product?.external_product_id ?? row.external_product_id ?? null,
     fulfillment_type: row.fulfillment_type ?? "API",
@@ -170,10 +173,14 @@ function settingsRowsToObject(rows: Setting[]): AppSettings {
   };
 }
 
+const readSettingsRows = cache(() => withDatabaseReadRetry(
+  (sql) => sql<Setting[]>`select * from private.settings`,
+));
+
 export async function getActiveProducts(): Promise<Product[]> {
   if (!hasDatabaseConfig()) return fallbackProducts.filter((product) => product.is_active);
   try {
-    const rows = await database()<PublicShopProductRow[]>`
+    const rows = await withDatabaseReadRetry((sql) => sql<PublicShopProductRow[]>`
       select sp.id, sp.name, sp.slug, sp.description, sp.sell_price, sp.created_at, sp.updated_at,
         nullif(to_jsonb(sp)->>'compare_at_price', '')::numeric as compare_at_price,
         coalesce(pp.raw_data->>'image_url', pp.raw_data->>'thumbnail_url') as image_url,
@@ -199,7 +206,7 @@ export async function getActiveProducts(): Promise<Product[]> {
       where sp.is_active = true
         and (p.id is null or p.is_active = true)
       order by sp.name
-    `;
+    `);
     return rows.map(normalizePublicProduct).sort((a, b) => Number(b.is_featured) - Number(a.is_featured));
   } catch (error) {
     logDbFallback("getActiveProducts", error);
@@ -214,7 +221,7 @@ export async function getProductBySlug(slug: string) {
 
 export async function getSettings(): Promise<AppSettings> {
   if (!hasDatabaseConfig()) return fallbackSettings;
-  try { return settingsRowsToObject(await database()<Setting[]>`select * from private.settings`); }
+  try { return settingsRowsToObject(await readSettingsRows()); }
   catch (error) { logDbFallback("getSettings", error); return fallbackSettings; }
 }
 
@@ -233,10 +240,7 @@ export async function getPaymentSettings(): Promise<PaymentSettings> {
     support_zalo_qr_image: "",
   };
   if (!hasDatabaseConfig()) return fallback;
-  const rows = await database()<Setting[]>`
-    select * from private.settings
-    where key like 'payment_%' or key like 'support_zalo_%'
-  `;
+  const rows = await readSettingsRows();
   const read = (key: string) => String(rows.find((row) => row.key === key)?.value ?? "");
   return {
     payment_bank_name: read("payment_bank_name"),
@@ -288,11 +292,27 @@ export const getAdminProducts = cache(async (): Promise<Product[]> => {
   const rows = await withDatabaseReadRetry((sql) => sql<Product[]>`
     select sp.*,
       pp.provider_id, pp.external_product_id, pp.cost_price,
+      (pp.id is not null and pp.cost_price is not null) as cost_price_known,
       coalesce(pp.raw_data->>'category_name', pp.raw_data->>'category') as category,
       coalesce(pp.raw_data->>'image_url', pp.raw_data->>'thumbnail_url') as image_url,
+      case
+        when coalesce(pp.raw_data->>'stock', pp.raw_data->>'quantity', pp.raw_data->'stats'->>'available', pp.raw_data->>'available', '') ~ '^-?[0-9]+([.][0-9]+)?$'
+          then coalesce(pp.raw_data->>'stock', pp.raw_data->>'quantity', pp.raw_data->'stats'->>'available', pp.raw_data->>'available')::numeric
+        else null
+      end as stock_quantity,
+      case
+        when coalesce(pp.raw_data->>'stock', pp.raw_data->>'quantity', pp.raw_data->'stats'->>'available', pp.raw_data->>'available', '') ~ '^-?[0-9]+([.][0-9]+)?$' then true
+        when lower(coalesce(pp.raw_data->>'inStock', pp.raw_data->>'in_stock', pp.raw_data->>'available', '')) in ('true', 'false') then true
+        else false
+      end as stock_known,
       case when lower(coalesce(pp.raw_data->>'api_enabled', 'true')) = 'false' then 'DISABLED'
-        when pp.raw_data ? 'stock' and coalesce((pp.raw_data->>'stock')::numeric, 0) <= 0 then 'OUT_OF_STOCK'
-        else 'AVAILABLE' end as stock_status,
+        when pp.id is not null and pp.is_active = false then 'OUT_OF_STOCK'
+        when coalesce(pp.raw_data->>'stock', pp.raw_data->>'quantity', pp.raw_data->'stats'->>'available', pp.raw_data->>'available', '') ~ '^-?[0-9]+([.][0-9]+)?$'
+          and coalesce(pp.raw_data->>'stock', pp.raw_data->>'quantity', pp.raw_data->'stats'->>'available', pp.raw_data->>'available')::numeric <= 0 then 'OUT_OF_STOCK'
+        when lower(coalesce(pp.raw_data->>'inStock', pp.raw_data->>'in_stock', pp.raw_data->>'available', '')) = 'false' then 'OUT_OF_STOCK'
+        when coalesce(pp.raw_data->>'stock', pp.raw_data->>'quantity', pp.raw_data->'stats'->>'available', pp.raw_data->>'available', '') ~ '^-?[0-9]+([.][0-9]+)?$'
+          or lower(coalesce(pp.raw_data->>'inStock', pp.raw_data->>'in_stock', pp.raw_data->>'available', '')) = 'true' then 'AVAILABLE'
+        else 'UNKNOWN' end as stock_status,
       coalesce(pp.raw_data->>'fulfillment_type', 'API') as fulfillment_type,
       exists (
         select 1 from private.settings featured
@@ -315,11 +335,27 @@ export async function getAdminProductById(productId: string): Promise<Product | 
   const [row] = await withDatabaseReadRetry((sql) => sql<Product[]>`
     select sp.*,
       pp.provider_id, pp.external_product_id, pp.cost_price,
+      (pp.id is not null and pp.cost_price is not null) as cost_price_known,
       coalesce(pp.raw_data->>'category_name', pp.raw_data->>'category') as category,
       coalesce(pp.raw_data->>'image_url', pp.raw_data->>'thumbnail_url') as image_url,
+      case
+        when coalesce(pp.raw_data->>'stock', pp.raw_data->>'quantity', pp.raw_data->'stats'->>'available', pp.raw_data->>'available', '') ~ '^-?[0-9]+([.][0-9]+)?$'
+          then coalesce(pp.raw_data->>'stock', pp.raw_data->>'quantity', pp.raw_data->'stats'->>'available', pp.raw_data->>'available')::numeric
+        else null
+      end as stock_quantity,
+      case
+        when coalesce(pp.raw_data->>'stock', pp.raw_data->>'quantity', pp.raw_data->'stats'->>'available', pp.raw_data->>'available', '') ~ '^-?[0-9]+([.][0-9]+)?$' then true
+        when lower(coalesce(pp.raw_data->>'inStock', pp.raw_data->>'in_stock', pp.raw_data->>'available', '')) in ('true', 'false') then true
+        else false
+      end as stock_known,
       case when lower(coalesce(pp.raw_data->>'api_enabled', 'true')) = 'false' then 'DISABLED'
-        when pp.raw_data ? 'stock' and coalesce((pp.raw_data->>'stock')::numeric, 0) <= 0 then 'OUT_OF_STOCK'
-        else 'AVAILABLE' end as stock_status,
+        when pp.id is not null and pp.is_active = false then 'OUT_OF_STOCK'
+        when coalesce(pp.raw_data->>'stock', pp.raw_data->>'quantity', pp.raw_data->'stats'->>'available', pp.raw_data->>'available', '') ~ '^-?[0-9]+([.][0-9]+)?$'
+          and coalesce(pp.raw_data->>'stock', pp.raw_data->>'quantity', pp.raw_data->'stats'->>'available', pp.raw_data->>'available')::numeric <= 0 then 'OUT_OF_STOCK'
+        when lower(coalesce(pp.raw_data->>'inStock', pp.raw_data->>'in_stock', pp.raw_data->>'available', '')) = 'false' then 'OUT_OF_STOCK'
+        when coalesce(pp.raw_data->>'stock', pp.raw_data->>'quantity', pp.raw_data->'stats'->>'available', pp.raw_data->>'available', '') ~ '^-?[0-9]+([.][0-9]+)?$'
+          or lower(coalesce(pp.raw_data->>'inStock', pp.raw_data->>'in_stock', pp.raw_data->>'available', '')) = 'true' then 'AVAILABLE'
+        else 'UNKNOWN' end as stock_status,
       coalesce(pp.raw_data->>'fulfillment_type', 'API') as fulfillment_type,
       exists (
         select 1 from private.settings featured
@@ -481,7 +517,11 @@ export async function getAdminOrderByCode(code: string) {
   return getOrderByCode(code, false);
 }
 
-export async function createOrder(input: CreateOrderInput, customerId?: string | null) {
+export async function createOrder(
+  input: CreateOrderInput,
+  customerId?: string | null,
+  tracking?: TrackingContext | null,
+) {
   const settings = await getSettings();
   if (settings.maintenance_mode || !settings.allow_new_orders) throw new Error("Shop is not accepting new orders");
   return withTransaction(async (tx) => {
@@ -503,21 +543,61 @@ export async function createOrder(input: CreateOrderInput, customerId?: string |
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const orderCode = generateOrderCode();
       try {
-        const [order] = await tx<EncryptedOrderRow[]>`
-          insert into private.orders (
-            order_code, customer_id, customer_name, customer_contact, customer_note,
-            shop_product_id, provider_product_id, provider_id, external_product_id,
-            product_name, sell_price, cost_price, warranty_policy_snapshot,
-            payment_content, status, fulfillment_type
-          ) values (
-            ${orderCode}, ${customerId ?? null}, ${input.customer_name}, ${input.customer_contact}, ${input.customer_note ?? null},
-            ${product.id}, ${product.provider_product?.id ?? null}, ${product.provider_id}, ${product.external_product_id},
-            ${product.name}, ${toNumber(product.sell_price)}, ${toNumber(product.cost_price)}, ${product.warranty_policy},
-            ${orderCode}, 'CHO_THANH_TOAN', ${product.fulfillment_type}
-          ) returning *
-        `;
+        const [order] = tracking
+          ? await tx<EncryptedOrderRow[]>`
+              insert into private.orders (
+                order_code, customer_id, visitor_id, visitor_session_id,
+                customer_name, customer_contact, customer_note,
+                shop_product_id, provider_product_id, provider_id, external_product_id,
+                product_name, sell_price, cost_price, warranty_policy_snapshot,
+                payment_content, status, fulfillment_type
+              ) values (
+                ${orderCode}, ${customerId ?? null}, ${tracking.visitorId}, ${tracking.sessionId},
+                ${input.customer_name}, ${input.customer_contact}, ${input.customer_note ?? null},
+                ${product.id}, ${product.provider_product?.id ?? null}, ${product.provider_id}, ${product.external_product_id},
+                ${product.name}, ${toNumber(product.sell_price)}, ${toNumber(product.cost_price)}, ${product.warranty_policy},
+                ${orderCode}, 'CHO_THANH_TOAN', ${product.fulfillment_type}
+              ) returning *
+            `
+          : await tx<EncryptedOrderRow[]>`
+              insert into private.orders (
+                order_code, customer_id, customer_name, customer_contact, customer_note,
+                shop_product_id, provider_product_id, provider_id, external_product_id,
+                product_name, sell_price, cost_price, warranty_policy_snapshot,
+                payment_content, status, fulfillment_type
+              ) values (
+                ${orderCode}, ${customerId ?? null}, ${input.customer_name}, ${input.customer_contact}, ${input.customer_note ?? null},
+                ${product.id}, ${product.provider_product?.id ?? null}, ${product.provider_id}, ${product.external_product_id},
+                ${product.name}, ${toNumber(product.sell_price)}, ${toNumber(product.cost_price)}, ${product.warranty_policy},
+                ${orderCode}, 'CHO_THANH_TOAN', ${product.fulfillment_type}
+              ) returning *
+            `;
         const accessToken = randomToken();
         await tx`insert into private.order_access_tokens (order_id, token_hash, expires_at) values (${order.id}, ${hashToken(accessToken)}, now() + interval '30 days')`;
+        if (tracking) {
+          await writeActivityEvent({
+            context: { ...tracking, customerId: customerId ?? null },
+            eventType: "ORDER_CREATED",
+            path: `/checkout/${product.slug}`,
+            shopProductId: product.id,
+            orderId: order.id,
+            metadata: { fulfillmentType: product.fulfillment_type },
+          }, tx);
+        }
+        await writeAuditLog({
+          eventType: "ORDER_CREATED",
+          actorType: customerId ? "CUSTOMER" : "ANONYMOUS",
+          actorId: customerId ?? null,
+          orderId: order.id,
+          outcome: "SUCCESS",
+          visitorId: tracking?.visitorId ?? null,
+          visitorSessionId: tracking?.sessionId ?? null,
+          requestId: tracking?.requestId ?? null,
+          entityType: "ORDER",
+          entityId: order.id,
+          metadata: { shopProductId: product.id, fulfillmentType: product.fulfillment_type },
+          sql: tx,
+        });
         return { order: normalizeOrder(order), accessToken };
       } catch (error) {
         if ((error as { code?: string }).code !== "23505" || attempt === 2) throw error;

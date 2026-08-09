@@ -6,6 +6,7 @@ const PRIVATE_TABLES = [
   "orders", "customers", "customer_sessions", "admin_users", "admin_sessions",
   "order_access_tokens", "payment_events", "order_events", "api_logs", "audit_logs",
   "rate_limits", "fulfillment_jobs", "providers", "provider_products", "settings",
+  "visitors", "visitor_sessions", "activity_events",
 ];
 const MOJIBAKE_PATTERN = [
   "\u00c2[\u0080-\u00bf]", "\u00c3[\u0080-\u00bf]",
@@ -49,13 +50,15 @@ export async function checkRuntimeDatabase(databaseUrl = process.env.DATABASE_UR
     const required = PRIVATE_TABLES.map((table) => `private.${table}`).concat("public.shop_products");
     const privileges = await sql`
       select name,
-        has_table_privilege(current_user, name, 'SELECT') as can_select,
-        has_table_privilege(current_user, name, 'INSERT') as can_insert,
-        has_table_privilege(current_user, name, 'UPDATE') as can_update,
-        has_table_privilege(current_user, name, 'DELETE') as can_delete
+        to_regclass(name) is not null as table_exists,
+        coalesce(has_table_privilege(current_user, to_regclass(name), 'SELECT'), false) as can_select,
+        coalesce(has_table_privilege(current_user, to_regclass(name), 'INSERT'), false) as can_insert,
+        coalesce(has_table_privilege(current_user, to_regclass(name), 'UPDATE'), false) as can_update,
+        coalesce(has_table_privilege(current_user, to_regclass(name), 'DELETE'), false) as can_delete
       from unnest(${required}::text[]) as required(name)
     `;
-    checks.requiredTableAccess = privileges.length === required.length && privileges.every((row) => row.can_select && row.can_insert && row.can_update && row.can_delete);
+    checks.requiredTableAccess = privileges.length === required.length
+      && privileges.every((row) => row.table_exists && row.can_select && row.can_insert && row.can_update && row.can_delete);
 
     stage = "schema isolation";
     const [isolation] = await sql`
@@ -63,6 +66,9 @@ export async function checkRuntimeDatabase(databaseUrl = process.env.DATABASE_UR
         to_regclass('private.orders') is not null
           and to_regclass('private.admin_sessions') is not null
           and to_regclass('private.fulfillment_jobs') is not null as migration_tables,
+        to_regclass('private.visitors') is not null
+          and to_regclass('private.visitor_sessions') is not null
+          and to_regclass('private.activity_events') is not null as tracking_tables,
         exists (select 1 from information_schema.columns where table_schema='private' and table_name='orders' and column_name='delivery_ciphertext') as encrypted_delivery,
         not exists (select 1 from information_schema.columns where table_schema='private' and table_name='orders' and column_name='delivery_data') as no_plain_delivery,
         not coalesce((
@@ -79,6 +85,7 @@ export async function checkRuntimeDatabase(databaseUrl = process.env.DATABASE_UR
         ), false) as no_vault_secrets
     `;
     checks.migration015 = isolation.migration_tables && isolation.encrypted_delivery && isolation.no_plain_delivery;
+    checks.migration028 = isolation.tracking_tables === true;
     checks.noUnrelatedSecrets = isolation.no_auth_users && isolation.no_vault_secrets;
 
     stage = "UTF-8 data scan";

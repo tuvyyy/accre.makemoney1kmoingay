@@ -5,6 +5,8 @@ import { parseMoneyInput } from "@/lib/money";
 import { withTransaction, type DatabaseTransaction } from "@/lib/database";
 import { randomUUID } from "node:crypto";
 import { isWarrantyPolicy } from "@/lib/warranty";
+import { getAdminSession } from "@/lib/auth/session";
+import { writeAuditLog } from "@/lib/security/audit";
 
 export const dynamic = "force-dynamic";
 
@@ -73,6 +75,7 @@ function ownProductSlug(name: string, suffix: string) {
 export async function POST(request: Request) {
   const authError = await requireAdminApi(request, { mutation: true });
   if (authError) return authError;
+  const session = await getAdminSession();
   const body = await request.json().catch(() => null) as {
     compare_at_price?: number | string | null; cost_price?: number | string; description?: string | null; is_active?: boolean;
     name?: string; sell_price?: number | string; support_level?: string | null;
@@ -124,7 +127,11 @@ export async function POST(request: Request) {
             returning id
           `;
       await bumpCatalogRevision(tx);
-      await tx`insert into private.audit_logs (event_type, actor_type, outcome, metadata) values ('ADMIN_OWN_PRODUCT_CREATED', 'ADMIN', 'SUCCESS', ${tx.json({ productId: shopProduct.id })})`;
+      await writeAuditLog({
+        eventType: "ADMIN_PRODUCT_CREATED", actorType: "ADMIN", actorId: session?.adminId,
+        authSessionId: session?.sessionId, outcome: "SUCCESS", entityType: "PRODUCT",
+        entityId: shopProduct.id, metadata: { providerCode: "OWN_STORE" }, sql: tx,
+      });
       return shopProduct.id;
     });
     const product = (await getAdminProducts()).find((item) => item.id === productId) ?? null;
@@ -140,6 +147,7 @@ export async function POST(request: Request) {
 export async function DELETE(request: Request) {
   const authError = await requireAdminApi(request, { mutation: true });
   if (authError) return authError;
+  const session = await getAdminSession();
   const body = await request.json().catch(() => null) as { product_id?: string } | null;
   if (!body?.product_id) return NextResponse.json({ message: "Missing product_id", ok: false }, { status: 400 });
   const productId = body.product_id;
@@ -161,7 +169,11 @@ export async function DELETE(request: Request) {
       featuredIds.delete(productId);
       await tx`update private.settings set value = ${tx.json(Array.from(featuredIds))}, updated_at = now() where key = 'featured_product_ids'`;
       await bumpCatalogRevision(tx);
-      await tx`insert into private.audit_logs (event_type, actor_type, outcome, metadata) values ('ADMIN_OWN_PRODUCT_DELETED', 'ADMIN', 'SUCCESS', ${tx.json({ productId })})`;
+      await writeAuditLog({
+        eventType: "ADMIN_PRODUCT_DELETED", actorType: "ADMIN", actorId: session?.adminId,
+        authSessionId: session?.sessionId, outcome: "SUCCESS", entityType: "PRODUCT",
+        entityId: productId, metadata: { providerCode: "OWN_STORE" }, sql: tx,
+      });
     });
     return NextResponse.json({ ok: true });
   } catch (error) {
@@ -176,6 +188,7 @@ export async function PATCH(request: Request) {
   if (authError) {
     return authError;
   }
+  const session = await getAdminSession();
 
   const body = (await request.json()) as {
     bulk_action?: "visibility" | "featured" | "warranty";
@@ -230,7 +243,11 @@ export async function PATCH(request: Request) {
           throw new Error("Thao tác hàng loạt không hợp lệ");
         }
         await bumpCatalogRevision(tx);
-        await tx`insert into private.audit_logs (event_type, actor_type, outcome, metadata) values ('ADMIN_PRODUCTS_BULK_ACTION', 'ADMIN', 'SUCCESS', ${tx.json({ action: body.bulk_action, count: productIds.length })})`;
+        await writeAuditLog({
+          eventType: "ADMIN_PRODUCTS_BULK_ACTION", actorType: "ADMIN", actorId: session?.adminId,
+          authSessionId: session?.sessionId, outcome: "SUCCESS", entityType: "PRODUCT",
+          metadata: { action: body.bulk_action, count: productIds.length }, sql: tx,
+        });
       });
       return NextResponse.json({ data: { updated_count: productIds.length }, ok: true });
     } catch (error) {
@@ -256,14 +273,11 @@ export async function PATCH(request: Request) {
             and upper(provider.code) = ${providerCode}
           returning shop.id
         `;
-        await tx`
-          insert into private.audit_logs (event_type, actor_type, outcome, metadata)
-          values ('ADMIN_PRODUCTS_BULK_VISIBILITY', 'ADMIN', 'SUCCESS', ${tx.json({
-            providerCode,
-            isActive: bulkIsActive,
-            updatedCount: updated.length,
-          })})
-        `;
+        await writeAuditLog({
+          eventType: "ADMIN_PRODUCTS_BULK_VISIBILITY", actorType: "ADMIN", actorId: session?.adminId,
+          authSessionId: session?.sessionId, outcome: "SUCCESS", entityType: "PROVIDER",
+          entityId: providerCode, metadata: { providerCode, isActive: bulkIsActive, updatedCount: updated.length }, sql: tx,
+        });
         await bumpCatalogRevision(tx);
         return updated.length;
       });
@@ -343,6 +357,14 @@ export async function PATCH(request: Request) {
 
   try {
     await withTransaction(async (tx) => {
+      const [auditBefore] = await tx<{
+        name: string; sell_price: number; compare_at_price: number | null;
+        warranty_policy: string | null; support_level: string | null; is_active: boolean;
+      }[]>`
+        select name, sell_price, compare_at_price, warranty_policy, support_level, is_active
+        from public.shop_products where id = ${productId} for update
+      `;
+      if (!auditBefore) throw new Error("PRODUCT_NOT_FOUND");
       const comparePriceSupported = await supportsCompareAtPrice(tx);
       if (!comparePriceSupported) delete shopProductPatch.compare_at_price;
       if (comparePriceSupported && ("compare_at_price" in shopProductPatch || "sell_price" in shopProductPatch)) {
@@ -383,6 +405,22 @@ export async function PATCH(request: Request) {
       if (Object.keys(shopProductPatch).length > 0 || typeof body.is_featured === "boolean") {
         await bumpCatalogRevision(tx);
       }
+      const [auditAfter] = await tx<{
+        name: string; sell_price: number; compare_at_price: number | null;
+        warranty_policy: string | null; support_level: string | null; is_active: boolean;
+      }[]>`
+        select name, sell_price, compare_at_price, warranty_policy, support_level, is_active
+        from public.shop_products where id = ${productId}
+      `;
+      const changedFields = [
+        ...Object.keys(shopProductPatch),
+        ...(typeof body.is_featured === "boolean" ? ["is_featured"] : []),
+      ];
+      await writeAuditLog({
+        eventType: "ADMIN_PRODUCT_UPDATED", actorType: "ADMIN", actorId: session?.adminId,
+        authSessionId: session?.sessionId, outcome: "SUCCESS", entityType: "PRODUCT", entityId: productId,
+        metadata: { changedFields, before: auditBefore, after: auditAfter }, sql: tx,
+      });
     });
   } catch (error) {
     const ownOnly = error instanceof Error && error.message === "OWN_STORE_PRODUCT_REQUIRED";

@@ -6,6 +6,7 @@ import { hashToken, randomToken, safeEqual } from "@/lib/security/crypto";
 import { enforceSameOrigin } from "@/lib/security/request";
 import { isDevAdminAuthBypassEnabled } from "@/lib/auth/dev-admin-bypass";
 import { hasCustomerApprovalSchema } from "@/lib/auth/customer-approval-schema";
+import { privacyHash } from "@/lib/security/audit";
 
 export const ADMIN_SESSION_COOKIE = process.env.NODE_ENV === "production" ? "__Host-admin_session" : "admin_session";
 export const CUSTOMER_SESSION_COOKIE = process.env.NODE_ENV === "production" ? "__Host-customer_session" : "customer_session";
@@ -39,34 +40,45 @@ export function clearSessionCookies(response: NextResponse, kind: SessionKind) {
   response.cookies.set(kind === "admin" ? ADMIN_CSRF_COOKIE : CUSTOMER_CSRF_COOKIE, "", { ...cookieOptions(false), maxAge: 0 });
 }
 
-export async function createAdminSession(admin: { id: string; session_version: number }, mfaVerified: boolean) {
+type SessionRequestContext = { ip?: string | null; userAgent?: string | null };
+
+export async function createAdminSession(
+  admin: { id: string; session_version: number },
+  mfaVerified: boolean,
+  context: SessionRequestContext = {},
+) {
   const rawToken = randomToken();
   const csrfToken = randomToken();
-  await database()`
+  const [created] = await database()<{ id: string }[]>`
     insert into private.admin_sessions (
       admin_user_id, token_hash, csrf_token_hash, mfa_verified_at,
-      expires_at, absolute_expires_at, session_version
+      expires_at, absolute_expires_at, session_version, ip_hash, user_agent_hash
     ) values (
       ${admin.id}, ${hashToken(rawToken)}, ${hashToken(csrfToken)},
       ${mfaVerified ? new Date() : null}, now() + interval '15 minutes',
-      now() + interval '8 hours', ${admin.session_version}
+      now() + interval '8 hours', ${admin.session_version},
+      ${privacyHash(context.ip)}, ${privacyHash(context.userAgent)}
     )
+    returning id
   `;
-  return { rawToken, csrfToken };
+  return { rawToken, csrfToken, sessionId: created.id };
 }
 
-export async function createCustomerSession(customerId: string) {
+export async function createCustomerSession(customerId: string, context: SessionRequestContext = {}) {
   const rawToken = randomToken();
   const csrfToken = randomToken();
-  await database()`
+  const [created] = await database()<{ id: string }[]>`
     insert into private.customer_sessions (
-      customer_id, token_hash, csrf_token_hash, expires_at, absolute_expires_at
+      customer_id, token_hash, csrf_token_hash, expires_at, absolute_expires_at,
+      ip_hash, user_agent_hash
     ) values (
       ${customerId}, ${hashToken(rawToken)}, ${hashToken(csrfToken)},
-      now() + interval '15 minutes', now() + interval '8 hours'
+      now() + interval '15 minutes', now() + interval '8 hours',
+      ${privacyHash(context.ip)}, ${privacyHash(context.userAgent)}
     )
+    returning id
   `;
-  return { rawToken, csrfToken };
+  return { rawToken, csrfToken, sessionId: created.id };
 }
 
 export type AdminSession = {
@@ -160,7 +172,11 @@ export async function getCustomerSession() {
   return row ?? null;
 }
 
-export async function rotateAdminSession(sessionId: string, mfaVerified: boolean) {
+export async function rotateAdminSession(
+  sessionId: string,
+  mfaVerified: boolean,
+  context: SessionRequestContext = {},
+) {
   return withTransaction(async (tx) => {
     const [session] = await tx<{ admin_user_id: string; session_version: number }[]>`
       update private.admin_sessions set revoked_at = now()
@@ -170,17 +186,19 @@ export async function rotateAdminSession(sessionId: string, mfaVerified: boolean
     if (!session) throw new Error("Admin session is no longer valid");
     const rawToken = randomToken();
     const csrfToken = randomToken();
-    await tx`
+    const [created] = await tx<{ id: string }[]>`
       insert into private.admin_sessions (
         admin_user_id, token_hash, csrf_token_hash, mfa_verified_at,
-        expires_at, absolute_expires_at, session_version
+        expires_at, absolute_expires_at, session_version, ip_hash, user_agent_hash
       ) values (
         ${session.admin_user_id}, ${hashToken(rawToken)}, ${hashToken(csrfToken)},
         ${mfaVerified ? new Date() : null}, now() + interval '15 minutes',
-        now() + interval '8 hours', ${session.session_version}
+        now() + interval '8 hours', ${session.session_version},
+        ${privacyHash(context.ip)}, ${privacyHash(context.userAgent)}
       )
+      returning id
     `;
-    return { rawToken, csrfToken };
+    return { rawToken, csrfToken, sessionId: created.id };
   });
 }
 

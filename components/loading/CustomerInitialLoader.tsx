@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { GlobalLoader } from "@/components/loading/GlobalLoader";
 import styles from "@/components/loading/loading.module.css";
 
-const DISPLAY_DURATION_MS = 850;
-const EXIT_DURATION_MS = 240;
+const DISPLAY_DURATION_MS = 480;
+const EXIT_DURATION_MS = 160;
 
 export function CustomerInitialLoader() {
   const [phase, setPhase] = useState<"visible" | "leaving" | "hidden">("visible");
