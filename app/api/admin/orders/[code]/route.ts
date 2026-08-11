@@ -3,7 +3,7 @@ import { validateAdminOrderStatusChange } from "@/lib/admin-order-status";
 import { requireAdminApi } from "@/lib/api-auth";
 import { getAdminSession } from "@/lib/auth/session";
 import { withTransaction } from "@/lib/database";
-import { getOrderByCode } from "@/lib/db";
+import { getOrderByCode } from "@/lib/db/orders";
 import { parseMoneyInput } from "@/lib/money";
 import { encryptDeliveryData } from "@/lib/security/crypto";
 import { clientAddress, enforceRequestBodyLimit } from "@/lib/security/request";

@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/Badge";
 import { EmptyState, Pagination, compactId, deviceTypeLabel, eventLabel, formatAdminDate, referrerLabel } from "@/components/admin/activity/TrackingShared";
 import { maskContact } from "@/lib/utils";
 import type { Paginated, SessionFilters } from "@/lib/tracking/admin-analytics";
-import type { AdminActivityEventRow, AdminVisitorSessionRow } from "@/types";
+import type { AdminActivityEventRow, AdminVisitorSessionRow } from "@/types/tracking";
 
 function status(session: AdminVisitorSessionRow) {
   if (session.is_bot) return { label: "Bot", tone: "gray" as const };

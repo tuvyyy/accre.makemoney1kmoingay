@@ -1,4 +1,5 @@
-import type { OrderStatus, VisitorSession } from "@/types";
+import type { OrderStatus } from "@/types";
+import type { VisitorSession } from "@/types/tracking";
 
 const EVENT_LABELS: Record<string, string> = {
   PAGE_VIEW: "Xem trang",

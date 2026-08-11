@@ -110,9 +110,7 @@ function providerAccentColor(product: Product) {
   if (code === "SUMISTORE") return "#eab308";
   if (code === "HATDE") return "#f97316";
   if (code === "CANBOSO") return "#16a34a";
-  if (code === "QUAN_CANBOSO") return "#7c3aed";
   if (code === "GPT_GIA_RE") return "#06b6d4";
-  if (code === "HSOULZ") return "#0284c7";
   if (code === "HIT_MEOW") return "#be123c";
   if (code === "BLACKHATWORLD") return "#94a3b8";
   return "#64748b";
@@ -129,16 +127,8 @@ function providerBadgeClass(product: Product) {
     return "bg-orange-50 text-orange-800 ring-orange-200";
   }
 
-  if (code === "HSOULZ") {
-    return "bg-green-50 text-green-800 ring-green-200";
-  }
-
   if (code === "CANBOSO") {
     return "bg-sky-50 text-sky-800 ring-sky-200";
-  }
-
-  if (code === "QUAN_CANBOSO") {
-    return "bg-violet-50 text-violet-800 ring-violet-200";
   }
 
   if (code === "GPT_GIA_RE") {

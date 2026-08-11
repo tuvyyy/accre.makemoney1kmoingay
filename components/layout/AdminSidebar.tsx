@@ -19,13 +19,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { AccReLogo } from "@/components/brand/AccReLogo";
 import { AdminThemeToggle } from "@/components/admin/AdminTheme";
 import { cn } from "@/lib/utils";
-import type { AdminCustomerSummary, AdminOrderSummary } from "@/types";
-
-export type AdminProductProviderTab = {
-  code: string;
-  count: number;
-  name: string;
-};
+import type { AdminCustomerSummary, AdminOrderSummary } from "@/types/admin";
 
 const links = [
   { href: "/admin", label: "Dashboard", icon: Gauge },
@@ -44,8 +38,6 @@ export function AdminSidebar({
   initialCustomerSummary,
 }: {
   initialOrderSummary: AdminOrderSummary;
-  productProviderTabs?: AdminProductProviderTab[];
-  productTotal?: number;
   initialCustomerSummary: AdminCustomerSummary;
 }) {
   const pathname = usePathname();

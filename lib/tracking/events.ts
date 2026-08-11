@@ -3,7 +3,7 @@ import "server-only";
 import type { Sql } from "postgres";
 import { database, type DatabaseTransaction, withTransaction } from "@/lib/database";
 import { sanitizeMetadata, sanitizePath } from "@/lib/tracking/privacy";
-import type { ActivityEventType, TrackingContext } from "@/types";
+import type { ActivityEventType, TrackingContext } from "@/types/tracking";
 
 type TrackingSql = Sql | DatabaseTransaction;
 export const PAGE_VIEW_DEDUP_SECONDS = 10;

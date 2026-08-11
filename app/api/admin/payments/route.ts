@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAdminApi } from "@/lib/api-auth";
-import { getAdminPaymentEvents } from "@/lib/db";
+import { getAdminPaymentEvents } from "@/lib/db/orders";
 
 export async function GET(request: Request) {
   const authError = await requireAdminApi(request);

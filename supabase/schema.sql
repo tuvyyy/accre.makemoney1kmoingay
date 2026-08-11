@@ -307,15 +307,6 @@ insert into providers (
     true
   ),
   (
-    'Hsoulz AIShopbot',
-    'HSOULZ',
-    'API',
-    '',
-    'HSOULZ_API_KEY',
-    'Nguồn hàng Hsoulz AIShopbot Buyer API.',
-    true
-  ),
-  (
     'Nguồn khác',
     'API_B',
     'API',

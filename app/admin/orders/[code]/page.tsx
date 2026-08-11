@@ -4,8 +4,8 @@ import {
   getAdminFulfillmentJobsForOrder,
   getAdminOrderByCode,
   getAdminPaymentEventsForOrder,
-  getAdminProviders,
-} from "@/lib/db";
+} from "@/lib/db/orders";
+import { getAdminProviders } from "@/lib/db/providers";
 
 export const dynamic = "force-dynamic";
 

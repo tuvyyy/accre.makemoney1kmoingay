@@ -1,7 +1,7 @@
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
-import { getAdminProviders } from "@/lib/db";
-import type { Provider } from "@/types";
+import { getAdminProviders } from "@/lib/db/providers";
+import type { Provider } from "@/types/providers";
 
 export const dynamic = "force-dynamic";
 

@@ -7,8 +7,9 @@ declare global {
   var __appSqlVersion: number | undefined;
 }
 
-const DATABASE_CLIENT_VERSION = 3;
+const DATABASE_CLIENT_VERSION = 4;
 const APP_NAME = process.env.NODE_ENV === "development" ? "botacc-next-dev" : "botacc-next";
+const READ_TIMEOUT_MS = process.env.NODE_ENV === "development" ? 4_000 : 8_000;
 
 function createDatabaseClient() {
   if (!env.databaseUrl) {
@@ -54,14 +55,33 @@ function resetDatabaseClient() {
   if (current) void current.end({ timeout: 0 }).catch(() => undefined);
 }
 
+async function runDatabaseRead<T>(read: (sql: Sql) => Promise<T>) {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timeout = setTimeout(() => {
+      resetDatabaseClient();
+      const error = new Error(`Database read timed out after ${READ_TIMEOUT_MS}ms`) as Error & { code: string };
+      error.code = "DB_READ_TIMEOUT";
+      reject(error);
+    }, READ_TIMEOUT_MS);
+  });
+
+  try {
+    return await Promise.race([read(database()), timeoutPromise]);
+  } finally {
+    if (timeout) clearTimeout(timeout);
+  }
+}
+
 export async function withDatabaseReadRetry<T>(read: (sql: Sql) => Promise<T>) {
   try {
-    return await read(database());
+    return await runDatabaseRead(read);
   } catch (error) {
-    if (!isTransientConnectionError(error)) throw error;
+    const code = (error as { code?: string })?.code;
+    if (code !== "DB_READ_TIMEOUT" && !isTransientConnectionError(error)) throw error;
     resetDatabaseClient();
     await new Promise((resolve) => setTimeout(resolve, 75));
-    return read(database());
+    return runDatabaseRead(read);
   }
 }
 

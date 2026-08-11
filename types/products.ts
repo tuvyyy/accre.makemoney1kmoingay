@@ -1,0 +1,72 @@
+import type { Provider, ProviderProduct } from "./providers";
+
+export type FulfillmentType = "API" | "MANUAL";
+
+export type ShopProduct = {
+  id: string;
+  provider_product_id: string | null;
+  slug: string;
+  name: string;
+  sell_price: number;
+  compare_at_price?: number | null;
+  description: string | null;
+  warranty_policy: string | null;
+  support_level: string | null;
+  is_featured?: boolean;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+  provider_product?: ProviderProduct | null;
+};
+
+export type Product = ShopProduct & {
+  provider_id: string | null;
+  external_product_id: string | null;
+  category: string | null;
+  image_url: string | null;
+  cost_price: number;
+  cost_price_known?: boolean;
+  stock_quantity?: number | null;
+  stock_known?: boolean;
+  stock_status: string;
+  fulfillment_type: FulfillmentType;
+  provider?: Provider | null;
+  warehouse_color?: string;
+  warehouse_label?: string;
+};
+
+export type AdminProductView = "SHOP" | "SOURCE";
+
+export type AdminProductListStatus =
+  | "ACTIVE"
+  | "ATTENTION"
+  | "ALL"
+  | "HIDDEN"
+  | "OUT_OF_STOCK"
+  | "AVAILABLE"
+  | "RECENT";
+
+export type AdminProductListCounts = {
+  all: number;
+  active: number;
+  hidden: number;
+  outOfStock: number;
+  attention: number;
+};
+
+export type AdminProductListQuery = {
+  page: number;
+  pageSize: number;
+  providerCode: string | null;
+  view: AdminProductView;
+  status: AdminProductListStatus;
+  query: string;
+};
+
+export type AdminProductListResult = {
+  items: Product[];
+  page: number;
+  pageSize: number;
+  total: number;
+  counts: AdminProductListCounts;
+};

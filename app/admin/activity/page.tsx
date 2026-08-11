@@ -1,9 +1,5 @@
 import { Activity } from "lucide-react";
-import { ActivityPanel } from "@/components/admin/activity/ActivityPanel";
-import { AuditPanel } from "@/components/admin/activity/AuditPanel";
-import { SessionsPanel } from "@/components/admin/activity/SessionsPanel";
 import { PeriodFilter, TrackingTabs, type TrackingTab } from "@/components/admin/activity/TrackingShared";
-import { TrackingOverview } from "@/components/admin/activity/TrackingOverview";
 import {
   getActivityEvents, getAdminTrackingOverview, getAuditDetail, getAuditEventTypes, getAuditLogs,
   getSessionDetail, getSessionTimeline, getTrackedProductOptions, getVisitorSessions,
@@ -39,16 +35,20 @@ export default async function AdminActivityPage({ searchParams }: { searchParams
       </section>
     );
   } else if (tab === "overview") {
+    const { TrackingOverview } = await import("@/components/admin/activity/TrackingOverview");
     content = <TrackingOverview data={await readWithRetry(() => getAdminTrackingOverview(range))} excludeBots={range.excludeBots !== false} />;
   } else if (tab === "audit") {
+    const { AuditPanel } = await import("@/components/admin/activity/AuditPanel");
     const filters = parseAuditFilters(params, range);
     const [data, eventTypes, detail] = await readWithRetry(() => Promise.all([getAuditLogs(filters), getAuditEventTypes(), getAuditDetail(first(params.audit) ?? null)]));
     content = <AuditPanel data={data} detail={detail} eventTypes={eventTypes} filters={filters} params={urlParams} />;
   } else if (tab === "events") {
+    const { ActivityPanel } = await import("@/components/admin/activity/ActivityPanel");
     const filters = parseActivityFilters(params, range);
     const [data, products] = await readWithRetry(() => Promise.all([getActivityEvents(filters), getTrackedProductOptions()]));
     content = <ActivityPanel data={data} filters={filters} params={urlParams} products={products} />;
   } else {
+    const { SessionsPanel } = await import("@/components/admin/activity/SessionsPanel");
     const filters = parseSessionFilters(params, range);
     const sessionId = first(params.session) ?? null;
     const [data, detail, timeline] = await readWithRetry(() => Promise.all([getVisitorSessions(filters), getSessionDetail(sessionId), getSessionTimeline(sessionId)]));

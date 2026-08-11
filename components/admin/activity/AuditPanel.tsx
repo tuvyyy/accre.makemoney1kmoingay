@@ -6,7 +6,7 @@ import {
   eventLabel, formatAdminDate, outcomeLabel,
 } from "@/components/admin/activity/TrackingShared";
 import type { AuditFilters, Paginated } from "@/lib/tracking/admin-analytics";
-import type { AuditLogRow } from "@/types";
+import type { AuditLogRow } from "@/types/tracking";
 import { maskContact } from "@/lib/utils";
 
 function outcomeTone(outcome: AuditLogRow["outcome"]): "green" | "blue" | "amber" | "red" | "gray" {

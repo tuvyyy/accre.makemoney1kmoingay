@@ -1,6 +1,6 @@
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
-import { getAdminPaymentEvents } from "@/lib/db";
+import { getAdminPaymentEvents } from "@/lib/db/orders";
 import { formatCurrency, formatDateTime } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";

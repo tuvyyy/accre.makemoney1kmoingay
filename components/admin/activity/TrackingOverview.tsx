@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Activity, CheckCircle2, Eye, MousePointerClick, ReceiptText, UsersRound } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { deviceTypeLabel, formatPercent } from "@/components/admin/activity/TrackingShared";
-import type { AdminTrackingOverview as OverviewData } from "@/types";
+import type { AdminTrackingOverview as OverviewData } from "@/types/tracking";
 
 function Kpi({ icon: Icon, label, value, detail }: { icon: typeof Activity; label: string; value: string | number; detail: string }) {
   return (

@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { requireAdminApi } from "@/lib/api-auth";
-import { getAdminProductById, getAdminProducts } from "@/lib/db";
+import { getAdminProductById, getAdminProductsPage } from "@/lib/db/admin-products";
 import { parseMoneyInput } from "@/lib/money";
 import { withTransaction, type DatabaseTransaction } from "@/lib/database";
 import { randomUUID } from "node:crypto";
 import { isWarrantyPolicy } from "@/lib/warranty";
 import { getAdminSession } from "@/lib/auth/session";
 import { writeAuditLog } from "@/lib/security/audit";
+import type { AdminProductListStatus, AdminProductView } from "@/types/products";
 
 export const dynamic = "force-dynamic";
 
@@ -30,11 +31,32 @@ export async function GET(request: Request) {
     );
   }
 
-  const providerId = searchParams.get("provider_id");
-  if (providerId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(providerId)) {
+  const page = Number.parseInt(searchParams.get("page") ?? "1", 10);
+  const pageSize = Number.parseInt(searchParams.get("page_size") ?? "40", 10);
+  const providerCode = searchParams.get("provider_code")?.trim().toUpperCase() || null;
+  const viewParam = searchParams.get("view")?.trim().toUpperCase() ?? "SHOP";
+  const statusParam = searchParams.get("status")?.trim().toUpperCase() ?? "ACTIVE";
+  const validViews = new Set<AdminProductView>(["SHOP", "SOURCE"]);
+  const validStatuses = new Set<AdminProductListStatus>([
+    "ACTIVE", "ATTENTION", "ALL", "HIDDEN", "OUT_OF_STOCK", "AVAILABLE", "RECENT",
+  ]);
+  if (!Number.isFinite(page) || page < 1 || !Number.isFinite(pageSize) || pageSize < 1 || pageSize > 100) {
+    return NextResponse.json({ ok: false, message: "Phân trang không hợp lệ" }, { status: 400 });
+  }
+  if (providerCode && !/^[A-Z0-9_-]{1,64}$/.test(providerCode)) {
     return NextResponse.json({ ok: false, message: "Mã kho không hợp lệ" }, { status: 400 });
   }
-  const products = (await getAdminProducts()).filter((product) => !providerId || product.provider_id === providerId);
+  if (!validViews.has(viewParam as AdminProductView) || !validStatuses.has(statusParam as AdminProductListStatus)) {
+    return NextResponse.json({ ok: false, message: "Bộ lọc không hợp lệ" }, { status: 400 });
+  }
+  const products = await getAdminProductsPage({
+    page,
+    pageSize,
+    providerCode,
+    view: viewParam as AdminProductView,
+    status: statusParam as AdminProductListStatus,
+    query: searchParams.get("q") ?? "",
+  });
 
   return NextResponse.json(
     { data: products, ok: true },
@@ -134,7 +156,7 @@ export async function POST(request: Request) {
       });
       return shopProduct.id;
     });
-    const product = (await getAdminProducts()).find((item) => item.id === productId) ?? null;
+    const product = await getAdminProductById(productId);
     return NextResponse.json(
       { data: { product, product_id: productId }, ok: true },
       { headers: { "Cache-Control": "no-store, max-age=0" }, status: 201 },

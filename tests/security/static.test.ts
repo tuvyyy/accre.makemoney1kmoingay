@@ -87,16 +87,6 @@ describe("security boundaries", () => {
     expect(payment.indexOf("if (requiresAdmin)")).toBeLessThan(payment.indexOf("insert into private.fulfillment_jobs"));
   });
 
-  it("keeps the VH warehouse key server-only and allowlists its host", () => {
-    const env = read("lib/env.ts");
-    const providers = read("lib/product-providers/index.ts");
-    const security = read("lib/product-providers/security.ts");
-    expect(env).toContain("process.env.VH_CANBOSO_API_KEY");
-    expect(env).not.toContain(["NEXT_PUBLIC", "VH_CANBOSO_API_KEY"].join("_"));
-    expect(providers).toContain('normalized === "VH_CANBOSO"');
-    expect(security).toContain('VH_CANBOSO: new Set(["canboso.com"])');
-  });
-
   it("keeps the Hit Meow key server-only and allowlists its host", () => {
     const env = read("lib/env.ts");
     const providers = read("lib/product-providers/index.ts");

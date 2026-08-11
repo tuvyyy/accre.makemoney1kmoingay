@@ -9,7 +9,7 @@ import { clientAddress } from "@/lib/security/request";
 import { parseUserAgent } from "@/lib/tracking/device";
 import { sanitizePath, sanitizeReferrer } from "@/lib/tracking/privacy";
 import { VISITOR_SESSION_IDLE_MS } from "@/lib/tracking/session-policy";
-import type { TrackingContext } from "@/types";
+import type { TrackingContext } from "@/types/tracking";
 
 type TrackingSql = Sql | DatabaseTransaction;
 

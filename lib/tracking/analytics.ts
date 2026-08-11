@@ -1,7 +1,7 @@
 import "server-only";
 
 import { database } from "@/lib/database";
-import type { AnalyticsSummary } from "@/types";
+import type { AnalyticsSummary } from "@/types/tracking";
 
 export type AnalyticsRange = { from: Date; to: Date; excludeBots?: boolean };
 export type AnalyticsBreakdownRow = { label: string; count: number };

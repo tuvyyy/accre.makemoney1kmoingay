@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { resolveProductArtwork } from "@/components/shop/ProductArtwork";
+import { FormattedProductDescription } from "@/components/shop/FormattedProductDescription";
 import type { VintageProductPresentation } from "@/components/vintage/ProductCatalogueCard";
 import styles from "@/components/vintage/product-detail-envelope.module.css";
 import { formatCurrency } from "@/lib/utils";
@@ -62,19 +63,6 @@ function getDuration(name: string) {
     /(\d+(?:[.,]\d+)?)\s*(giờ|hour|hours|h|ngày|day|days|d|tháng|thang|month|months|năm|nam|year|years)\b/iu,
   );
   return match ? `${match[1]} ${match[2]}` : "Theo mô tả";
-}
-
-function descriptionLines(product: VintageProductPresentation) {
-  const source =
-    product.description?.trim() ||
-    product.displayNote?.trim() ||
-    "Thông tin sản phẩm sẽ được shop xác nhận khi xử lý đơn hàng.";
-  const lines = source
-    .split(/\r?\n|(?<=[.!?])\s+/u)
-    .map((line) => line.replace(/^[-•–]\s*/u, "").trim())
-    .filter(Boolean);
-
-  return (lines.length > 0 ? lines : [source]).slice(0, 4);
 }
 
 export function EnvelopeFlap() {
@@ -150,11 +138,11 @@ export function ProductDetailContent({
 
       <section className={styles.description}>
         <h3>MÔ TẢ NGẮN</h3>
-        <ul>
-          {descriptionLines(product).map((line, index) => (
-            <li key={`${index}-${line}`}>{line}</li>
-          ))}
-        </ul>
+        <FormattedProductDescription
+          className={styles.descriptionContent}
+          fallback={product.displayNote || "Thông tin sản phẩm sẽ được shop xác nhận khi xử lý đơn hàng."}
+          value={product.description}
+        />
       </section>
 
       <section className={styles.infoSection}>

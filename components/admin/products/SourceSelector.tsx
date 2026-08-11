@@ -1,0 +1,85 @@
+"use client";
+
+import { Check, ChevronDown, Search } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { cn } from "@/lib/utils";
+import type { AdminProductView } from "@/types/products";
+import type { Provider } from "@/types/providers";
+
+export function SourceSelector({
+  balanceLabels,
+  onProvider,
+  provider,
+  providers,
+  view,
+}: {
+  balanceLabels: Record<string, string | undefined>;
+  onProvider: (provider: string) => void;
+  provider: string;
+  providers: Provider[];
+  view: AdminProductView;
+}) {
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+  const [query, setQuery] = useState("");
+  const options = useMemo(() => {
+    const available = providers.filter((item) => view === "SHOP" || item.code !== "OWN_STORE");
+    const needle = query.trim().toLocaleLowerCase("vi");
+    const filtered = needle
+      ? available.filter((item) => `${item.name} ${item.code}`.toLocaleLowerCase("vi").includes(needle))
+      : available;
+    return view === "SHOP"
+      ? [{ code: "ALL", name: "Tất cả nguồn", type: "API" as const }, ...filtered]
+      : filtered;
+  }, [providers, query, view]);
+  const selected = provider === "ALL"
+    ? { name: "Tất cả nguồn" }
+    : providers.find((item) => item.code === provider) ?? { name: provider };
+
+  function select(code: string) {
+    onProvider(code);
+    setQuery("");
+    detailsRef.current?.removeAttribute("open");
+  }
+
+  return <details className="group relative" ref={detailsRef}>
+    <summary className="flex h-10 min-w-48 cursor-pointer list-none items-center justify-between gap-3 rounded-md border border-slate-300 bg-white px-3 text-sm font-semibold text-ink hover:border-slate-400">
+      <span className="max-w-40 truncate">{selected.name}</span>
+      <ChevronDown className="shrink-0 transition group-open:rotate-180" size={16} />
+    </summary>
+    <div className="absolute right-0 top-12 z-40 w-80 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
+      <div className="relative border-b border-slate-200 p-2.5">
+        <Search className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
+        <input
+          autoFocus
+          className="h-9 w-full rounded-md border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm outline-none focus:border-slate-400"
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Tìm nguồn hàng..."
+          value={query}
+        />
+      </div>
+      <div className="max-h-72 overflow-y-auto p-1.5">
+        {options.map((item) => {
+          const actual = providers.find((candidate) => candidate.code === item.code);
+          const secondary = item.code === "ALL"
+            ? `${providers.filter((candidate) => candidate.is_active).length} nguồn đang kết nối`
+            : actual?.type === "MANUAL"
+              ? "Kho thủ công"
+              : balanceLabels[item.code];
+          return <button
+            className={cn("flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left hover:bg-slate-50", provider === item.code && "bg-slate-50")}
+            key={item.code}
+            onClick={() => select(item.code)}
+            type="button"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold text-ink">{item.name}</span>
+              {secondary ? <span className="mt-0.5 block truncate text-xs text-slate-500">{secondary}</span> : null}
+            </span>
+            {provider === item.code ? <Check className="shrink-0 text-emerald-600" size={16} /> : null}
+          </button>;
+        })}
+        {options.length === 0 ? <p className="px-3 py-6 text-center text-sm text-slate-400">Không tìm thấy nguồn.</p> : null}
+      </div>
+    </div>
+  </details>;
+}

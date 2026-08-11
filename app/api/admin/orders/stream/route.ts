@@ -1,5 +1,5 @@
 import { requireAdminApi } from "@/lib/api-auth";
-import { getAdminOrderSummary } from "@/lib/db";
+import { getAdminOrderSummary } from "@/lib/db/admin-summaries";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";

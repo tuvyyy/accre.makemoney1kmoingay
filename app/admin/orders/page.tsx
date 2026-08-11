@@ -1,5 +1,6 @@
 import { AdminOrderTable } from "@/components/admin/AdminOrderTable";
-import { getAdminOrders, getAdminProviders } from "@/lib/db";
+import { getAdminOrders } from "@/lib/db/orders";
+import { getAdminProviders } from "@/lib/db/providers";
 
 export const dynamic = "force-dynamic";
 

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdminApi } from "@/lib/api-auth";
 import { getAdminSession } from "@/lib/auth/session";
-import { getOrderByCode } from "@/lib/db";
+import { getOrderByCode } from "@/lib/db/orders";
 import { writeAuditLog } from "@/lib/security/audit";
 import { withTransaction } from "@/lib/database";
 import { encryptDeliveryData } from "@/lib/security/crypto";

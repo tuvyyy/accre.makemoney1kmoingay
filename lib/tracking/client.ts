@@ -1,6 +1,6 @@
 "use client";
 
-import type { ActivityEventType } from "@/types";
+import type { ActivityEventType } from "@/types/tracking";
 
 const recentlySent = new Map<string, number>();
 let requestQueue: Promise<void> = Promise.resolve();

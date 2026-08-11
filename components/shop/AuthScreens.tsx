@@ -332,7 +332,6 @@ export function LoginScreen() {
     }
     setSuccess(true);
     router.replace("/");
-    router.refresh();
   }
 
   return (

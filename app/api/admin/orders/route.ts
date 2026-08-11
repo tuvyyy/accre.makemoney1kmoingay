@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAdminApi } from "@/lib/api-auth";
-import { getAdminOrders, getOrderByCode } from "@/lib/db";
+import { getAdminOrders, getOrderByCode } from "@/lib/db/orders";
 import { getAdminSession } from "@/lib/auth/session";
 import { withTransaction } from "@/lib/database";
 import { parseMoneyInput } from "@/lib/money";

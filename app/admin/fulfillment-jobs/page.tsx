@@ -2,7 +2,7 @@ import Link from "next/link";
 import { FulfillmentJobActions } from "@/components/admin/FulfillmentJobActions";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
-import { getAdminFulfillmentJobs } from "@/lib/db";
+import { getAdminFulfillmentJobs } from "@/lib/db/orders";
 import { formatDateTime, getFulfillmentJobStatusLabel } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";

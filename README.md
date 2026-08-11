@@ -201,12 +201,9 @@ Các adapter hiện có:
 - `SUMISTORE`
 - `HATDE`
 - `CANBOSO`
-- `QUAN_CANBOSO`
-- `VH_CANBOSO`
 - `GPT_GIA_RE`
 - `HIT_MEOW`
 - `BLACKHATWORLD`
-- `HSOULZ`
 
 Mỗi API key phải nằm trong biến server-only tương ứng. Chỉ cấu hình kho đang
 thực sự sử dụng. Kho có endpoint HTTP, contract chưa xác minh hoặc không hỗ trợ
@@ -218,12 +215,9 @@ thực sự sử dụng. Kho có endpoint HTTP, contract chưa xác minh hoặc 
 npm run sync:sumistore
 npm run sync:hatde
 npm run sync:canboso
-npm run sync:quan-canboso
-npm run sync:vh-canboso
 npm run sync:gpt-gia-re
 npm run sync:hit-meow
 npm run sync:blackhatworld
-npm run sync:hsoulz
 ```
 
 Kiểm tra chênh lệch giá:

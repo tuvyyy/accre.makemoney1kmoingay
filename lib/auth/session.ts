@@ -148,7 +148,7 @@ export async function getCustomerSession() {
   type CustomerSessionRow = { session_id: string; customer_id: string; email: string | null; name: string | null };
   let row: CustomerSessionRow | undefined;
   if (await hasCustomerApprovalSchema()) {
-    [row] = await database()<CustomerSessionRow[]>`
+    [row] = await withDatabaseReadRetry((sql) => sql<CustomerSessionRow[]>`
       update private.customer_sessions s set
         last_seen_at = now(), expires_at = least(now() + interval '15 minutes', absolute_expires_at)
       from private.customers c
@@ -157,9 +157,9 @@ export async function getCustomerSession() {
         and c.approval_status = 'APPROVED'
         and s.expires_at > now() and s.absolute_expires_at > now()
       returning s.id as session_id, c.id as customer_id, c.email, c.name
-    `;
+    `);
   } else {
-    [row] = await database()<CustomerSessionRow[]>`
+    [row] = await withDatabaseReadRetry((sql) => sql<CustomerSessionRow[]>`
       update private.customer_sessions s set
         last_seen_at = now(), expires_at = least(now() + interval '15 minutes', absolute_expires_at)
       from private.customers c
@@ -167,7 +167,7 @@ export async function getCustomerSession() {
         and s.revoked_at is null and c.is_active = true
         and s.expires_at > now() and s.absolute_expires_at > now()
       returning s.id as session_id, c.id as customer_id, c.email, c.name
-    `;
+    `);
   }
   return row ?? null;
 }

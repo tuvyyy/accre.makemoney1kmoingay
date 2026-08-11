@@ -20,7 +20,8 @@ import {
   type RevenueSourceRow,
 } from "@/components/admin/AdminAnalyticsWidgets";
 import { Badge } from "@/components/ui/Badge";
-import { getAdminOrders, getAdminProviders } from "@/lib/db";
+import { getAdminOrders } from "@/lib/db/orders";
+import { getAdminProviders } from "@/lib/db/providers";
 import { countsTowardRevenue } from "@/lib/revenue";
 import { formatCurrency, formatDateTime, getOrderStatusLabel, getOrderStatusTone } from "@/lib/utils";
 import type { Order, Provider } from "@/types";

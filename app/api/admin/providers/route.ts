@@ -3,9 +3,9 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { requireAdminApi } from "@/lib/api-auth";
-import { getAdminProviders } from "@/lib/db";
+import { getAdminProviders } from "@/lib/db/providers";
 import { database } from "@/lib/database";
-import { getProviderBalances } from "@/lib/services/provider-balances";
+import { getProviderBalance, getProviderBalances } from "@/lib/services/provider-balances";
 import { getAdminSession } from "@/lib/auth/session";
 import { writeAuditLog } from "@/lib/security/audit";
 
@@ -19,12 +19,9 @@ const SYNC_SCRIPTS: Record<string, string> = {
   CANBOSO: "sync-canboso.mjs",
   GPT_GIA_RE: "sync-gpt-gia-re.mjs",
   HATDE: "sync-hatde.mjs",
-  HSOULZ: "sync-hsoulz.mjs",
   HIT_MEOW: "sync-hit-meow.mjs",
   LEHAI_PREMIUM: "sync-lehai-premium.mjs",
   VIOTP: "sync-viotp.mjs",
-  QUAN_CANBOSO: "sync-quan-canboso.mjs",
-  VH_CANBOSO: "sync-vh-canboso.mjs",
   SUMISTORE: "sync-sumistore.mjs",
 };
 
@@ -35,14 +32,23 @@ export async function GET(request: Request) {
     return authError;
   }
 
-  const includeBalances = new URL(request.url).searchParams.get("include_balances") === "true";
-  const refreshBalances = new URL(request.url).searchParams.get("refresh_balances") === "true";
+  const searchParams = new URL(request.url).searchParams;
+  const includeBalances = searchParams.get("include_balances") === "true";
+  const includeBalance = searchParams.get("include_balance") === "true";
+  const refreshBalances = searchParams.get("refresh_balances") === "true";
+  const providerCode = searchParams.get("provider_code")?.trim().toUpperCase() ?? "";
+  if (providerCode && !/^[A-Z0-9_-]{1,64}$/.test(providerCode)) {
+    return NextResponse.json({ ok: false, message: "Mã kho không hợp lệ" }, { status: 400 });
+  }
   const balances = includeBalances ? await getProviderBalances({ forceRefresh: refreshBalances }) : undefined;
-  const providers = await getAdminProviders();
+  const balance = includeBalance && providerCode ? await getProviderBalance(providerCode, { forceRefresh: refreshBalances }) : undefined;
+  const allProviders = await getAdminProviders();
+  const providers = providerCode ? allProviders.filter((provider) => provider.code === providerCode) : allProviders;
 
   return NextResponse.json({
     ok: true,
     data: providers,
+    balance,
     balances,
   });
 }

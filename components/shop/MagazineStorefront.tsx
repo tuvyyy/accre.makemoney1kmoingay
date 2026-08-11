@@ -18,6 +18,7 @@ import {
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AccReMark, AccReWordmark } from "@/components/brand/AccReLogo";
+import { FormattedProductDescription } from "@/components/shop/FormattedProductDescription";
 import { ProductArtwork } from "@/components/shop/ProductArtwork";
 import { useLiveProducts } from "@/components/shop/useLiveProducts";
 import { cn, formatCurrency, getShortDescription } from "@/lib/utils";
@@ -100,10 +101,6 @@ function getHue(product: Product, category: string) {
 
   if (providerKey.includes("blackhatworld") || providerKey.includes("bhw")) {
     return "#111827";
-  }
-
-  if (providerKey.includes("hsoulz")) {
-    return "#15803d";
   }
 
   const text = `${product.name} ${category}`.toLowerCase();
@@ -1032,9 +1029,7 @@ function ProductDetailDrawer({
             >
               Mô tả
             </div>
-            <p className="whitespace-pre-line text-base leading-7 text-[#0a0f1c]/78" style={{ fontFamily: SERIF }}>
-              {product.description?.trim() || product.displayNote}
-            </p>
+            <FormattedProductDescription className="text-base leading-7 text-[#0a0f1c]/78" fallback={product.displayNote} value={product.description} />
           </section>
 
           <section>

@@ -12,6 +12,7 @@ import {
   Zap,
 } from "lucide-react";
 import Link from "next/link";
+import { FormattedProductDescription } from "@/components/shop/FormattedProductDescription";
 import { TrackedCheckoutLink } from "@/components/tracking/TrackedCheckoutLink";
 import {
   FigmaChrome,
@@ -56,7 +57,6 @@ function productHue(product: Product, category: string) {
   if (key.includes("sumistore") || key.includes("sumi")) return "#b8875b";
   if (key.includes("canboso")) return "#256f8a";
   if (key.includes("blackhatworld") || key.includes("bhw")) return "#111827";
-  if (key.includes("hsoulz")) return "#15803d";
 
   const text = `${product.name} ${category}`.toLowerCase();
 
@@ -228,12 +228,11 @@ export default async function ProductDetailPage({
                   {product.name}
                 </h1>
 
-                <p
-                  className="mt-8 max-w-2xl whitespace-pre-line text-[17px] leading-7 text-[#f4ecdc]/68"
-                  style={{ fontFamily: SERIF }}
-                >
-                  {product.description?.trim() || getShortDescription(product)}
-                </p>
+                <FormattedProductDescription
+                  className="mt-8 max-w-2xl text-[17px] leading-7 text-[#f4ecdc]/68"
+                  fallback={getShortDescription(product)}
+                  value={product.description}
+                />
               </div>
 
               <div className="space-y-4">

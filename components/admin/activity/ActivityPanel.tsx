@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState, Pagination, compactId, deviceTypeLabel, eventLabel, formatAdminDate } from "@/components/admin/activity/TrackingShared";
 import type { ActivityFilters, Paginated } from "@/lib/tracking/admin-analytics";
-import type { ActivityEventType, AdminActivityEventRow } from "@/types";
+import type { ActivityEventType, AdminActivityEventRow } from "@/types/tracking";
 import { maskContact } from "@/lib/utils";
 
 const eventTypes: ActivityEventType[] = ["PAGE_VIEW", "PRODUCT_VIEW", "BUY_CLICK", "CHECKOUT_VIEW", "CHECKOUT_STARTED", "ORDER_CREATED", "PAYMENT_VIEW", "PAYMENT_SUCCESS"];

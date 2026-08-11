@@ -20,12 +20,6 @@ export const env = {
     process.env.HATDE_API_BASE_URL ?? "https://hatdeshop.store/openapi/v1",
   canbosoApiKey: process.env.CANBOSO_API_KEY ?? "",
   canbosoApiBaseUrl: process.env.CANBOSO_API_BASE_URL ?? "https://canboso.com",
-  quanCanbosoApiKey: process.env.QUAN_CANBOSO_API_KEY ?? "",
-  quanCanbosoApiBaseUrl: process.env.QUAN_CANBOSO_API_BASE_URL ?? "https://canboso.com",
-  quanCanbosoApiEnabled: process.env.QUAN_CANBOSO_API_ENABLED !== "false",
-  vhCanbosoApiKey: process.env.VH_CANBOSO_API_KEY ?? "",
-  vhCanbosoApiBaseUrl: process.env.VH_CANBOSO_API_BASE_URL ?? "https://canboso.com",
-  vhCanbosoApiEnabled: process.env.VH_CANBOSO_API_ENABLED !== "false",
   gptGiaReApiKey: process.env.GPT_GIA_RE_API_KEY ?? "",
   gptGiaReApiBaseUrl:
     process.env.GPT_GIA_RE_API_BASE_URL ??
@@ -50,9 +44,6 @@ export const env = {
   providerFulfillmentEnabled: process.env.PROVIDER_FULFILLMENT_ENABLED === "true",
   providerFulfillmentAllowedCodes: csv(process.env.PROVIDER_FULFILLMENT_ALLOWED_CODES),
   buyerUsdToVnd: Number(process.env.BUYER_USD_TO_VND ?? "25000"),
-  hsoulzApiBaseUrl: process.env.HSOULZ_API_BASE_URL ?? "",
-  hsoulzApiKey: process.env.HSOULZ_API_KEY ?? "",
-  hsoulzApiEnabled: process.env.HSOULZ_API_ENABLED !== "false",
   apiBKey: process.env.API_B_KEY ?? "",
   adminActionSecret: process.env.ADMIN_ACTION_SECRET ?? "",
   cronSecret: process.env.CRON_SECRET ?? "",

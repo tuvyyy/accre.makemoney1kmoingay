@@ -1,4 +1,4 @@
-import type { VisitorSession } from "@/types";
+import type { VisitorSession } from "@/types/tracking";
 
 export type ParsedDevice = Pick<VisitorSession, "device_type" | "browser" | "os" | "is_bot">;
 

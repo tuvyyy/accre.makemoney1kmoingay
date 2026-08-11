@@ -4,8 +4,6 @@ const PROVIDER_HOSTS: Record<string, ReadonlySet<string>> = {
   SUMISTORE: new Set(["sumistore.me"]),
   HATDE: new Set(["hatdeshop.store"]),
   CANBOSO: new Set(["canboso.com"]),
-  QUAN_CANBOSO: new Set(["canboso.com"]),
-  VH_CANBOSO: new Set(["canboso.com"]),
   GPT_GIA_RE: new Set(["telegram-shop-bot.giaixomdong.workers.dev"]),
   HIT_MEOW: new Set(["canboso.com"]),
   LEHAI_PREMIUM: new Set(["api.lehaipremium.me"]),
