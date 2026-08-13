@@ -10,6 +10,7 @@ import { clientAddress, enforceRequestBodyLimit } from "@/lib/security/request";
 import { writeAuditLog } from "@/lib/security/audit";
 import { isWarrantyPolicy } from "@/lib/warranty";
 import type { Order, OrderStatus } from "@/types";
+import { createOriginalFulfillmentRecord } from "@/lib/services/order-fulfillment-records";
 
 const CANCEL_PENDING_JOB_STATUSES = new Set<OrderStatus>([
   "DANG_XU_LY",
@@ -99,6 +100,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ co
       if (!order) throw new Error("ORDER_NOT_FOUND");
 
       const sourceChangeRequested = Boolean(sourceShopProductId && sourceShopProductId !== order.shop_product_id);
+      if (order.status === "DA_GIAO_HANG" && sourceChangeRequested) throw new Error("DELIVERED_SOURCE_IMMUTABLE");
+      if (order.status === "DA_GIAO_HANG" && warrantyPolicy !== order.warranty_policy_snapshot) {
+        throw new Error("DELIVERED_WARRANTY_IMMUTABLE");
+      }
       if (sourceProviderId !== order.provider_id && !sourceShopProductId) throw new Error("SOURCE_PRODUCT_REQUIRED");
       if (sourceProviderId !== order.provider_id && sourceShopProductId === order.shop_product_id) throw new Error("SOURCE_PROVIDER_MISMATCH");
       let nextSource: OrderSource | null = null;
@@ -113,7 +118,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ co
           join private.provider_products pp on pp.id = sp.provider_product_id
           join private.providers p on p.id = pp.provider_id
           where sp.id = ${sourceShopProductId}
-            and pp.is_active = true and p.is_active = true
+            and pp.is_active = true and pp.archived_at is null
+            and p.is_active = true and p.archived_at is null
             and (not (pp.raw_data ? 'stock') or coalesce((pp.raw_data->>'stock')::numeric, 0) > 0)
           for update of sp, pp, p
         `;
@@ -207,6 +213,15 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ co
         `;
       }
 
+      if (nextStatus === "DA_GIAO_HANG" && order.status !== "DA_GIAO_HANG") {
+        await createOriginalFulfillmentRecord(tx, {
+          orderId: order.id,
+          actorId: session?.adminId ?? null,
+          actorType: "ADMIN",
+          metadata: { deliveredByAdminId: session?.adminId ?? null, source: "ADMIN_ORDER_UPDATE" },
+        });
+      }
+
       if (nextStatus !== order.status && CANCEL_PENDING_JOB_STATUSES.has(nextStatus)) {
         await tx`
           update private.fulfillment_jobs set status = 'CANCELLED', locked_at = null, locked_by = null,
@@ -278,6 +293,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ co
   } catch (error) {
     const errorCode = error instanceof Error ? error.message : "UPDATE_FAILED";
     const messages: Record<string, string> = {
+      DELIVERED_SOURCE_IMMUTABLE: "Nguồn thực tế của đơn đã giao không thể thay đổi.",
+      DELIVERED_WARRANTY_IMMUTABLE: "Chính sách bảo hành của đơn đã giao không thể thay đổi.",
       DELIVERY_REQUIRED: "Muốn chuyển sang Đã giao hàng, hãy nhập tài khoản, link hoặc nội dung đã giao cho khách.",
       DELIVERED_ORDER_FINALIZED: "Đơn đã giao chỉ có thể giữ nguyên hoặc ghi nhận Đã hoàn tiền.",
       FULFILLMENT_IN_PROGRESS: "Kho đang xử lý đơn. Chờ xử lý xong hoặc đối soát trước khi đổi trạng thái.",

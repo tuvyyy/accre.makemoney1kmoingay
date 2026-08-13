@@ -457,7 +457,7 @@ function Featured({
               <div className="absolute bottom-4 left-4 right-4 flex items-end justify-between gap-3">
                 <div>
                   <div className="text-[9px] uppercase tracking-[0.25em] text-[#f4ecdc]/60" style={{ fontFamily: MONO }}>
-                    {product.warehouse_label ?? "Kho khác"} · {product.brand}
+                    {product.brand}
                   </div>
                   <div className="mt-1 text-[28px] font-normal leading-none tracking-[-0.02em] text-[#f4ecdc]" style={{ fontFamily: SERIF }}>
                     {product.name}
@@ -567,7 +567,7 @@ function BentoCard({
 
         <div>
           <div className="mb-1 text-[9px] uppercase tracking-[0.25em] text-[#f4ecdc]/55" style={{ fontFamily: MONO }}>
-            {product.warehouse_label ?? "Kho khác"} · {product.brand}
+            {product.brand}
           </div>
           <h3 className={cn("line-clamp-2 font-normal leading-none tracking-[-0.02em] text-[#f4ecdc]", big ? "text-[34px]" : "text-[22px]")} style={{ fontFamily: SERIF }}>
             {product.name}
@@ -982,7 +982,7 @@ function ProductDetailDrawer({
               className="mb-1 text-[10px] uppercase tracking-[0.3em] text-[#f4ecdc]/62"
               style={{ fontFamily: MONO }}
             >
-              {product.warehouse_label ?? "Kho khác"} · {product.brand} · {product.displayCategory}
+              {product.brand} · {product.displayCategory}
             </div>
             <h2
               className="text-[40px] font-normal leading-none tracking-[-0.03em] text-[#f4ecdc]"

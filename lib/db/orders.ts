@@ -50,7 +50,8 @@ export async function getAdminOrders() {
       product_id, shop_product_id, provider_product_id, provider_id, external_product_id,
       product_name, sell_price, cost_price, profit, warranty_policy_snapshot,
       payment_content, payment_provider, payment_status, paid_amount, paid_at,
-      status, fulfillment_type, note, created_at, updated_at
+      status, fulfillment_type, note, delivered_at, warranty_started_at,
+      warranty_expires_at, created_at, updated_at
     from private.orders
     order by created_at desc
     limit 500

@@ -1,7 +1,7 @@
 import type { FulfillmentType } from "./products";
 
 export type { AdminCustomerSummary, AdminOrderSummary } from "./admin";
-export type { Provider, ProviderProduct, ProviderType } from "./providers";
+export type { Provider, ProviderProduct, ProviderSupportChannel, ProviderSupportContact, ProviderType } from "./providers";
 export type {
   AdminProductListCounts, AdminProductListQuery, AdminProductListResult,
   AdminProductListStatus, AdminProductView, FulfillmentType, Product, ShopProduct,
@@ -11,6 +11,24 @@ export type {
   AdminVisitorSessionRow, AnalyticsSummary, AuditLogRow, FunnelStep, TopProductAnalytics,
   TrackingContext, TrafficTrendPoint, Visitor, VisitorSession,
 } from "./tracking";
+export type {
+  AdminSupportCaseDetail, AdminSupportCaseListItem, PublicSupportCase,
+  PublicSupportCaseEvent, SupportCase, SupportCaseActorType, SupportCaseEvent,
+  SupportCaseEventType, SupportCaseIssueType, SupportCaseRequestKind,
+  SupportCaseResolutionType, SupportCaseStatus, SupportCaseVisibility,
+  SupportCaseReplacement, SupportCaseReplacementStatus, ReplacementSourceProduct,
+  WarrantyEligibility, WarrantyEligibilityStatus,
+} from "./support";
+export {
+  SUPPORT_CASE_ISSUE_TYPES, SUPPORT_CASE_RESOLUTION_TYPES, SUPPORT_CASE_STATUSES,
+} from "./support";
+export type {
+  ProviderProductQualityRow, ProviderQualityLabel, ProviderQualityRow,
+  ShopProductQualityRow, ShopProductSourceComparison, WaitingProviderCase,
+  WarrantyAnalyticsFilterOption, WarrantyAnalyticsFilters, WarrantyAnalyticsOverview,
+  WarrantyAnalyticsPeriod, WarrantyDataQuality, WarrantyIssueBreakdown,
+  WarrantyResolutionBreakdown, WarrantyTrendPoint,
+} from "./support-analytics";
 
 export type OrderStatus =
   | "CHO_THANH_TOAN"
@@ -57,6 +75,9 @@ export type Order = {
   cost_price: number;
   profit: number;
   warranty_policy_snapshot: string | null;
+  delivered_at: string | null;
+  warranty_started_at: string | null;
+  warranty_expires_at: string | null;
   payment_content: string;
   payment_provider: string | null;
   payment_status: string | null;
@@ -80,6 +101,35 @@ export type Order = {
   updated_at: string;
 };
 
+export type OrderFulfillmentRecordType = "ORIGINAL" | "REPLACEMENT";
+
+export type OrderFulfillmentRecord = {
+  id: string;
+  order_id: string;
+  order_code: string;
+  record_type: OrderFulfillmentRecordType;
+  replacement_of_id: string | null;
+  shop_product_id_snapshot: string | null;
+  shop_product_name_snapshot: string;
+  provider_id: string | null;
+  provider_code_snapshot: string | null;
+  provider_name_snapshot: string | null;
+  provider_product_id: string | null;
+  external_product_id_snapshot: string | null;
+  provider_product_name_snapshot: string | null;
+  provider_order_id: string | null;
+  cost_price_snapshot: number;
+  sell_price_snapshot: number;
+  warranty_policy_snapshot: string | null;
+  delivered_at: string;
+  delivery_ciphertext?: Buffer | null;
+  delivery_iv?: Buffer | null;
+  delivery_auth_tag?: Buffer | null;
+  delivery_key_version?: number | null;
+  metadata: Record<string, unknown>;
+  created_at: string;
+};
+
 export type PublicOrder = {
   order_code: string;
   customer_name: string;
@@ -87,7 +137,6 @@ export type PublicOrder = {
   product_name: string;
   sell_price: number;
   status: OrderStatus;
-  fulfillment_type: FulfillmentType;
   payment_content: string;
   payment_provider: string | null;
   payment_status: string | null;
@@ -104,6 +153,10 @@ export type PublicOrder = {
     service_name: string;
     message: string;
   } | null;
+  delivered_at: string | null;
+  warranty_policy_snapshot: string | null;
+  warranty_started_at: string | null;
+  warranty_expires_at: string | null;
   created_at: string;
   updated_at: string;
 };

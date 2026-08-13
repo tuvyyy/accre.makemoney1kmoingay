@@ -959,6 +959,13 @@ export function OrderProcessingView({
           <Home size={15} />
           Về trang chủ
         </Link>
+        <Link
+          className="absolute bottom-4 right-5 flex items-center gap-2 text-sm font-semibold text-[#f4ecdc]/45 transition hover:text-[#f4ecdc] sm:right-8"
+          href={`/order/${encodeURIComponent(order.order_code)}/support${accessToken ? `?access=${encodeURIComponent(accessToken)}` : ""}`}
+        >
+          <MessageCircle size={15} />
+          Hỗ trợ &amp; Bảo hành
+        </Link>
       </main>
     </FigmaChrome>
   );

@@ -7,6 +7,7 @@ import {
   CreditCard,
   Gauge,
   ListChecks,
+  LifeBuoy,
   Plug,
   ReceiptText,
   Settings,
@@ -30,15 +31,18 @@ const links = [
   { href: "/admin/providers", label: "Nguồn hàng/API", icon: Plug },
   { href: "/admin/balances", label: "Số dư ví", icon: WalletCards },
   { href: "/admin/activity", label: "Nhật ký & Theo dõi", icon: Activity },
+  { href: "/admin/support", label: "Hỗ trợ & Bảo hành", icon: LifeBuoy },
   { href: "/admin/settings", label: "Cài đặt", icon: Settings },
 ];
 
 export function AdminSidebar({
   initialOrderSummary,
   initialCustomerSummary,
+  initialSupportAttention,
 }: {
   initialOrderSummary: AdminOrderSummary;
   initialCustomerSummary: AdminCustomerSummary;
+  initialSupportAttention: number;
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -189,6 +193,11 @@ export function AdminSidebar({
             >
               <Icon size={17} />
               {item.label}
+              {item.href === "/admin/support" && initialSupportAttention > 0 ? (
+                <span className="ml-auto min-w-6 rounded-full bg-amber-400 px-2 py-0.5 text-center text-[11px] font-bold text-amber-950">
+                  {initialSupportAttention}
+                </span>
+              ) : null}
             </Link>
           );
         })}

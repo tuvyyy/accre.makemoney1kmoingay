@@ -4,6 +4,7 @@ import { database, withTransaction } from "@/lib/database";
 import { encryptDeliveryData } from "@/lib/security/crypto";
 import { getProductProviderAdapter, type FulfillmentResult } from "@/lib/product-providers";
 import { getProviderFulfillmentBlock, type ProviderFulfillmentState } from "@/lib/services/provider-fulfillment-readiness";
+import { createOriginalFulfillmentRecord } from "@/lib/services/order-fulfillment-records";
 import type { FulfillmentJob, Order } from "@/types";
 import { env } from "@/lib/env";
 
@@ -129,7 +130,9 @@ export async function recoverStaleFulfillmentLocks(minutes = 10) {
 
 async function loadPaidOrder(job: FulfillmentJob) {
   const [order] = await database()<JobOrder[]>`
-    select o.*, p.code as provider_code, p.is_active as provider_is_active,
+    select o.*, p.code as provider_code,
+      (p.is_active and p.archived_at is null
+        and pp.is_active and pp.archived_at is null) as provider_is_active,
       p.health_status as provider_health_status, p.balance_status as provider_balance_status,
       p.circuit_open_until as provider_circuit_open_until,
       coalesce(pp.raw_data->>'api_enabled', 'true') as provider_api_enabled
@@ -369,6 +372,11 @@ export async function processFulfillmentJob(jobId?: string, actor = "WORKER") {
       await tx`update private.providers set consecutive_failures = 0, circuit_open_until = null, health_status = 'OK',
         balance_status = ${remainingBalance === null ? "OK" : remainingBalance > 0 ? "OK" : "LOW"}, updated_at = now()
         where id = ${order.provider_id}`;
+      await createOriginalFulfillmentRecord(tx, {
+        orderId: order.id,
+        providerOrderId: result.providerOrderId ?? null,
+        metadata: { fulfillmentJobId: job.id, source: "PROVIDER_API" },
+      });
       await tx`insert into private.order_events (order_id, order_code, action, old_status, new_status, actor, metadata) values (${order.id}, ${order.order_code}, 'FULFILLMENT_SUCCESS', ${order.status}, 'DA_GIAO_HANG', ${actor}, ${tx.json({ providerOrderId: result.providerOrderId ?? null })})`;
       await tx`insert into private.audit_logs (event_type, actor_type, order_id, outcome, metadata) values ('FULFILLMENT_SUCCESS', 'SYSTEM', ${order.id}, 'SUCCESS', ${tx.json({ providerOrderId: result.providerOrderId ?? null })})`;
     });
@@ -381,7 +389,9 @@ export async function processFulfillmentJob(jobId?: string, actor = "WORKER") {
 export async function retryFulfillmentJob(orderCode: string, actor = "ADMIN") {
   return withTransaction(async (tx) => {
     const [order] = await tx<(Order & ProviderFulfillmentState)[]>`
-      select o.*, p.code as provider_code, p.is_active as provider_is_active,
+      select o.*, p.code as provider_code,
+        (p.is_active and p.archived_at is null
+          and pp.is_active and pp.archived_at is null) as provider_is_active,
         p.health_status as provider_health_status, p.balance_status as provider_balance_status,
         p.circuit_open_until as provider_circuit_open_until,
         coalesce(pp.raw_data->>'api_enabled', 'true') as provider_api_enabled

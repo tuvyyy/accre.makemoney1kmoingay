@@ -16,7 +16,6 @@ type PublicShopProductRow = {
   sell_price: number | string; compare_at_price: number | string | null; image_url: string | null; category: string | null;
   stock_status: string | null; support_level: string | null;
   warranty_policy: string | null; is_active: boolean;
-  provider_code: string | null;
   is_featured: boolean;
   created_at: string; updated_at: string;
 };
@@ -49,7 +48,6 @@ function logDbFallback(context: string, error: unknown) {
 }
 
 function normalizePublicProduct(row: PublicShopProductRow): Product {
-  const warehouse = warehousePresentation(row.provider_code);
   return {
     id: row.id, name: row.name, slug: row.slug, description: row.description,
     sell_price: toNumber(row.sell_price),
@@ -59,23 +57,7 @@ function normalizePublicProduct(row: PublicShopProductRow): Product {
     warranty_policy: row.warranty_policy, is_active: row.is_active,
     is_featured: row.is_featured,
     created_at: row.created_at, updated_at: row.updated_at,
-    fulfillment_type: "API",
-    warehouse_color: warehouse.color,
-    warehouse_label: warehouse.label,
   } as Product;
-}
-
-function warehousePresentation(code: string | null) {
-  const normalized = code?.trim().toLowerCase() ?? "";
-  if (normalized === "gpt_gia_re") return { color: "#06b6d4", label: "Kho GPT Giá Rẻ" };
-  if (normalized === "own_store") return { color: "#db2777", label: "Kho của tôi" };
-  if (normalized.includes("sumistore") || normalized === "sumi") return { color: "#eab308", label: "Kho Sumi" };
-  if (normalized.includes("hatde")) return { color: "#f97316", label: "Kho Hạt Dẻ" };
-  if (normalized.includes("canboso")) return { color: "#16a34a", label: "Kho Cần Bổ Số" };
-  if (normalized.includes("blackhatworld") || normalized === "bhw") return { color: "#94a3b8", label: "Kho BHW" };
-  if (normalized === "lehai_premium") return { color: "#b99b6d", label: "Kho LeHaiPremium" };
-  if (normalized === "viotp") return { color: "#8c4037", label: "SIM Việt Nam" };
-  return { color: "#64748b", label: "Kho khác" };
 }
 
 function normalizeProduct(row: Product): Product {
@@ -120,13 +102,12 @@ function normalizeOrder(row: EncryptedOrderRow, decryptDelivery = false): Order 
 export function toPublicProductResponse(product: Product) {
   return {
     id: product.id, name: product.name, slug: product.slug, description: product.description,
-    sell_price: product.sell_price, compare_at_price: product.compare_at_price,
+    sell_price: product.sell_price, compare_at_price: product.compare_at_price ?? null,
     image_url: product.image_url, category: product.category,
     stock_status: product.stock_status, support_level: product.support_level,
     warranty_policy: product.warranty_policy, is_active: product.is_active,
     created_at: product.created_at, updated_at: product.updated_at,
     is_featured: product.is_featured === true,
-    warehouse_color: product.warehouse_color, warehouse_label: product.warehouse_label,
   };
 }
 
@@ -155,7 +136,6 @@ export function toPublicOrder(order: Order, includeDelivery = false): PublicOrde
     product_name: order.product_name,
     sell_price: order.sell_price,
     status: order.status,
-    fulfillment_type: order.fulfillment_type,
     payment_content: order.payment_content,
     payment_provider: order.payment_provider ?? null,
     payment_status: order.payment_status ?? null,
@@ -166,6 +146,10 @@ export function toPublicOrder(order: Order, includeDelivery = false): PublicOrde
     paid_at: order.paid_at ?? null,
     delivery_data: includeDelivery && order.status === "DA_GIAO_HANG" ? order.delivery_data : null,
     fulfillment_progress: fulfillmentProgress,
+    delivered_at: order.delivered_at ?? null,
+    warranty_policy_snapshot: order.warranty_policy_snapshot ?? null,
+    warranty_started_at: order.warranty_started_at ?? null,
+    warranty_expires_at: order.warranty_expires_at ?? null,
     created_at: order.created_at,
     updated_at: order.updated_at,
   };
@@ -190,7 +174,7 @@ export async function getActiveProducts(): Promise<Product[]> {
     return fallbackProducts.filter(
       (product) => product.is_active
         && !["HSOULZ", "QUAN_CANBOSO", "VH_CANBOSO"].includes(product.provider?.code?.toUpperCase() ?? ""),
-    );
+    ).map((product) => normalizePublicProduct(toPublicProductResponse(product)));
   }
   try {
     const rows = await withDatabaseReadRetry((sql) => sql<PublicShopProductRow[]>`
@@ -198,7 +182,6 @@ export async function getActiveProducts(): Promise<Product[]> {
         nullif(to_jsonb(sp)->>'compare_at_price', '')::numeric as compare_at_price,
         coalesce(pp.raw_data->>'image_url', pp.raw_data->>'thumbnail_url') as image_url,
         coalesce(pp.raw_data->>'category_name', pp.raw_data->>'category') as category,
-        p.code as provider_code,
         exists (
           select 1 from private.settings featured
           where featured.key = 'featured_product_ids'
@@ -217,7 +200,8 @@ export async function getActiveProducts(): Promise<Product[]> {
       left join private.provider_products pp on pp.id = sp.provider_product_id
       left join private.providers p on p.id = pp.provider_id
       where sp.is_active = true
-        and (p.id is null or p.is_active = true)
+        and pp.id is not null and pp.is_active = true and pp.archived_at is null
+        and p.id is not null and p.is_active = true and p.archived_at is null
         and coalesce(p.code, '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO')
       order by sp.name
     `);
@@ -227,7 +211,7 @@ export async function getActiveProducts(): Promise<Product[]> {
     return fallbackProducts.filter(
       (product) => product.is_active
         && !["HSOULZ", "QUAN_CANBOSO", "VH_CANBOSO"].includes(product.provider?.code?.toUpperCase() ?? ""),
-    );
+    ).map((product) => normalizePublicProduct(toPublicProductResponse(product)));
   }
 }
 
@@ -280,11 +264,23 @@ export async function getPaymentSettings(): Promise<PaymentSettings> {
 
 export async function getProviders(): Promise<Provider[]> {
   if (!hasDatabaseConfig()) return fallbackProviders;
-  try { return await withDatabaseReadRetry((sql) => sql<Provider[]>`select * from private.providers where code not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO') order by created_at`); }
+  try { return await withDatabaseReadRetry((sql) => sql<Provider[]>`select * from private.providers where archived_at is null and code not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO') order by created_at`); }
   catch (error) { logDbFallback("getProviders", error); return fallbackProviders; }
 }
 
-export const getAdminProviders = getProviders;
+export async function getAdminProviders(): Promise<Provider[]> {
+  if (!hasDatabaseConfig()) return fallbackProviders;
+  try {
+    return await withDatabaseReadRetry((sql) => sql<Provider[]>`
+      select * from private.providers
+      where code not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO')
+      order by archived_at nulls first, created_at
+    `);
+  } catch (error) {
+    logDbFallback("getAdminProviders", error);
+    return fallbackProviders;
+  }
+}
 
 export async function getAdminProductProviderSummary() {
   if (!hasDatabaseConfig()) {
@@ -702,6 +698,18 @@ export async function getAccountOrdersForCustomer(customerId: string) {
     .map((order) => toPublicOrder(order, true));
 }
 
+export async function getAccountOrderForCustomer(orderCode: string, customerId: string) {
+  if (!hasDatabaseConfig()) return null;
+  const [row] = await withDatabaseReadRetry((sql) => sql<EncryptedOrderRow[]>`
+    select * from private.orders
+    where order_code = ${orderCode} and customer_id = ${customerId}
+    limit 1
+  `);
+  if (!row) return null;
+  const order = normalizeOrder(row, ["DA_GIAO_HANG", "DANG_XU_LY"].includes(row.status));
+  return toPublicOrder(order, true);
+}
+
 export async function getAdminOrderByCode(code: string) {
   return getOrderByCode(code, false);
 }
@@ -721,7 +729,9 @@ export async function createOrder(
         jsonb_build_object('id', pp.id, 'provider_id', pp.provider_id, 'external_product_id', pp.external_product_id, 'name', pp.name, 'cost_price', pp.cost_price, 'raw_data', pp.raw_data, 'is_active', pp.is_active) as provider_product
       from public.shop_products sp join private.provider_products pp on pp.id = sp.provider_product_id
       join private.providers p on p.id = pp.provider_id
-      where sp.slug = ${input.product_slug} and sp.is_active = true and pp.is_active = true and p.is_active = true
+      where sp.slug = ${input.product_slug} and sp.is_active = true
+        and pp.is_active = true and pp.archived_at is null
+        and p.is_active = true and p.archived_at is null
         and lower(coalesce(pp.raw_data->>'api_enabled', 'true')) <> 'false'
         and (not (pp.raw_data ? 'stock') or coalesce((pp.raw_data->>'stock')::numeric, 0) > 0)
       for update of sp

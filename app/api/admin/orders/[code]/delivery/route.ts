@@ -7,6 +7,7 @@ import { withTransaction } from "@/lib/database";
 import { encryptDeliveryData } from "@/lib/security/crypto";
 import type { Order } from "@/types";
 import { enforceRequestBodyLimit } from "@/lib/security/request";
+import { createOriginalFulfillmentRecord } from "@/lib/services/order-fulfillment-records";
 
 export async function POST(request: Request, { params }: { params: Promise<{ code: string }> }) {
   const authError = await requireAdminApi(request, { mutation: true, reauth: true });
@@ -55,6 +56,12 @@ export async function PUT(request: Request, { params }: { params: Promise<{ code
           last_error_safe = 'Manual order delivered by admin', locked_at = null, locked_by = null, updated_at = now()
         where order_id = ${order.id} and status in ('PENDING', 'PROCESSING', 'FAILED_SAFE', 'UNKNOWN')
       `;
+      await createOriginalFulfillmentRecord(tx, {
+        orderId: order.id,
+        actorId: session?.adminId ?? null,
+        actorType: "ADMIN",
+        metadata: { deliveredByAdminId: session?.adminId ?? null, source: "ADMIN_MANUAL" },
+      });
       await tx`
         insert into private.order_events (order_id, order_code, action, old_status, new_status, actor, metadata)
         values (${order.id}, ${order.order_code}, 'MANUAL_DELIVERY_COMPLETED', ${order.status}, 'DA_GIAO_HANG', 'ADMIN', ${tx.json({ adminId: session?.adminId ?? null })})

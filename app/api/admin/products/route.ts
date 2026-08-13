@@ -184,15 +184,19 @@ export async function DELETE(request: Request) {
         for update
       `;
       if (!product) throw new Error("OWN_STORE_PRODUCT_REQUIRED");
-      await tx`delete from public.shop_products where id = ${productId}`;
-      await tx`delete from private.provider_products where id = ${product.provider_product_id}`;
+      await tx`update public.shop_products set is_active = false, updated_at = now() where id = ${productId}`;
+      await tx`
+        update private.provider_products
+        set is_active = false, archived_at = coalesce(archived_at, now()), updated_at = now()
+        where id = ${product.provider_product_id}
+      `;
       const [setting] = await tx<{ value: unknown }[]>`select value from private.settings where key = 'featured_product_ids' for update`;
       const featuredIds = new Set(readFeaturedIds(setting?.value));
       featuredIds.delete(productId);
       await tx`update private.settings set value = ${tx.json(Array.from(featuredIds))}, updated_at = now() where key = 'featured_product_ids'`;
       await bumpCatalogRevision(tx);
       await writeAuditLog({
-        eventType: "ADMIN_PRODUCT_DELETED", actorType: "ADMIN", actorId: session?.adminId,
+        eventType: "PROVIDER_PRODUCT_ARCHIVED", actorType: "ADMIN", actorId: session?.adminId,
         authSessionId: session?.sessionId, outcome: "SUCCESS", entityType: "PRODUCT",
         entityId: productId, metadata: { providerCode: "OWN_STORE" }, sql: tx,
       });
@@ -200,7 +204,7 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ ok: true });
   } catch (error) {
     const ownOnly = error instanceof Error && error.message === "OWN_STORE_PRODUCT_REQUIRED";
-    return NextResponse.json({ message: ownOnly ? "Chỉ được xóa sản phẩm Kho của tôi" : "Delete failed", ok: false }, { status: ownOnly ? 403 : 500 });
+    return NextResponse.json({ message: ownOnly ? "Chỉ được lưu trữ sản phẩm Kho của tôi" : "Archive failed", ok: false }, { status: ownOnly ? 403 : 500 });
   }
 }
 

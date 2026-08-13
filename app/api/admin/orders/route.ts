@@ -7,6 +7,7 @@ import { parseMoneyInput } from "@/lib/money";
 import { generateOrderCode } from "@/lib/order";
 import { enforceRequestBodyLimit } from "@/lib/security/request";
 import { isWarrantyPolicy } from "@/lib/warranty";
+import { createOriginalFulfillmentRecord } from "@/lib/services/order-fulfillment-records";
 import type { OrderStatus } from "@/types";
 
 export const dynamic = "force-dynamic";
@@ -65,8 +66,9 @@ export async function POST(request: Request) {
     const orderCode = await withTransaction(async (tx) => {
       const [provider] = await tx<Array<{ code: string; id: string }>>`
         select id, code from private.providers
-        where (${providerId || null}::uuid is null and code = 'OWN_STORE')
-           or id = ${providerId || null}::uuid
+        where is_active = true and archived_at is null
+          and ((${providerId || null}::uuid is null and code = 'OWN_STORE')
+            or id = ${providerId || null}::uuid)
         order by (code = 'OWN_STORE') desc
         limit 1
       `;
@@ -81,12 +83,13 @@ export async function POST(request: Request) {
               order_code, customer_name, customer_contact, customer_note,
               provider_id, product_name, sell_price, cost_price, warranty_policy_snapshot,
               payment_content, payment_provider, payment_status, paid_amount, paid_at,
-              status, fulfillment_type, note, created_at, updated_at
+              status, fulfillment_type, note, delivered_at, created_at, updated_at
             ) values (
               ${code}, ${customerName}, ${customerContact || "Không lưu"}, ${note || null},
               ${provider.id}, ${productName}, ${sellPrice}, ${costPrice}, ${warrantyPolicy},
               ${code}, 'ADMIN_MANUAL', 'PAID', ${sellPrice}, ${soldAt},
-              ${status}, 'MANUAL', 'Đơn bán ngoài hệ thống được admin ghi nhận.', ${soldAt}, ${soldAt}
+              ${status}, 'MANUAL', 'Đơn bán ngoài hệ thống được admin ghi nhận.',
+              ${status === "DA_GIAO_HANG" ? soldAt : null}, ${soldAt}, ${soldAt}
             ) returning id
           `;
           await tx`
@@ -94,6 +97,14 @@ export async function POST(request: Request) {
             values (${order.id}, ${code}, 'ADMIN_MANUAL_ORDER_CREATED', null, ${status}, 'ADMIN',
               ${tx.json({ adminId: session?.adminId ?? null, source: provider.code })})
           `;
+          if (status === "DA_GIAO_HANG") {
+            await createOriginalFulfillmentRecord(tx, {
+              orderId: order.id,
+              actorId: session?.adminId ?? null,
+              actorType: "ADMIN",
+              metadata: { deliveredByAdminId: session?.adminId ?? null, source: "ADMIN_MANUAL_ORDER" },
+            });
+          }
           await tx`
             insert into private.audit_logs (event_type, actor_type, actor_id, order_id, outcome, metadata)
             values ('ADMIN_MANUAL_ORDER_CREATED', 'ADMIN', ${session?.adminId ?? null}, ${order.id}, 'SUCCESS',

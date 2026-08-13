@@ -125,7 +125,9 @@ export async function processVerifiedPayOSWebhook(verifiedData: WebhookData, raw
     }
 
     const [order] = await tx<(Order & ProviderFulfillmentState)[]>`
-      select o.*, p.code as provider_code, p.is_active as provider_is_active,
+      select o.*, p.code as provider_code,
+        (p.is_active and p.archived_at is null
+          and pp.is_active and pp.archived_at is null) as provider_is_active,
         p.health_status as provider_health_status, p.balance_status as provider_balance_status,
         p.circuit_open_until as provider_circuit_open_until,
         coalesce(pp.raw_data->>'api_enabled', 'true') as provider_api_enabled

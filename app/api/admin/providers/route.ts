@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { requireAdminApi } from "@/lib/api-auth";
-import { getAdminProviders } from "@/lib/db/providers";
+import { getProviders } from "@/lib/db/providers";
 import { database } from "@/lib/database";
 import { getProviderBalance, getProviderBalances } from "@/lib/services/provider-balances";
 import { getAdminSession } from "@/lib/auth/session";
@@ -42,7 +42,7 @@ export async function GET(request: Request) {
   }
   const balances = includeBalances ? await getProviderBalances({ forceRefresh: refreshBalances }) : undefined;
   const balance = includeBalance && providerCode ? await getProviderBalance(providerCode, { forceRefresh: refreshBalances }) : undefined;
-  const allProviders = await getAdminProviders();
+  const allProviders = await getProviders();
   const providers = providerCode ? allProviders.filter((provider) => provider.code === providerCode) : allProviders;
 
   return NextResponse.json({
@@ -159,7 +159,9 @@ export async function POST(request: Request) {
     select id,
       coalesce(to_jsonb(p)->>'last_sync_status', 'NEVER') as last_sync_status,
       to_jsonb(p)->>'last_synced_at' as last_synced_at
-    from private.providers p where code = ${providerCode} limit 1
+    from private.providers p
+    where code = ${providerCode} and is_active = true and archived_at is null
+    limit 1
   `;
   if (!provider) return NextResponse.json({ ok: false, message: "Không tìm thấy kho" }, { status: 404 });
   if (provider.last_sync_status === "RUNNING" && provider.last_synced_at && Date.now() - new Date(provider.last_synced_at).getTime() < 120_000) {

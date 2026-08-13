@@ -96,9 +96,7 @@ export default async function PaymentPage({
             </div>
 
             <p className="mt-5 rounded-xl border border-[#ff5c39]/25 bg-[#ff5c39]/10 p-4 text-sm leading-6 text-[#f4ecdc]/75">
-              {order.fulfillment_type === "MANUAL"
-                ? "Sau khi giao dịch được xác nhận, shop sẽ trực tiếp chuẩn bị và giao sản phẩm. Đơn này không gọi API kho."
-                : "Sau khi thanh toán thành công, hệ thống sẽ tự xác nhận giao dịch và xử lý giao hàng từ nguồn cung cấp."}
+              Sau khi thanh toán thành công, shop sẽ xác nhận giao dịch và xử lý giao hàng.
             </p>
           </section>
 

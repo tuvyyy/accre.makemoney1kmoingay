@@ -9,7 +9,8 @@ export async function getProviders(): Promise<Provider[]> {
   try {
     return await withDatabaseReadRetry((sql) => sql<Provider[]>`
       select * from private.providers
-      where code not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO')
+      where archived_at is null
+        and code not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO')
       order by created_at
     `);
   } catch (error) {
@@ -20,7 +21,21 @@ export async function getProviders(): Promise<Provider[]> {
   }
 }
 
-export const getAdminProviders = getProviders;
+export async function getAdminProviders(): Promise<Provider[]> {
+  if (!hasDatabaseConfig()) return fallbackProviders;
+  try {
+    return await withDatabaseReadRetry((sql) => sql<Provider[]>`
+      select * from private.providers
+      where code not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO')
+      order by archived_at nulls first, created_at
+    `);
+  } catch (error) {
+    if (process.env.NODE_ENV === "development") {
+      console.warn("[db fallback] getAdminProviders", error instanceof Error ? error.message : error);
+    }
+    return fallbackProviders;
+  }
+}
 
 export async function getAdminProductProviderSummary() {
   if (!hasDatabaseConfig()) {

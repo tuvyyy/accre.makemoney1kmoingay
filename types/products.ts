@@ -31,8 +31,6 @@ export type Product = ShopProduct & {
   stock_status: string;
   fulfillment_type: FulfillmentType;
   provider?: Provider | null;
-  warehouse_color?: string;
-  warehouse_label?: string;
 };
 
 export type AdminProductView = "SHOP" | "SOURCE";
