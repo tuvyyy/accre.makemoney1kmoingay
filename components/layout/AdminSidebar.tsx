@@ -10,6 +10,7 @@ import {
   LifeBuoy,
   Plug,
   ReceiptText,
+  Send,
   Settings,
   TicketPercent,
   Users,
@@ -33,6 +34,7 @@ const links = [
   { href: "/admin/balances", label: "Số dư ví", icon: WalletCards },
   { href: "/admin/vouchers", label: "Mã giảm giá", icon: TicketPercent },
   { href: "/admin/activity", label: "Nhật ký & Theo dõi", icon: Activity },
+  { href: "/admin/telegram", label: "Telegram", icon: Send },
   { href: "/admin/support", label: "Hỗ trợ & Bảo hành", icon: LifeBuoy },
   { href: "/admin/settings", label: "Cài đặt", icon: Settings },
 ];

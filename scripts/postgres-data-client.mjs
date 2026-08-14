@@ -181,6 +181,13 @@ export function createDataClient(databaseUrl) {
               updated_at = now()
         `;
 
+        // The database function compares normalized snapshots and only enqueues
+        // real AVAILABLE <-> OUT_OF_STOCK transitions. Telegram delivery stays
+        // outside the provider sync transaction.
+        await transaction`
+          select private.refresh_telegram_stock_transitions(${providerId}::uuid)
+        `;
+
         return stats;
       });
     },
