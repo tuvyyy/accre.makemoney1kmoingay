@@ -10,6 +10,12 @@ import type { AdminCustomer, AdminCustomerSummary, AdminProductListQuery, AdminP
 import { hasCustomerApprovalSchema } from "@/lib/auth/customer-approval-schema";
 import { writeAuditLog } from "@/lib/security/audit";
 import { writeActivityEvent } from "@/lib/tracking/events";
+import {
+  linkVoucherReservation,
+  reserveVoucherInTransaction,
+  voucherIdentityHash,
+  VoucherOrderError,
+} from "@/lib/services/voucher-service";
 
 type PublicShopProductRow = {
   id: string; name: string; slug: string; description: string | null;
@@ -90,6 +96,8 @@ function normalizeOrder(row: EncryptedOrderRow, decryptDelivery = false): Order 
   }
   return {
     ...safeRow,
+    list_price_snapshot: toNumber(row.list_price_snapshot ?? row.sell_price),
+    discount_amount: toNumber(row.discount_amount),
     sell_price: toNumber(row.sell_price), cost_price: toNumber(row.cost_price), profit: toNumber(row.profit),
     paid_amount: row.paid_amount == null ? null : toNumber(row.paid_amount),
     payos_order_code: row.payos_order_code == null ? null : toNumber(row.payos_order_code),
@@ -134,6 +142,10 @@ export function toPublicOrder(order: Order, includeDelivery = false): PublicOrde
     customer_name: order.customer_name,
     customer_contact: maskContact(order.customer_contact),
     product_name: order.product_name,
+    list_price: order.list_price_snapshot,
+    discount_amount: order.discount_amount,
+    voucher_code: order.voucher_code_snapshot,
+    final_amount: order.sell_price,
     sell_price: order.sell_price,
     status: order.status,
     payment_content: order.payment_content,
@@ -739,6 +751,28 @@ export async function createOrder(
     if (!product) {
       throw new Error("Sản phẩm vừa hết hàng hoặc đã ngừng bán. Vui lòng quay lại chọn sản phẩm khác.");
     }
+    const listPrice = Math.round(toNumber(product.sell_price));
+    if (!Number.isSafeInteger(listPrice) || listPrice < 0) {
+      throw new Error("Giá sản phẩm hiện tại không hợp lệ.");
+    }
+    const voucherResult = input.voucher_code
+      ? await reserveVoucherInTransaction(tx, {
+          code: input.voucher_code,
+          subtotal: listPrice,
+          customerId: customerId ?? null,
+          identityHash: customerId
+            ? null
+            : voucherIdentityHash(tracking?.visitorId ?? input.customer_contact),
+        })
+      : null;
+    if (voucherResult && (!voucherResult.valid || !voucherResult.voucher || !voucherResult.reservation)) {
+      throw new VoucherOrderError(voucherResult.errorCode ?? "INVALID_CONFIGURATION");
+    }
+    const discountAmount = voucherResult?.discountAmount ?? 0;
+    const finalAmount = voucherResult?.finalAmount ?? listPrice;
+    const voucherId = voucherResult?.voucher?.id ?? null;
+    const voucherCode = voucherResult?.voucher?.code_normalized ?? null;
+    const reservationId = voucherResult?.reservation?.id ?? null;
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const orderCode = generateOrderCode();
       try {
@@ -748,13 +782,15 @@ export async function createOrder(
                 order_code, customer_id, visitor_id, visitor_session_id,
                 customer_name, customer_contact, customer_note,
                 shop_product_id, provider_product_id, provider_id, external_product_id,
-                product_name, sell_price, cost_price, warranty_policy_snapshot,
+                product_name, list_price_snapshot, discount_amount, voucher_id,
+                voucher_code_snapshot, sell_price, cost_price, warranty_policy_snapshot,
                 payment_content, status, fulfillment_type
               ) values (
                 ${orderCode}, ${customerId ?? null}, ${tracking.visitorId}, ${tracking.sessionId},
                 ${input.customer_name}, ${input.customer_contact}, ${input.customer_note ?? null},
                 ${product.id}, ${product.provider_product?.id ?? null}, ${product.provider_id}, ${product.external_product_id},
-                ${product.name}, ${toNumber(product.sell_price)}, ${toNumber(product.cost_price)}, ${product.warranty_policy},
+                ${product.name}, ${listPrice}, ${discountAmount}, ${voucherId},
+                ${voucherCode}, ${finalAmount}, ${toNumber(product.cost_price)}, ${product.warranty_policy},
                 ${orderCode}, 'CHO_THANH_TOAN', ${product.fulfillment_type}
               ) returning *
             `
@@ -762,15 +798,21 @@ export async function createOrder(
               insert into private.orders (
                 order_code, customer_id, customer_name, customer_contact, customer_note,
                 shop_product_id, provider_product_id, provider_id, external_product_id,
-                product_name, sell_price, cost_price, warranty_policy_snapshot,
+                product_name, list_price_snapshot, discount_amount, voucher_id,
+                voucher_code_snapshot, sell_price, cost_price, warranty_policy_snapshot,
                 payment_content, status, fulfillment_type
               ) values (
                 ${orderCode}, ${customerId ?? null}, ${input.customer_name}, ${input.customer_contact}, ${input.customer_note ?? null},
                 ${product.id}, ${product.provider_product?.id ?? null}, ${product.provider_id}, ${product.external_product_id},
-                ${product.name}, ${toNumber(product.sell_price)}, ${toNumber(product.cost_price)}, ${product.warranty_policy},
+                ${product.name}, ${listPrice}, ${discountAmount}, ${voucherId},
+                ${voucherCode}, ${finalAmount}, ${toNumber(product.cost_price)}, ${product.warranty_policy},
                 ${orderCode}, 'CHO_THANH_TOAN', ${product.fulfillment_type}
               ) returning *
             `;
+        if (reservationId) {
+          const linked = await linkVoucherReservation(tx, reservationId, order.id);
+          if (!linked) throw new Error("VOUCHER_RESERVATION_LINK_FAILED");
+        }
         const accessToken = randomToken();
         await tx`insert into private.order_access_tokens (order_id, token_hash, expires_at) values (${order.id}, ${hashToken(accessToken)}, now() + interval '30 days')`;
         if (tracking) {
@@ -780,7 +822,7 @@ export async function createOrder(
             path: `/checkout/${product.slug}`,
             shopProductId: product.id,
             orderId: order.id,
-            metadata: { fulfillmentType: product.fulfillment_type },
+            metadata: { fulfillmentType: product.fulfillment_type, voucherCode, discountAmount },
           }, tx);
         }
         await writeAuditLog({
@@ -794,7 +836,14 @@ export async function createOrder(
           requestId: tracking?.requestId ?? null,
           entityType: "ORDER",
           entityId: order.id,
-          metadata: { shopProductId: product.id, fulfillmentType: product.fulfillment_type },
+          metadata: {
+            shopProductId: product.id,
+            fulfillmentType: product.fulfillment_type,
+            voucherCode,
+            listPrice,
+            discountAmount,
+            finalAmount,
+          },
           sql: tx,
         });
         return { order: normalizeOrder(order), accessToken };

@@ -9,6 +9,7 @@ import { clientAddress, enforceRequestBodyLimit } from "@/lib/security/request";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
 import { applyTrackingCookies, resolveTrackingContext } from "@/lib/tracking/visitor";
 import { hasTrackingSchema } from "@/lib/tracking/schema";
+import { VoucherOrderError } from "@/lib/services/voucher-service";
 
 export async function POST(request: Request) {
   const blocked = enforceRequestBodyLimit(request, 16 * 1024) ?? await requirePreauthCsrf(request);
@@ -90,15 +91,17 @@ export async function POST(request: Request) {
     if (tracking) applyTrackingCookies(response, tracking);
     return response;
   } catch (error) {
+    const isVoucherError = error instanceof VoucherOrderError;
     return NextResponse.json(
       {
         ok: false,
+        error_code: isVoucherError ? error.voucherCode : undefined,
         message:
           error instanceof Error
             ? error.message
             : "Không thể tạo đơn hàng, vui lòng thử lại",
       },
-      { status: 400 },
+      { status: isVoucherError ? 409 : 400 },
     );
   }
 }

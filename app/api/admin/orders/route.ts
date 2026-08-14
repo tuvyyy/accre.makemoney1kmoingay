@@ -81,12 +81,14 @@ export async function POST(request: Request) {
           const [order] = await tx<Array<{ id: string }>>`
             insert into private.orders (
               order_code, customer_name, customer_contact, customer_note,
-              provider_id, product_name, sell_price, cost_price, warranty_policy_snapshot,
+              provider_id, product_name, list_price_snapshot, discount_amount,
+              sell_price, cost_price, warranty_policy_snapshot,
               payment_content, payment_provider, payment_status, paid_amount, paid_at,
               status, fulfillment_type, note, delivered_at, created_at, updated_at
             ) values (
               ${code}, ${customerName}, ${customerContact || "Không lưu"}, ${note || null},
-              ${provider.id}, ${productName}, ${sellPrice}, ${costPrice}, ${warrantyPolicy},
+              ${provider.id}, ${productName}, ${sellPrice}, 0,
+              ${sellPrice}, ${costPrice}, ${warrantyPolicy},
               ${code}, 'ADMIN_MANUAL', 'PAID', ${sellPrice}, ${soldAt},
               ${status}, 'MANUAL', 'Đơn bán ngoài hệ thống được admin ghi nhận.',
               ${status === "DA_GIAO_HANG" ? soldAt : null}, ${soldAt}, ${soldAt}

@@ -11,6 +11,7 @@ import {
   Plug,
   ReceiptText,
   Settings,
+  TicketPercent,
   Users,
   WalletCards,
 } from "lucide-react";
@@ -30,6 +31,7 @@ const links = [
   { href: "/admin/fulfillment-jobs", label: "Xử lý giao hàng", icon: ListChecks },
   { href: "/admin/providers", label: "Nguồn hàng/API", icon: Plug },
   { href: "/admin/balances", label: "Số dư ví", icon: WalletCards },
+  { href: "/admin/vouchers", label: "Mã giảm giá", icon: TicketPercent },
   { href: "/admin/activity", label: "Nhật ký & Theo dõi", icon: Activity },
   { href: "/admin/support", label: "Hỗ trợ & Bảo hành", icon: LifeBuoy },
   { href: "/admin/settings", label: "Cài đặt", icon: Settings },

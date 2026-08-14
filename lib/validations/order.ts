@@ -3,6 +3,7 @@ export type CreateOrderInput = {
   customer_name: string;
   customer_contact: string;
   customer_note?: string | null;
+  voucher_code?: string | null;
 };
 
 export type OrderValidationResult =
@@ -23,6 +24,7 @@ export function validateCreateOrderInput(input: unknown): OrderValidationResult 
   const customer_name = asString(record.customer_name);
   const customer_contact = asString(record.customer_contact);
   const customer_note = asString(record.customer_note);
+  const voucher_code = asString(record.voucher_code);
 
   if (!product_slug) {
     return { ok: false, message: "Thiếu sản phẩm cần mua" };
@@ -43,6 +45,10 @@ export function validateCreateOrderInput(input: unknown): OrderValidationResult 
     return { ok: false, message: "Ghi chú không được quá 500 ký tự" };
   }
 
+  if (voucher_code.length > 64) {
+    return { ok: false, message: "Mã giảm giá không hợp lệ" };
+  }
+
   return {
     ok: true,
     data: {
@@ -50,6 +56,7 @@ export function validateCreateOrderInput(input: unknown): OrderValidationResult 
       customer_name,
       customer_contact,
       customer_note: customer_note || null,
+      voucher_code: voucher_code || null,
     },
   };
 }

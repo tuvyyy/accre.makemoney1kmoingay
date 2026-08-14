@@ -29,6 +29,13 @@ export type {
   WarrantyAnalyticsPeriod, WarrantyDataQuality, WarrantyIssueBreakdown,
   WarrantyResolutionBreakdown, WarrantyTrendPoint,
 } from "./support-analytics";
+export type {
+  AdminVoucherInput, AdminVoucherPage, AdminVoucherRow, AdminVoucherStatus,
+  Voucher, VoucherDiscountType, VoucherErrorCode, VoucherPricingResult,
+  VoucherRedemption, VoucherRedemptionStatus, VoucherReservationResult,
+  VoucherTransitionErrorCode, VoucherTransitionResult, VoucherUsageSnapshot,
+  VoucherValidationResult,
+} from "./vouchers";
 
 export type OrderStatus =
   | "CHO_THANH_TOAN"
@@ -71,6 +78,10 @@ export type Order = {
   provider_id: string | null;
   external_product_id: string | null;
   product_name: string;
+  list_price_snapshot: number;
+  discount_amount: number;
+  voucher_id: string | null;
+  voucher_code_snapshot: string | null;
   sell_price: number;
   cost_price: number;
   profit: number;
@@ -135,6 +146,10 @@ export type PublicOrder = {
   customer_name: string;
   customer_contact: string;
   product_name: string;
+  list_price: number;
+  discount_amount: number;
+  voucher_code: string | null;
+  final_amount: number;
   sell_price: number;
   status: OrderStatus;
   payment_content: string;

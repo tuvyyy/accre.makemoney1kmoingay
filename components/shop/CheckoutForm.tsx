@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Mail, ShieldCheck, UserRound } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Mail, ShieldCheck, TicketPercent, UserRound, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -13,6 +13,13 @@ import { trackActivity } from "@/lib/tracking/client";
 
 const SERIF = "var(--font-store-serif)";
 
+type VoucherPreview = {
+  code: string;
+  subtotal: number;
+  discount_amount: number;
+  final_amount: number;
+};
+
 export function CheckoutForm({ product, disabledReason }: { product: Product; disabledReason?: string }) {
   const router = useRouter();
   const [step, setStep] = useState<"DETAILS" | "CONFIRM">("DETAILS");
@@ -21,7 +28,46 @@ export function CheckoutForm({ product, disabledReason }: { product: Product; di
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [voucherCode, setVoucherCode] = useState("");
+  const [voucherPreview, setVoucherPreview] = useState<VoucherPreview | null>(null);
+  const [voucherState, setVoucherState] = useState<"idle" | "validating" | "applied" | "error">("idle");
+  const [voucherMessage, setVoucherMessage] = useState("");
   const warranty = displayWarrantyPolicy(product.warranty_policy);
+
+  async function applyVoucher() {
+    const code = voucherCode.trim();
+    if (!code) {
+      setVoucherState("error");
+      setVoucherMessage("Vui lòng nhập mã giảm giá.");
+      return;
+    }
+    setVoucherState("validating");
+    setVoucherMessage("");
+    try {
+      const response = await fetch("/api/vouchers/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...await preauthCsrfHeader() },
+        body: JSON.stringify({ code, product_slug: product.slug }),
+      });
+      const payload = await response.json();
+      if (!response.ok || !payload.ok) throw new Error(payload.message ?? "Không thể kiểm tra mã giảm giá");
+      setVoucherPreview(payload.data as VoucherPreview);
+      setVoucherCode(String(payload.data.code));
+      setVoucherState("applied");
+      setVoucherMessage("Đã áp dụng mã giảm giá.");
+    } catch (caughtError) {
+      setVoucherPreview(null);
+      setVoucherState("error");
+      setVoucherMessage(caughtError instanceof Error ? caughtError.message : "Không thể kiểm tra mã giảm giá.");
+    }
+  }
+
+  function removeVoucher() {
+    setVoucherCode("");
+    setVoucherPreview(null);
+    setVoucherState("idle");
+    setVoucherMessage("");
+  }
 
   function continueToConfirm() {
     setError("");
@@ -42,10 +88,23 @@ export function CheckoutForm({ product, disabledReason }: { product: Product; di
       const response = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...await preauthCsrfHeader() },
-        body: JSON.stringify({ product_slug: product.slug, customer_name: name.trim(), customer_contact: email.trim().toLowerCase(), customer_note: note.trim() || null }),
+        body: JSON.stringify({
+          product_slug: product.slug,
+          customer_name: name.trim(),
+          customer_contact: email.trim().toLowerCase(),
+          customer_note: note.trim() || null,
+          voucher_code: voucherPreview?.code ?? null,
+        }),
       });
       const payload = await response.json();
-      if (!response.ok || !payload.ok) throw new Error(payload.message ?? "Không thể tạo đơn hàng");
+      if (!response.ok || !payload.ok) {
+        if (payload.error_code) {
+          setVoucherPreview(null);
+          setVoucherState("error");
+          setVoucherMessage(payload.message ?? "Mã giảm giá không còn hiệu lực.");
+        }
+        throw new Error(payload.message ?? "Không thể tạo đơn hàng");
+      }
       router.push(payload.data.payment_url);
     } catch (caughtError) {
       setError(caughtError instanceof Error ? caughtError.message : "Không thể tạo đơn hàng, vui lòng thử lại.");
@@ -81,8 +140,32 @@ export function CheckoutForm({ product, disabledReason }: { product: Product; di
                 <div className="py-4"><dt className="text-xs uppercase text-white/45">Sản phẩm</dt><dd className="mt-1 text-lg font-semibold">{product.name}</dd></div>
                 {warranty ? <div className="py-4"><dt className="flex items-center gap-2 text-xs uppercase text-white/45"><ShieldCheck size={14} /> Bảo hành</dt><dd className="mt-1 font-semibold">{warranty}</dd></div> : null}
                 <div className="py-4"><dt className="text-xs uppercase text-white/45">Email nhận hàng</dt><dd className="mt-1 font-semibold">{email}</dd></div>
-                <div className="py-4"><dt className="text-xs uppercase text-white/45">Số tiền thanh toán</dt><dd className="mt-1 text-3xl font-bold text-[#ff8a70]">{formatCurrency(product.sell_price)}</dd></div>
+                <div className="py-4">
+                  <dt className="text-xs uppercase text-white/45">Giá sản phẩm</dt>
+                  <dd className="mt-1 font-semibold">{formatCurrency(voucherPreview?.subtotal ?? product.sell_price)}</dd>
+                  {voucherPreview ? <div className="mt-3 flex items-center justify-between gap-3 text-sm text-emerald-300"><span>{voucherPreview.code}</span><strong>-{formatCurrency(voucherPreview.discount_amount)}</strong></div> : null}
+                  <div className="mt-4 flex items-end justify-between gap-4 border-t border-white/10 pt-4"><span className="text-xs font-bold uppercase text-white/45">Thanh toán</span><strong className="text-3xl text-[#ff8a70]">{formatCurrency(voucherPreview?.final_amount ?? product.sell_price)}</strong></div>
+                </div>
               </dl>
+              <div className="rounded-lg border border-white/15 bg-white/[0.04] p-4">
+                <label className="flex items-center gap-2 text-xs font-bold uppercase text-white/55"><TicketPercent size={15} />Mã giảm giá</label>
+                <div className="mt-3 flex gap-2">
+                  <input
+                    className="h-11 min-w-0 flex-1 rounded-md border border-white/15 bg-white/10 px-3 font-mono uppercase outline-none focus:border-[#ff5c39] disabled:opacity-60"
+                    disabled={voucherState === "validating" || voucherState === "applied"}
+                    maxLength={64}
+                    onChange={(event) => { setVoucherCode(event.target.value); setVoucherState("idle"); setVoucherMessage(""); }}
+                    placeholder="Nhập mã..."
+                    value={voucherCode}
+                  />
+                  {voucherState === "applied" ? (
+                    <button aria-label="Bỏ mã giảm giá" className="grid h-11 w-11 shrink-0 place-items-center rounded-md border border-white/20 hover:bg-white/10" onClick={removeVoucher} type="button"><X size={17} /></button>
+                  ) : (
+                    <button className="h-11 shrink-0 rounded-md border border-white/20 px-4 font-semibold hover:bg-white/10 disabled:opacity-60" disabled={voucherState === "validating"} onClick={() => void applyVoucher()} type="button">{voucherState === "validating" ? "Đang kiểm tra..." : "Áp dụng"}</button>
+                  )}
+                </div>
+                {voucherMessage ? <p className={`mt-2 text-sm ${voucherState === "applied" ? "text-emerald-300" : "text-[#ff8f78]"}`}>{voucherMessage}{voucherState === "applied" && voucherPreview ? ` Giảm ${formatCurrency(voucherPreview.discount_amount)}.` : ""}</p> : null}
+              </div>
               {error ? <p className="flex items-center gap-2 text-sm font-semibold text-[#ff8f78]"><AlertCircle size={16} /> {error}</p> : null}
               <div className="grid gap-3 sm:grid-cols-[auto_1fr]">
                 <button className="h-12 rounded-md border border-white/20 px-5 font-semibold hover:bg-white/10" disabled={submitting} onClick={() => setStep("DETAILS")} type="button">Sửa thông tin</button>

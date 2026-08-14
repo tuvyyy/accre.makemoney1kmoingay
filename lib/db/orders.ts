@@ -33,6 +33,8 @@ function normalizeOrder(row: EncryptedOrderRow, decryptDelivery = false): Order 
   }
   return {
     ...safeRow,
+    list_price_snapshot: toNumber(row.list_price_snapshot ?? row.sell_price),
+    discount_amount: toNumber(row.discount_amount),
     sell_price: toNumber(row.sell_price), cost_price: toNumber(row.cost_price), profit: toNumber(row.profit),
     paid_amount: row.paid_amount == null ? null : toNumber(row.paid_amount),
     payos_order_code: row.payos_order_code == null ? null : toNumber(row.payos_order_code),
@@ -48,7 +50,8 @@ export async function getAdminOrders() {
     select
       id, order_code, customer_id, customer_name, customer_contact, customer_note,
       product_id, shop_product_id, provider_product_id, provider_id, external_product_id,
-      product_name, sell_price, cost_price, profit, warranty_policy_snapshot,
+      product_name, list_price_snapshot, discount_amount, voucher_id,
+      voucher_code_snapshot, sell_price, cost_price, profit, warranty_policy_snapshot,
       payment_content, payment_provider, payment_status, paid_amount, paid_at,
       status, fulfillment_type, note, delivered_at, warranty_started_at,
       warranty_expires_at, created_at, updated_at

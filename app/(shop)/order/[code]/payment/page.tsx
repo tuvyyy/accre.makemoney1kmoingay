@@ -51,6 +51,22 @@ export default async function PaymentPage({
 
   const isPayOS = order.payment_provider === "PAYOS" || Boolean(order.payos_checkout_url);
   const qrSrc = await qrImageSrc(order.payos_qr_code);
+  const paymentSummaryRows = [
+    ["Mã đơn", order.order_code],
+    ["Sản phẩm", order.product_name],
+    ...(order.discount_amount > 0
+      ? [
+          ["Giá sản phẩm", formatCurrency(order.list_price)],
+          [
+            `Voucher ${order.voucher_code ?? ""}`.trim(),
+            `-${formatCurrency(order.discount_amount)}`,
+          ],
+        ]
+      : []),
+    ["Tổng thanh toán", formatCurrency(order.final_amount)],
+    ["Nội dung/mã đơn", order.payment_content],
+    ["Trạng thái", getOrderStatusLabel(order.status)],
+  ];
 
   return (
     <main className="min-h-screen bg-[#0a0f1c] px-5 py-8 text-[#f4ecdc]">
@@ -79,13 +95,7 @@ export default async function PaymentPage({
             ) : null}
 
             <div className="mt-6 grid gap-3 text-sm">
-              {[
-                ["Mã đơn", order.order_code],
-                ["Sản phẩm", order.product_name],
-                ["Số tiền", formatCurrency(order.sell_price)],
-                ["Nội dung/mã đơn", order.payment_content],
-                ["Trạng thái", getOrderStatusLabel(order.status)],
-              ].map(([label, value]) => (
+              {paymentSummaryRows.map(([label, value]) => (
                 <div className="rounded-xl border border-[#f4ecdc]/10 bg-[#f4ecdc]/[0.06] p-4" key={label}>
                   <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#f4ecdc]/42">
                     {label}

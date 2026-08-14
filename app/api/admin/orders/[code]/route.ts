@@ -11,6 +11,7 @@ import { writeAuditLog } from "@/lib/security/audit";
 import { isWarrantyPolicy } from "@/lib/warranty";
 import type { Order, OrderStatus } from "@/types";
 import { createOriginalFulfillmentRecord } from "@/lib/services/order-fulfillment-records";
+import { releaseVoucherForOrderInTransaction } from "@/lib/services/voucher-service";
 
 const CANCEL_PENDING_JOB_STATUSES = new Set<OrderStatus>([
   "DANG_XU_LY",
@@ -182,6 +183,13 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ co
           payment_status = ${nextPaymentStatus}, updated_at = now()
         where id = ${order.id}
       `;
+
+      if (nextStatus === "DA_HUY" && order.status !== "DA_HUY" && order.voucher_id) {
+        const voucherTransition = await releaseVoucherForOrderInTransaction(tx, order.id);
+        if (!voucherTransition?.ok) {
+          throw new Error(`VOUCHER_RELEASE_FAILED:${voucherTransition?.errorCode ?? "RESERVATION_NOT_FOUND"}`);
+        }
+      }
 
       if (nextSource) {
         await tx`

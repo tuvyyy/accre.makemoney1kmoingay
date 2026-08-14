@@ -7,6 +7,7 @@ import { getProviderFulfillmentBlock, type ProviderFulfillmentState } from "@/li
 import type { FulfillmentJob, Order } from "@/types";
 import { writeAuditLog } from "@/lib/security/audit";
 import { writeActivityEvent } from "@/lib/tracking/events";
+import { redeemVoucherForOrderInTransaction } from "@/lib/services/voucher-service";
 
 type PublicPayOSPaymentInfo = {
   checkoutUrl: string; qrCode: string | null; orderCode: number;
@@ -205,6 +206,12 @@ export async function processVerifiedPayOSWebhook(verifiedData: WebhookData, raw
         note = ${fulfillmentBlock?.message ?? order.note}, updated_at = now()
       where id = ${order.id}
     `;
+    if (order.voucher_id) {
+      const voucherTransition = await redeemVoucherForOrderInTransaction(tx, order.id);
+      if (!voucherTransition?.ok) {
+        throw new Error(`VOUCHER_REDEEM_FAILED:${voucherTransition?.errorCode ?? "RESERVATION_NOT_FOUND"}`);
+      }
+    }
     await tx`
       insert into private.order_events (order_id, order_code, action, old_status, new_status, actor, metadata)
       values (${order.id}, ${order.order_code}, 'PAYMENT_CONFIRMED', 'CHO_THANH_TOAN', ${paidStatus}, 'PAYOS', ${tx.json({ transactionId: verifiedData.reference, amount: verifiedData.amount, fulfillmentType: order.fulfillment_type, deferredReason: fulfillmentBlock?.code ?? null })})
