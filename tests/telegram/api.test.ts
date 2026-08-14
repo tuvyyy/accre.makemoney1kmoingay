@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { telegramRequest } from "@/lib/telegram/api";
+import { sendTelegramPhoto, telegramRequest } from "@/lib/telegram/api";
 
 describe("Telegram API client", () => {
   const previousToken = process.env.TELEGRAM_BOT_TOKEN;
@@ -42,5 +42,18 @@ describe("Telegram API client", () => {
 
     expect(message).toContain("Telegram sendMessage failed");
     expect(message).not.toContain("test-token-that-must-not-leak");
+  });
+
+  it("uploads QR images with multipart sendPhoto", async () => {
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      expect(init?.body).toBeInstanceOf(FormData);
+      const body = init?.body as FormData;
+      expect(body.get("chat_id")).toBe("10");
+      expect(body.get("photo")).toBeInstanceOf(Blob);
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 2, chat: { id: 10 } } }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await sendTelegramPhoto(10, Buffer.from("png"), "Thanh toán", { replyMarkup: { inline_keyboard: [] } });
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
 });

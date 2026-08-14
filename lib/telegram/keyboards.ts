@@ -7,7 +7,31 @@ function safeWebsiteUrl(value: string | undefined) {
   if (!value) return null;
   try {
     const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:" ? url.toString() : null;
+    const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    const ipv4 = hostname.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)?.slice(1).map(Number);
+    const privateIpv4 = ipv4 && (
+      ipv4.some((part) => part > 255)
+      || ipv4[0] === 0
+      || ipv4[0] === 10
+      || ipv4[0] === 127
+      || (ipv4[0] === 169 && ipv4[1] === 254)
+      || (ipv4[0] === 172 && ipv4[1] >= 16 && ipv4[1] <= 31)
+      || (ipv4[0] === 192 && ipv4[1] === 168)
+    );
+    const privateHostname = hostname === "localhost"
+      || !hostname.includes(".")
+      || hostname.endsWith(".localhost")
+      || hostname.endsWith(".local")
+      || hostname.endsWith(".internal")
+      || hostname === "::"
+      || hostname === "::1"
+      || /^f[cd][0-9a-f:]*$/i.test(hostname)
+      || /^fe[89ab][0-9a-f:]*$/i.test(hostname);
+
+    if (url.protocol !== "https:" || url.username || url.password || privateIpv4 || privateHostname) {
+      return null;
+    }
+    return url.toString();
   } catch {
     return null;
   }
@@ -94,14 +118,15 @@ export function orderActionsKeyboard(input: {
   orderCode: string;
   paymentUrl?: string | null;
   awaitingPayment: boolean;
+  showPaymentFallback?: boolean;
 }): InlineKeyboardMarkup {
   const rows: InlineKeyboardMarkup["inline_keyboard"] = [];
   const paymentUrl = safePaymentUrl(input.paymentUrl);
-  if (input.awaitingPayment && paymentUrl) {
-    rows.push([{ text: "💳 Thanh toán PayOS", url: paymentUrl }]);
-  }
   if (input.awaitingPayment) {
-    rows.push([{ text: "✅ Tôi đã thanh toán", callback_data: `check:${input.orderCode}` }]);
+    rows.push([{ text: "🔄 Kiểm tra thanh toán", callback_data: `check:${input.orderCode}` }]);
+    if (input.showPaymentFallback && paymentUrl) {
+      rows.push([{ text: "Mở PayOS (dự phòng)", url: paymentUrl }]);
+    }
     if (!paymentUrl) rows.push([{ text: "🔄 Tạo lại link thanh toán", callback_data: `pay:${input.orderCode}` }]);
   }
   rows.push([{ text: "📦 Xem đơn", callback_data: `order:${input.orderCode}` }]);

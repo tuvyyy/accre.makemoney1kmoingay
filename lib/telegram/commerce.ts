@@ -1,5 +1,5 @@
 import "server-only";
-import { createOrder, getActiveProducts, getProductBySlug } from "@/lib/db";
+import { createOrder, getActiveProductsForTelegram, getProductBySlugForTelegram } from "@/lib/db";
 import {
   claimTelegramCheckout,
   completeTelegramCheckout,
@@ -29,6 +29,7 @@ import {
 import {
   checkoutExpiredMessage,
   checkoutProcessingMessage,
+  formatTelegramVnd,
   orderDetailMessage,
   ordersMessage,
   paymentLinkFailureMessage,
@@ -36,15 +37,18 @@ import {
   purchaseConfirmationMessage,
 } from "./messages";
 import { isTelegramProductPurchasable, resolveTelegramProduct } from "./products";
+import { renderTelegramPaymentQr } from "./payment-qr";
 
 export type TelegramCommerceView = {
   text: string;
   replyMarkup: InlineKeyboardMarkup;
+  photo?: Buffer;
+  fallbackReplyMarkup?: InlineKeyboardMarkup;
 };
 
 export type TelegramCommerceDependencies = {
-  getActiveProducts: typeof getActiveProducts;
-  getProductBySlug: typeof getProductBySlug;
+  getActiveProducts: typeof getActiveProductsForTelegram;
+  getProductBySlug: typeof getProductBySlugForTelegram;
   createOrder: typeof createOrder;
   createPayment: typeof createPayOSPaymentForOrder;
   reconcilePayment: typeof reconcilePayOSPaymentForOrder;
@@ -61,8 +65,8 @@ export type TelegramCommerceDependencies = {
 };
 
 const defaultDependencies: TelegramCommerceDependencies = {
-  getActiveProducts,
-  getProductBySlug,
+  getActiveProducts: getActiveProductsForTelegram,
+  getProductBySlug: getProductBySlugForTelegram,
   createOrder,
   createPayment: createPayOSPaymentForOrder,
   reconcilePayment: reconcilePayOSPaymentForOrder,
@@ -107,6 +111,22 @@ function orderView(order: TelegramOrderView, paymentChecked = false): TelegramCo
   };
 }
 
+function paymentInstructionMessage(order: TelegramOrderView) {
+  return [
+    "💳 QUÉT QR ĐỂ THANH TOÁN",
+    "",
+    `Mã đơn: ${order.order_code}`,
+    `Sản phẩm: ${order.product_name}`,
+    `Số tiền: ${formatTelegramVnd(order.sell_price)}`,
+    order.payos_bank_code ? `Ngân hàng: ${order.payos_bank_code}` : null,
+    order.payos_account_number ? `Số tài khoản: ${order.payos_account_number}` : null,
+    order.payos_account_name ? `Chủ tài khoản: ${order.payos_account_name}` : null,
+    `Nội dung: ${order.payos_description ?? order.order_code}`,
+    "",
+    "Vui lòng chuyển đúng số tiền và nội dung. Hệ thống chỉ xác nhận sau khi PayOS ghi nhận giao dịch.",
+  ].filter((line): line is string => line !== null).join("\n");
+}
+
 async function allowAction(
   deps: TelegramCommerceDependencies,
   scope: string,
@@ -138,11 +158,20 @@ async function ensurePaymentView(
   deps: TelegramCommerceDependencies,
 ) {
   if (!awaitingPayment(order)) return orderView(order);
+  let paymentInfo: Awaited<ReturnType<typeof createPayOSPaymentForOrder>> | null = null;
   try {
-    await deps.createPayment(order.order_code);
+    paymentInfo = await deps.createPayment(order.order_code);
   } catch {
     const current = await deps.getOrderForUser(order.order_code, telegramUserId) ?? order;
-    if (current.payos_checkout_url) return orderView(current);
+    if (current.payos_qr_code || current.payos_checkout_url) {
+      const photo = await renderTelegramPaymentQr(current.payos_qr_code).catch(() => null);
+      if (photo) return {
+        text: paymentInstructionMessage(current), photo,
+        replyMarkup: orderActionsKeyboard({ orderCode: current.order_code, paymentUrl: current.payos_checkout_url, awaitingPayment: true }),
+        fallbackReplyMarkup: orderActionsKeyboard({ orderCode: current.order_code, paymentUrl: current.payos_checkout_url, awaitingPayment: true, showPaymentFallback: true }),
+      };
+      return { ...orderView(current), replyMarkup: orderActionsKeyboard({ orderCode: current.order_code, paymentUrl: current.payos_checkout_url, awaitingPayment: true, showPaymentFallback: true }) };
+    }
     return {
       text: paymentLinkFailureMessage(current),
       replyMarkup: orderActionsKeyboard({
@@ -153,7 +182,18 @@ async function ensurePaymentView(
     };
   }
   const current = await deps.getOrderForUser(order.order_code, telegramUserId) ?? order;
-  return orderView(current);
+  const photo = await renderTelegramPaymentQr(paymentInfo.qrCode ?? current.payos_qr_code).catch(() => null);
+  if (!photo) {
+    return {
+      ...orderView(current),
+      replyMarkup: orderActionsKeyboard({ orderCode: current.order_code, paymentUrl: paymentInfo.checkoutUrl, awaitingPayment: true, showPaymentFallback: true }),
+    };
+  }
+  return {
+    text: paymentInstructionMessage(current), photo,
+    replyMarkup: orderActionsKeyboard({ orderCode: current.order_code, paymentUrl: paymentInfo.checkoutUrl, awaitingPayment: true }),
+    fallbackReplyMarkup: orderActionsKeyboard({ orderCode: current.order_code, paymentUrl: paymentInfo.checkoutUrl, awaitingPayment: true, showPaymentFallback: true }),
+  };
 }
 
 export async function beginTelegramPurchase(input: {
@@ -238,7 +278,7 @@ export async function confirmTelegramPurchase(input: {
 
   let created: Awaited<ReturnType<typeof createOrder>>;
   try {
-    created = await deps.createOrder(validation.data, null, null);
+    created = await deps.createOrder(validation.data, null, null, { salesChannel: "TELEGRAM" });
   } catch {
     const recovered = await deps.recoverCheckoutOrder(input.checkoutId, input.user.id);
     if (recovered) {
@@ -299,7 +339,7 @@ export async function getTelegramOrderView(input: {
       };
     }
   }
-  return orderView(order);
+  return awaitingPayment(order) ? ensurePaymentView(order, input.user.id, deps) : orderView(order);
 }
 
 export async function retryTelegramPayment(input: {

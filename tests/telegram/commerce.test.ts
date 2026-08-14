@@ -33,6 +33,8 @@ function product(overrides: Partial<Product> = {}): Product {
     stock_status: "AVAILABLE",
     fulfillment_type: "MANUAL",
     is_active: true,
+    show_on_web: true,
+    show_on_telegram: true,
     created_at: "2026-08-14T00:00:00.000Z",
     updated_at: "2026-08-14T00:00:00.000Z",
     ...overrides,
@@ -154,6 +156,7 @@ describe("Telegram Phase 2 commerce", () => {
     const view = await confirmTelegramPurchase({ checkoutId: CHECKOUT_ID, user }, deps);
 
     expect(deps.createOrder).toHaveBeenCalledOnce();
+    expect(vi.mocked(deps.createOrder!).mock.calls[0]?.[3]).toEqual({ salesChannel: "TELEGRAM" });
     expect(vi.mocked(deps.createOrder!).mock.calls[0]?.[0]).toMatchObject({
       product_slug: "gpt-plus-1-thang",
       customer_name: "Nguyễn An",
@@ -167,6 +170,21 @@ describe("Telegram Phase 2 commerce", () => {
     }));
     expect(deps.createPayment).toHaveBeenCalledWith(ORDER_CODE);
     expect(view.replyMarkup.inline_keyboard.flat().some((button) => button.url?.includes("pay.payos.vn"))).toBe(true);
+  });
+
+  it("uses a native QR photo and keeps PayOS URL as fallback only", async () => {
+    const deps = dependencies();
+    vi.mocked(deps.createPayment!).mockResolvedValue({
+      checkoutUrl: "https://pay.payos.vn/web/test", qrCode: "PAYOS-QR-PAYLOAD",
+      orderCode: 123456789, amount: 55000, paymentLinkId: "payos-test",
+      bankCode: "970422", accountNumber: "123456789", accountName: "ACC RE",
+      description: ORDER_CODE,
+    });
+    const view = await confirmTelegramPurchase({ checkoutId: CHECKOUT_ID, user }, deps);
+    expect(view.photo?.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+    expect(view.replyMarkup.inline_keyboard.flat().some((button) => Boolean(button.url))).toBe(false);
+    expect(view.fallbackReplyMarkup?.inline_keyboard.flat().some((button) => button.url?.includes("pay.payos.vn"))).toBe(true);
+    expect(view.replyMarkup.inline_keyboard.flat().some((button) => button.callback_data === `check:${ORDER_CODE}`)).toBe(true);
   });
 
   it("reuses an existing linked order for duplicate confirmation", async () => {
@@ -213,6 +231,7 @@ describe("Telegram Phase 2 commerce", () => {
 
   it("does not expose an insecure payment URL as a Telegram button", async () => {
     const deps = dependencies();
+    vi.mocked(deps.createPayment!).mockRejectedValue(new Error("PayOS temporarily unavailable"));
     vi.mocked(deps.getOrderForUser!).mockResolvedValue(order({
       payos_checkout_url: "http://pay.example.test/order",
     }));

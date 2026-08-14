@@ -15,7 +15,7 @@ import { SourceProductPanel } from "./SourceProductPanel";
 
 const emptyDraft: ProductDraft = {
   compareAtPrice: "", description: "", isActive: true, name: "", sellPrice: "",
-  supportLevel: "STANDARD", warrantyPolicy: "Không bảo hành",
+  showOnTelegram: false, showOnWeb: true, supportLevel: "STANDARD", warrantyPolicy: "Không bảo hành",
 };
 
 function draftFromProduct(product: Product): ProductDraft {
@@ -25,6 +25,8 @@ function draftFromProduct(product: Product): ProductDraft {
     isActive: product.is_active,
     name: product.name,
     sellPrice: String(product.sell_price ?? ""),
+    showOnTelegram: product.show_on_telegram === true,
+    showOnWeb: product.show_on_web !== false,
     supportLevel: product.support_level ?? "",
     warrantyPolicy: normalizeWarrantyPolicy(product.warranty_policy),
   };
@@ -99,6 +101,8 @@ export function ProductEditorDrawer({
       is_active: draft.isActive,
       name: draft.name.trim(),
       sell_price: sellPrice,
+      show_on_telegram: draft.showOnTelegram,
+      show_on_web: draft.showOnWeb,
       support_level: draft.supportLevel.trim() || null,
       warranty_policy: draft.warrantyPolicy.trim() || null,
       ...(mode === "EDIT" && product ? { product_id: product.id } : {}),

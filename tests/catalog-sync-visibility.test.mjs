@@ -26,7 +26,25 @@ describe("catalog sync visibility", () => {
   });
 
   it("blocks sync scripts from hiding existing storefront products", () => {
-    expect(prepareSyncUpdate("shop_products", { is_active: false })).toEqual({});
+    expect(prepareSyncUpdate("shop_products", {
+      is_active: false,
+      show_on_web: false,
+      show_on_telegram: true,
+      name: "Updated",
+    })).toEqual({ name: "Updated" });
     expect(prepareSyncUpdate("provider_products", { is_active: false })).toEqual({ is_active: false });
+  });
+
+  it("never overwrites local sales-channel flags during provider upsert", () => {
+    const prepared = prepareSyncUpsert("shop_products", [{
+      slug: "existing",
+      name: "Existing",
+      show_on_web: false,
+      show_on_telegram: true,
+    }], "slug");
+    expect(prepared.updateColumns).not.toContain("show_on_web");
+    expect(prepared.updateColumns).not.toContain("show_on_telegram");
+    expect(prepared.rows[0]).not.toHaveProperty("show_on_web");
+    expect(prepared.rows[0]).not.toHaveProperty("show_on_telegram");
   });
 });

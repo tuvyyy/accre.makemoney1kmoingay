@@ -23,6 +23,8 @@ function product(overrides: Partial<Product> = {}): Product {
     stock_status: "AVAILABLE",
     fulfillment_type: "MANUAL",
     is_active: true,
+    show_on_web: true,
+    show_on_telegram: true,
     created_at: "2026-08-14T00:00:00.000Z",
     updated_at: "2026-08-14T00:00:00.000Z",
     ...overrides,

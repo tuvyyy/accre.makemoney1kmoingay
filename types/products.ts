@@ -14,6 +14,8 @@ export type ShopProduct = {
   support_level: string | null;
   is_featured?: boolean;
   is_active: boolean;
+  show_on_web?: boolean;
+  show_on_telegram?: boolean;
   created_at: string;
   updated_at: string;
   provider_product?: ProviderProduct | null;

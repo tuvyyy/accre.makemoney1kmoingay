@@ -1,5 +1,5 @@
 import "server-only";
-import { getActiveProducts, getProductBySlug } from "@/lib/db";
+import { getActiveProductsForTelegram, getProductBySlugForTelegram } from "@/lib/db";
 import {
   getTelegramNotificationPreferences,
   isTelegramProductFollowed,
@@ -7,10 +7,11 @@ import {
   setTelegramProductFollow,
   upsertTelegramUser,
 } from "@/lib/db/telegram-notifications";
-import { answerCallbackQuery, editTelegramMessage, sendTelegramMessage } from "./api";
+import { answerCallbackQuery, editTelegramMessage, sendTelegramMessage, sendTelegramPhoto } from "./api";
 import {
   beginTelegramPurchase,
   checkTelegramPayment,
+  type TelegramCommerceView,
   confirmTelegramPurchase,
   getTelegramOrderView,
   getTelegramOrdersView,
@@ -33,9 +34,10 @@ import { resolveTelegramProduct } from "./products";
 import type { TelegramCallbackQuery, TelegramUpdate } from "./types";
 
 type TelegramRouterDependencies = {
-  getActiveProducts: typeof getActiveProducts;
-  getProductBySlug: typeof getProductBySlug;
+  getActiveProducts: typeof getActiveProductsForTelegram;
+  getProductBySlug: typeof getProductBySlugForTelegram;
   sendMessage: typeof sendTelegramMessage;
+  sendPhoto: typeof sendTelegramPhoto;
   editMessage: typeof editTelegramMessage;
   answerCallback: typeof answerCallbackQuery;
   beginPurchase: typeof beginTelegramPurchase;
@@ -53,9 +55,10 @@ type TelegramRouterDependencies = {
 };
 
 const defaultDependencies: TelegramRouterDependencies = {
-  getActiveProducts,
-  getProductBySlug,
+  getActiveProducts: getActiveProductsForTelegram,
+  getProductBySlug: getProductBySlugForTelegram,
   sendMessage: sendTelegramMessage,
+  sendPhoto: sendTelegramPhoto,
   editMessage: editTelegramMessage,
   answerCallback: answerCallbackQuery,
   beginPurchase: beginTelegramPurchase,
@@ -93,6 +96,35 @@ async function editCallbackMessage(
     text,
     { replyMarkup },
   );
+}
+
+async function displayCommerceView(
+  callback: TelegramCallbackQuery,
+  view: TelegramCommerceView,
+  dependencies: TelegramRouterDependencies,
+) {
+  if (!callback.message) return;
+  if (!view.photo) {
+    await editCallbackMessage(callback, view.text, view.replyMarkup, dependencies);
+    return;
+  }
+
+  await dependencies.editMessage(
+    callback.message.chat.id,
+    callback.message.message_id,
+    "✅ Đã tạo đơn. Mã QR thanh toán ở tin nhắn bên dưới.",
+    { replyMarkup: { inline_keyboard: [] } },
+  );
+  try {
+    await dependencies.sendPhoto(callback.message.chat.id, view.photo, view.text, { replyMarkup: view.replyMarkup });
+  } catch {
+    await dependencies.editMessage(
+      callback.message.chat.id,
+      callback.message.message_id,
+      view.text,
+      { replyMarkup: view.fallbackReplyMarkup ?? view.replyMarkup },
+    );
+  }
 }
 
 async function handleCallback(
@@ -172,7 +204,7 @@ async function handleCallback(
 
   if (data === "orders") {
     const view = await dependencies.listOrders(callback.from);
-    await editCallbackMessage(callback, view.text, view.replyMarkup, dependencies);
+    await displayCommerceView(callback, view, dependencies);
     return;
   }
 
@@ -182,7 +214,7 @@ async function handleCallback(
       user: callback.from,
       chatId: callback.message.chat.id,
     });
-    await editCallbackMessage(callback, view.text, view.replyMarkup, dependencies);
+    await displayCommerceView(callback, view, dependencies);
     return;
   }
 
@@ -191,7 +223,7 @@ async function handleCallback(
       checkoutId: data.slice("confirm:".length),
       user: callback.from,
     });
-    await editCallbackMessage(callback, view.text, view.replyMarkup, dependencies);
+    await displayCommerceView(callback, view, dependencies);
     return;
   }
 
@@ -203,7 +235,7 @@ async function handleCallback(
       : orderAction[1] === "pay"
         ? await dependencies.retryPayment(input)
         : await dependencies.checkPayment(input);
-    await editCallbackMessage(callback, view.text, view.replyMarkup, dependencies);
+    await displayCommerceView(callback, view, dependencies);
     return;
   }
 

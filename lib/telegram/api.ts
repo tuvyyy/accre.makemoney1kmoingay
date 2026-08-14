@@ -5,6 +5,8 @@ type TelegramMessageOptions = {
   replyMarkup?: InlineKeyboardMarkup;
 };
 
+type TelegramPhotoOptions = TelegramMessageOptions & { filename?: string };
+
 export class TelegramApiError extends Error {
   constructor(
     message: string,
@@ -59,6 +61,20 @@ export async function telegramRequest<T>(
   return payload.result;
 }
 
+async function telegramMultipartRequest<T>(method: string, body: FormData): Promise<T> {
+  const response = await fetch(`https://api.telegram.org/bot${telegramToken()}/${method}`, {
+    method: "POST", body, cache: "no-store",
+  });
+  const payload = await response.json().catch(() => null) as TelegramApiResponse<T> | null;
+  if (!response.ok || !payload?.ok || payload.result === undefined) {
+    throw new TelegramApiError(
+      `Telegram ${method} failed (HTTP ${response.status})${payload?.description ? `: ${payload.description}` : ""}`,
+      response.status, payload?.error_code ?? null, payload?.description ?? null,
+    );
+  }
+  return payload.result;
+}
+
 export function sendTelegramMessage(
   chatId: number,
   text: string,
@@ -69,6 +85,20 @@ export function sendTelegramMessage(
     text,
     ...(options.replyMarkup ? { reply_markup: options.replyMarkup } : {}),
   });
+}
+
+export function sendTelegramPhoto(
+  chatId: number,
+  photo: Buffer,
+  caption: string,
+  options: TelegramPhotoOptions = {},
+) {
+  const body = new FormData();
+  body.set("chat_id", String(chatId));
+  body.set("caption", caption.slice(0, 1024));
+  body.set("photo", new Blob([new Uint8Array(photo)], { type: "image/png" }), options.filename ?? "payos-qr.png");
+  if (options.replyMarkup) body.set("reply_markup", JSON.stringify(options.replyMarkup));
+  return telegramMultipartRequest<TelegramMessage>("sendPhoto", body);
 }
 
 export function editTelegramMessage(

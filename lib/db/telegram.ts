@@ -30,6 +30,11 @@ export type TelegramOrderView = {
   payment_status: string | null;
   status: string;
   payos_checkout_url: string | null;
+  payos_qr_code?: string | null;
+  payos_bank_code?: string | null;
+  payos_account_number?: string | null;
+  payos_account_name?: string | null;
+  payos_description?: string | null;
   paid_at: string | null;
   delivered_at: string | null;
   created_at: string;
@@ -198,7 +203,9 @@ export async function recoverTelegramCheckoutOrder(
 export async function getTelegramOrderForUser(orderCode: string, telegramUserId: number) {
   const [row] = await database()<TelegramOrderRow[]>`
     select o.id, o.order_code, o.product_name, o.sell_price, o.payment_status,
-      o.status, o.payos_checkout_url, o.paid_at, o.delivered_at, o.created_at, o.updated_at
+      o.status, o.payos_checkout_url, o.payos_qr_code, o.payos_bank_code,
+      o.payos_account_number, o.payos_account_name, o.payos_description,
+      o.paid_at, o.delivered_at, o.created_at, o.updated_at
     from private.telegram_order_links link
     join private.orders o on o.id = link.order_id
     where link.order_code = ${orderCode} and link.telegram_user_id = ${telegramUserId}
@@ -211,7 +218,9 @@ export async function getTelegramOrdersForUser(telegramUserId: number, limit = 1
   const safeLimit = Math.min(20, Math.max(1, Math.floor(limit)));
   const rows = await database()<TelegramOrderRow[]>`
     select o.id, o.order_code, o.product_name, o.sell_price, o.payment_status,
-      o.status, o.payos_checkout_url, o.paid_at, o.delivered_at, o.created_at, o.updated_at
+      o.status, o.payos_checkout_url, o.payos_qr_code, o.payos_bank_code,
+      o.payos_account_number, o.payos_account_name, o.payos_description,
+      o.paid_at, o.delivered_at, o.created_at, o.updated_at
     from private.telegram_order_links link
     join private.orders o on o.id = link.order_id
     where link.telegram_user_id = ${telegramUserId}

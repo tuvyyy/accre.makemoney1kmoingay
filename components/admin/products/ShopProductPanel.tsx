@@ -11,7 +11,8 @@ import { ProductDescriptionEditor } from "./ProductDescriptionEditor";
 
 export type ProductDraft = {
   compareAtPrice: string; description: string; isActive: boolean; name: string;
-  sellPrice: string; supportLevel: string; warrantyPolicy: string;
+  sellPrice: string; showOnTelegram: boolean; showOnWeb: boolean;
+  supportLevel: string; warrantyPolicy: string;
 };
 
 const selectClass = "h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-ink outline-none focus:border-emerald-500";
@@ -34,6 +35,19 @@ export function ShopProductPanel({ draft, onChange, product }: { draft: ProductD
       <div className="text-xs">{cost == null ? <span className="text-slate-400">Chưa có giá vốn để tính lợi nhuận.</span> : <><span className="text-slate-500">Vốn {formatCurrency(cost)} → Bán {formatCurrency(sellPrice)}</span><span className={cn("ml-2 font-semibold", (profit ?? 0) > 0 ? "text-emerald-700" : "text-red-600")}>Lãi {(profit ?? 0) > 0 ? "+" : ""}{formatCurrency(profit ?? 0)}{margin == null ? "" : ` · ${margin.toFixed(1)}%`}</span></>}</div>
       <label className="block"><span className="mb-1.5 block text-sm font-semibold text-ink">Giá gốc so sánh <span className="font-normal text-slate-400">(tùy chọn)</span></span><Input className="h-10" inputMode="numeric" onChange={(event) => onChange((value) => ({ ...value, compareAtPrice: event.target.value }))} placeholder="Để trống nếu không giảm giá" value={draft.compareAtPrice} /><span className="mt-1 block text-xs text-slate-400">{moneyInputHint()}</span></label>
       <div className="border-t border-slate-200 pt-4"><p className="mb-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">Chính sách bán</p><div className="grid gap-4 sm:grid-cols-2"><label className="block"><span className="mb-1.5 block text-sm font-semibold text-ink">Bảo hành</span><select className={selectClass} onChange={(event) => onChange((value) => ({ ...value, warrantyPolicy: event.target.value }))} value={draft.warrantyPolicy}><option value="">Không hiển thị</option>{WARRANTY_OPTIONS.map((option) => <option key={option}>{option}</option>)}</select></label><label className="block"><span className="mb-1.5 block text-sm font-semibold text-ink">Mức hỗ trợ</span><Input className="h-10" onChange={(event) => onChange((value) => ({ ...value, supportLevel: event.target.value }))} placeholder="STANDARD / PREMIUM" value={draft.supportLevel} /></label></div></div>
+      <fieldset className="border-t border-slate-200 pt-4">
+        <legend className="mb-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">Kênh bán</legend>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label className="flex cursor-pointer items-center gap-3 rounded-md border border-slate-200 px-3 py-2.5">
+            <input checked={draft.showOnWeb} onChange={(event) => onChange((value) => ({ ...value, showOnWeb: event.target.checked }))} type="checkbox" />
+            <span><strong className="block text-sm text-ink">Website</strong><small className="text-xs text-slate-400">Hiện trong danh mục web</small></span>
+          </label>
+          <label className="flex cursor-pointer items-center gap-3 rounded-md border border-slate-200 px-3 py-2.5">
+            <input checked={draft.showOnTelegram} onChange={(event) => onChange((value) => ({ ...value, showOnTelegram: event.target.checked }))} type="checkbox" />
+            <span><strong className="block text-sm text-ink">Telegram</strong><small className="text-xs text-slate-400">Hiện trong bot bán hàng</small></span>
+          </label>
+        </div>
+      </fieldset>
       <div className="border-t border-slate-200 pt-4"><div className="mb-1.5 flex items-center justify-between gap-3"><span className="text-sm font-semibold text-ink">Mô tả shop</span><span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Định dạng</span></div><ProductDescriptionEditor onChange={(description) => onChange((value) => ({ ...value, description }))} value={draft.description} /></div>
     </div>
   </div>;

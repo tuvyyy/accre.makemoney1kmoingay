@@ -1,5 +1,5 @@
 import "server-only";
-import { getActiveProducts, getProductBySlug } from "@/lib/db";
+import { getActiveProductsForTelegram, getProductBySlugForTelegram } from "@/lib/db";
 import type { Product } from "@/types/products";
 
 export function telegramProductIdentifier(product: Pick<Product, "id" | "slug">) {
@@ -16,20 +16,26 @@ export function telegramProductIdentifier(product: Pick<Product, "id" | "slug">)
 export async function resolveTelegramProduct(
   identifier: string,
   dependencies: {
-    getActiveProducts: typeof getActiveProducts;
-    getProductBySlug: typeof getProductBySlug;
-  } = { getActiveProducts, getProductBySlug },
+    getActiveProducts: typeof getActiveProductsForTelegram;
+    getProductBySlug: typeof getProductBySlugForTelegram;
+  } = { getActiveProducts: getActiveProductsForTelegram, getProductBySlug: getProductBySlugForTelegram },
 ) {
-  if (!identifier.startsWith("id_")) return dependencies.getProductBySlug(identifier);
+  if (!identifier.startsWith("id_")) {
+    const product = await dependencies.getProductBySlug(identifier);
+    return product?.is_active && product.show_on_telegram === true ? product : null;
+  }
 
   const productId = identifier.slice(3);
   if (!productId || Buffer.byteLength(productId, "utf8") > 53) return null;
   const products = await dependencies.getActiveProducts();
   const match = products.find((product) => product.id === productId);
-  return match ? dependencies.getProductBySlug(match.slug) : null;
+  if (!match?.is_active || match.show_on_telegram !== true) return null;
+  const product = await dependencies.getProductBySlug(match.slug);
+  return product?.is_active && product.show_on_telegram === true ? product : null;
 }
 
 export function isTelegramProductPurchasable(product: Product) {
   return product.is_active
+    && product.show_on_telegram === true
     && !["OUT_OF_STOCK", "DISABLED"].includes(product.stock_status.toUpperCase());
 }

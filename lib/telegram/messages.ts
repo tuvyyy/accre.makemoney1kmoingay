@@ -121,7 +121,7 @@ export function paymentLinkFailureMessage(order: TelegramOrderView) {
 export function orderDetailMessage(order: TelegramOrderView, paymentChecked = false) {
   const paid = order.payment_status === "PAID";
   const heading = paid
-    ? "✅ Đã nhận thanh toán"
+    ? "✅ Thanh toán thành công"
     : paymentChecked
       ? "⏳ CHƯA GHI NHẬN THANH TOÁN"
       : order.status === "CHO_THANH_TOAN"
@@ -139,6 +139,8 @@ export function orderDetailMessage(order: TelegramOrderView, paymentChecked = fa
   ];
   if (order.status === "DA_GIAO_HANG") {
     lines.push("", "✅ Đơn đã giao.");
+  } else if (paid) {
+    lines.push("", "Đơn hàng đang được xử lý.");
   }
   return lines.join("\n");
 }

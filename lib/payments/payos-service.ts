@@ -9,9 +9,11 @@ import { writeAuditLog } from "@/lib/security/audit";
 import { writeActivityEvent } from "@/lib/tracking/events";
 import { redeemVoucherForOrderInTransaction } from "@/lib/services/voucher-service";
 
-type PublicPayOSPaymentInfo = {
+export type PublicPayOSPaymentInfo = {
   checkoutUrl: string; qrCode: string | null; orderCode: number;
   amount: number; paymentLinkId: string | null;
+  bankCode?: string | null; accountNumber?: string | null;
+  accountName?: string | null; description?: string;
 };
 
 function toNumber(value: unknown) {
@@ -26,7 +28,13 @@ export function generatePayOSOrderCode() { return payosOrderCodeFromNow(); }
 
 function paymentInfoFromOrder(order: Order): PublicPayOSPaymentInfo | null {
   if (!order.payos_checkout_url || !order.payos_order_code) return null;
-  return { amount: toNumber(order.sell_price), checkoutUrl: order.payos_checkout_url, orderCode: toNumber(order.payos_order_code), paymentLinkId: order.payos_payment_link_id ?? null, qrCode: order.payos_qr_code ?? null };
+  return {
+    amount: toNumber(order.sell_price), checkoutUrl: order.payos_checkout_url,
+    orderCode: toNumber(order.payos_order_code), paymentLinkId: order.payos_payment_link_id ?? null,
+    qrCode: order.payos_qr_code ?? null, bankCode: order.payos_bank_code ?? null,
+    accountNumber: order.payos_account_number ?? null, accountName: order.payos_account_name ?? null,
+    description: order.payos_description ?? order.payment_content,
+  };
 }
 
 export async function createPayOSPaymentForOrder(orderCode: string): Promise<PublicPayOSPaymentInfo> {
@@ -54,6 +62,8 @@ export async function createPayOSPaymentForOrder(orderCode: string): Promise<Pub
         update private.orders set payment_provider = 'PAYOS', payment_status = 'PENDING',
           payos_order_code = ${payosOrderCode}, payos_checkout_url = ${paymentLink.checkoutUrl},
           payos_qr_code = ${paymentLink.qrCode ?? null}, payos_payment_link_id = ${paymentLink.paymentLinkId ?? null},
+          payos_bank_code = ${paymentLink.bin ?? null}, payos_account_number = ${paymentLink.accountNumber ?? null},
+          payos_account_name = ${paymentLink.accountName ?? null}, payos_description = ${paymentLink.description ?? shortDescription(order)},
           updated_at = now()
         where id = ${order.id} and status = 'CHO_THANH_TOAN' and payos_order_code is null
         returning *
@@ -64,7 +74,13 @@ export async function createPayOSPaymentForOrder(orderCode: string): Promise<Pub
         if (concurrent) return concurrent;
         throw new Error("Order changed while creating payment link");
       }
-      return { amount, checkoutUrl: paymentLink.checkoutUrl, orderCode: payosOrderCode, paymentLinkId: paymentLink.paymentLinkId ?? null, qrCode: paymentLink.qrCode ?? null };
+      return {
+        amount, checkoutUrl: paymentLink.checkoutUrl, orderCode: payosOrderCode,
+        paymentLinkId: paymentLink.paymentLinkId ?? null, qrCode: paymentLink.qrCode ?? null,
+        bankCode: paymentLink.bin ?? null, accountNumber: paymentLink.accountNumber ?? null,
+        accountName: paymentLink.accountName ?? null,
+        description: paymentLink.description ?? shortDescription(order),
+      };
     } catch (error) {
       if ((error as { code?: string }).code !== "23505" || attempt === 2) throw error;
     }

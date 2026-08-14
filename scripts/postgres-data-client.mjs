@@ -7,6 +7,8 @@ const TABLES = {
   shop_products: ["public", "shop_products"],
 };
 
+const SHOP_LOCAL_COLUMNS = new Set(["is_active", "show_on_web", "show_on_telegram"]);
+
 function quoted(value) {
   if (!/^[a-z_][a-z0-9_]*$/i.test(value)) throw new Error("Unsafe SQL identifier");
   return `"${value}"`;
@@ -14,19 +16,26 @@ function quoted(value) {
 
 export function prepareSyncUpsert(table, inputRows, conflictValue = "") {
   const rows = table === "shop_products"
-    ? inputRows.map((row) => ({ ...row, is_active: false }))
+    ? inputRows.map((row) => ({
+        ...Object.fromEntries(
+          Object.entries(row).filter(([column]) => !["show_on_web", "show_on_telegram"].includes(column)),
+        ),
+        is_active: false,
+      }))
     : inputRows;
   const conflict = conflictValue.split(",").map((item) => item.trim()).filter(Boolean);
   const columns = Object.keys(rows[0] ?? {});
   const updateColumns = columns
     .filter((column) => !conflict.includes(column))
-    .filter((column) => table !== "shop_products" || column !== "is_active");
+    .filter((column) => table !== "shop_products" || !SHOP_LOCAL_COLUMNS.has(column));
   return { columns, conflict, rows, updateColumns };
 }
 
 export function prepareSyncUpdate(table, values) {
   if (table !== "shop_products") return values;
-  return Object.fromEntries(Object.entries(values).filter(([column]) => column !== "is_active"));
+  return Object.fromEntries(
+    Object.entries(values).filter(([column]) => !SHOP_LOCAL_COLUMNS.has(column)),
+  );
 }
 
 class Query {

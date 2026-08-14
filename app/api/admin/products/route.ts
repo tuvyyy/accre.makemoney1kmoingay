@@ -100,7 +100,7 @@ export async function POST(request: Request) {
   const session = await getAdminSession();
   const body = await request.json().catch(() => null) as {
     compare_at_price?: number | string | null; cost_price?: number | string; description?: string | null; is_active?: boolean;
-    name?: string; sell_price?: number | string; support_level?: string | null;
+    name?: string; sell_price?: number | string; show_on_telegram?: boolean; show_on_web?: boolean; support_level?: string | null;
     warranty_policy?: string | null;
   } | null;
   const name = body?.name?.trim() ?? "";
@@ -139,13 +139,13 @@ export async function POST(request: Request) {
       const comparePriceSupported = await supportsCompareAtPrice(tx);
       const [shopProduct] = comparePriceSupported
         ? await tx<{ id: string }[]>`
-            insert into public.shop_products (provider_product_id, slug, name, sell_price, compare_at_price, description, warranty_policy, support_level, is_active)
-            values (${providerProduct.id}, ${ownProductSlug(name, externalId)}, ${name}, ${sellPrice}, ${compareAtPrice}, ${body?.description ?? null}, ${body?.warranty_policy ?? null}, ${body?.support_level ?? "STANDARD"}, ${body?.is_active !== false})
+            insert into public.shop_products (provider_product_id, slug, name, sell_price, compare_at_price, description, warranty_policy, support_level, is_active, show_on_web, show_on_telegram)
+            values (${providerProduct.id}, ${ownProductSlug(name, externalId)}, ${name}, ${sellPrice}, ${compareAtPrice}, ${body?.description ?? null}, ${body?.warranty_policy ?? null}, ${body?.support_level ?? "STANDARD"}, ${body?.is_active !== false}, ${body?.show_on_web !== false}, ${body?.show_on_telegram === true})
             returning id
           `
         : await tx<{ id: string }[]>`
-            insert into public.shop_products (provider_product_id, slug, name, sell_price, description, warranty_policy, support_level, is_active)
-            values (${providerProduct.id}, ${ownProductSlug(name, externalId)}, ${name}, ${sellPrice}, ${body?.description ?? null}, ${body?.warranty_policy ?? null}, ${body?.support_level ?? "STANDARD"}, ${body?.is_active !== false})
+            insert into public.shop_products (provider_product_id, slug, name, sell_price, description, warranty_policy, support_level, is_active, show_on_web, show_on_telegram)
+            values (${providerProduct.id}, ${ownProductSlug(name, externalId)}, ${name}, ${sellPrice}, ${body?.description ?? null}, ${body?.warranty_policy ?? null}, ${body?.support_level ?? "STANDARD"}, ${body?.is_active !== false}, ${body?.show_on_web !== false}, ${body?.show_on_telegram === true})
             returning id
           `;
       await bumpCatalogRevision(tx);
@@ -231,6 +231,8 @@ export async function PATCH(request: Request) {
     name?: string;
     product_id?: string;
     sell_price?: number | string;
+    show_on_telegram?: boolean;
+    show_on_web?: boolean;
     support_level?: string | null;
     warranty_policy?: string | null;
   };
@@ -381,13 +383,23 @@ export async function PATCH(request: Request) {
     shopProductPatch.is_active = body.is_active;
   }
 
+  if (typeof body.show_on_web === "boolean") {
+    shopProductPatch.show_on_web = body.show_on_web;
+  }
+
+  if (typeof body.show_on_telegram === "boolean") {
+    shopProductPatch.show_on_telegram = body.show_on_telegram;
+  }
+
   try {
     await withTransaction(async (tx) => {
       const [auditBefore] = await tx<{
         name: string; sell_price: number; compare_at_price: number | null;
         warranty_policy: string | null; support_level: string | null; is_active: boolean;
+        show_on_web: boolean; show_on_telegram: boolean;
       }[]>`
-        select name, sell_price, compare_at_price, warranty_policy, support_level, is_active
+        select name, sell_price, compare_at_price, warranty_policy, support_level, is_active,
+          show_on_web, show_on_telegram
         from public.shop_products where id = ${productId} for update
       `;
       if (!auditBefore) throw new Error("PRODUCT_NOT_FOUND");
@@ -434,8 +446,10 @@ export async function PATCH(request: Request) {
       const [auditAfter] = await tx<{
         name: string; sell_price: number; compare_at_price: number | null;
         warranty_policy: string | null; support_level: string | null; is_active: boolean;
+        show_on_web: boolean; show_on_telegram: boolean;
       }[]>`
-        select name, sell_price, compare_at_price, warranty_policy, support_level, is_active
+        select name, sell_price, compare_at_price, warranty_policy, support_level, is_active,
+          show_on_web, show_on_telegram
         from public.shop_products where id = ${productId}
       `;
       const changedFields = [

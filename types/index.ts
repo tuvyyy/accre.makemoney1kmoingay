@@ -96,6 +96,10 @@ export type Order = {
   payos_checkout_url: string | null;
   payos_qr_code: string | null;
   payos_payment_link_id: string | null;
+  payos_bank_code?: string | null;
+  payos_account_number?: string | null;
+  payos_account_name?: string | null;
+  payos_description?: string | null;
   paid_amount: number | null;
   paid_at: string | null;
   payment_raw: Record<string, unknown> | null;

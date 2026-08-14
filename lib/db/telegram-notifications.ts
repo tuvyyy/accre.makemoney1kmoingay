@@ -121,6 +121,8 @@ export async function getTelegramNotificationPreferences(telegramUserId: number)
     from private.telegram_subscriptions subscription
     join public.shop_products shop_product on shop_product.id = subscription.shop_product_id
     where subscription.telegram_user_id = ${telegramUserId} and subscription.notify_restock
+      and shop_product.is_active
+      and coalesce((to_jsonb(shop_product)->>'show_on_telegram')::boolean, false)
     order by lower(shop_product.name), shop_product.id
     limit 50
   `;
@@ -252,6 +254,8 @@ export async function getTelegramNotificationProduct(shopProductId: string) {
     from public.shop_products shop_product
     join private.provider_products provider_product on provider_product.id = shop_product.provider_product_id
     where shop_product.id = ${shopProductId}
+      and shop_product.is_active
+      and coalesce((to_jsonb(shop_product)->>'show_on_telegram')::boolean, false)
     limit 1
   `;
   return row ? { ...row, sell_price: Number(row.sell_price) } : null;
@@ -272,7 +276,9 @@ export async function getTelegramAdminStats(): Promise<TelegramAdminStats> {
 
 export async function getTelegramBroadcastProducts() {
   return database()<Array<{ id: string; name: string }>>`
-    select id, name from public.shop_products where is_active order by lower(name) limit 500
+    select id, name from public.shop_products
+    where is_active and coalesce((to_jsonb(shop_products)->>'show_on_telegram')::boolean, false)
+    order by lower(name) limit 500
   `;
 }
 

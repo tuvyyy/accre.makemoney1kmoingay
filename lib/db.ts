@@ -22,6 +22,7 @@ type PublicShopProductRow = {
   sell_price: number | string; compare_at_price: number | string | null; image_url: string | null; category: string | null;
   stock_status: string | null; support_level: string | null;
   warranty_policy: string | null; is_active: boolean;
+  show_on_web: boolean; show_on_telegram: boolean;
   is_featured: boolean;
   created_at: string; updated_at: string;
 };
@@ -61,6 +62,7 @@ function normalizePublicProduct(row: PublicShopProductRow): Product {
     image_url: row.image_url, category: row.category,
     stock_status: row.stock_status ?? "AVAILABLE", support_level: row.support_level,
     warranty_policy: row.warranty_policy, is_active: row.is_active,
+    show_on_web: row.show_on_web, show_on_telegram: row.show_on_telegram,
     is_featured: row.is_featured,
     created_at: row.created_at, updated_at: row.updated_at,
   } as Product;
@@ -181,12 +183,28 @@ const readSettingsRows = cache(() => withDatabaseReadRetry(
   (sql) => sql<Setting[]>`select * from private.settings`,
 ));
 
-export async function getActiveProducts(): Promise<Product[]> {
+export type ProductSalesChannel = "WEB" | "TELEGRAM";
+
+export function isProductVisibleOnChannel(
+  product: Pick<Product, "is_active" | "show_on_web" | "show_on_telegram">,
+  channel: ProductSalesChannel,
+) {
+  if (!product.is_active) return false;
+  return channel === "WEB"
+    ? product.show_on_web !== false
+    : product.show_on_telegram === true;
+}
+
+async function getActiveProductsForChannel(channel: ProductSalesChannel): Promise<Product[]> {
   if (!hasDatabaseConfig()) {
     return fallbackProducts.filter(
-      (product) => product.is_active
+      (product) => isProductVisibleOnChannel(product, channel)
         && !["HSOULZ", "QUAN_CANBOSO", "VH_CANBOSO"].includes(product.provider?.code?.toUpperCase() ?? ""),
-    ).map((product) => normalizePublicProduct(toPublicProductResponse(product)));
+    ).map((product) => normalizePublicProduct({
+      ...toPublicProductResponse(product),
+      show_on_web: product.show_on_web !== false,
+      show_on_telegram: product.show_on_telegram === true,
+    }));
   }
   try {
     const rows = await withDatabaseReadRetry((sql) => sql<PublicShopProductRow[]>`
@@ -207,11 +225,17 @@ export async function getActiveProducts(): Promise<Product[]> {
           when lower(coalesce(pp.raw_data->>'api_enabled', 'true')) = 'false' then 'DISABLED'
           when pp.raw_data ? 'stock' and coalesce((pp.raw_data->>'stock')::numeric, 0) <= 0 then 'OUT_OF_STOCK'
           else 'AVAILABLE' end as stock_status,
-        sp.support_level, sp.warranty_policy, sp.is_active
+        sp.support_level, sp.warranty_policy, sp.is_active,
+        coalesce((to_jsonb(sp)->>'show_on_web')::boolean, true) as show_on_web,
+        coalesce((to_jsonb(sp)->>'show_on_telegram')::boolean, false) as show_on_telegram
       from public.shop_products sp
       left join private.provider_products pp on pp.id = sp.provider_product_id
       left join private.providers p on p.id = pp.provider_id
       where sp.is_active = true
+        and (
+          (${channel} = 'WEB' and coalesce((to_jsonb(sp)->>'show_on_web')::boolean, true))
+          or (${channel} = 'TELEGRAM' and coalesce((to_jsonb(sp)->>'show_on_telegram')::boolean, false))
+        )
         and pp.id is not null and pp.is_active = true and pp.archived_at is null
         and p.id is not null and p.is_active = true and p.archived_at is null
         and coalesce(p.code, '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO')
@@ -219,16 +243,35 @@ export async function getActiveProducts(): Promise<Product[]> {
     `);
     return rows.map(normalizePublicProduct).sort((a, b) => Number(b.is_featured) - Number(a.is_featured));
   } catch (error) {
-    logDbFallback("getActiveProducts", error);
+    logDbFallback(`getActiveProductsFor${channel}`, error);
     return fallbackProducts.filter(
-      (product) => product.is_active
+      (product) => isProductVisibleOnChannel(product, channel)
         && !["HSOULZ", "QUAN_CANBOSO", "VH_CANBOSO"].includes(product.provider?.code?.toUpperCase() ?? ""),
-    ).map((product) => normalizePublicProduct(toPublicProductResponse(product)));
+    ).map((product) => normalizePublicProduct({
+      ...toPublicProductResponse(product),
+      show_on_web: product.show_on_web !== false,
+      show_on_telegram: product.show_on_telegram === true,
+    }));
   }
 }
 
+export function getActiveProductsForWeb() {
+  return getActiveProductsForChannel("WEB");
+}
+
+export function getActiveProductsForTelegram() {
+  return getActiveProductsForChannel("TELEGRAM");
+}
+
+export const getActiveProducts = getActiveProductsForWeb;
+
 export async function getProductBySlug(slug: string) {
-  const products = await getActiveProducts();
+  const products = await getActiveProductsForWeb();
+  return products.find((product) => product.slug === slug) ?? null;
+}
+
+export async function getProductBySlugForTelegram(slug: string) {
+  const products = await getActiveProductsForTelegram();
   return products.find((product) => product.slug === slug) ?? null;
 }
 
@@ -730,6 +773,7 @@ export async function createOrder(
   input: CreateOrderInput,
   customerId?: string | null,
   tracking?: TrackingContext | null,
+  options: { salesChannel?: ProductSalesChannel } = {},
 ) {
   const settings = await getSettings();
   if (settings.maintenance_mode || !settings.allow_new_orders) throw new Error("Shop is not accepting new orders");
@@ -742,6 +786,10 @@ export async function createOrder(
       from public.shop_products sp join private.provider_products pp on pp.id = sp.provider_product_id
       join private.providers p on p.id = pp.provider_id
       where sp.slug = ${input.product_slug} and sp.is_active = true
+        and (
+          (${options.salesChannel ?? "WEB"} = 'WEB' and coalesce((to_jsonb(sp)->>'show_on_web')::boolean, true))
+          or (${options.salesChannel ?? "WEB"} = 'TELEGRAM' and coalesce((to_jsonb(sp)->>'show_on_telegram')::boolean, false))
+        )
         and pp.is_active = true and pp.archived_at is null
         and p.is_active = true and p.archived_at is null
         and lower(coalesce(pp.raw_data->>'api_enabled', 'true')) <> 'false'
