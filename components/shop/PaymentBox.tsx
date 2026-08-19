@@ -78,7 +78,7 @@ export function PaymentBox({
           <div className="text-[9px] uppercase tracking-[0.3em] text-[#f4ecdc]/40" style={{ fontFamily: MONO }}>
             Thông tin chuyển khoản
           </div>
-          <PaymentCountdown createdAt={order.created_at} />
+          <PaymentCountdown createdAt={order.created_at} expiresAt={order.payment_expires_at} />
         </div>
 
         <div className="space-y-3">

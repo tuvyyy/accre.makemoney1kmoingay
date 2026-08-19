@@ -116,7 +116,8 @@ export async function getAdminProductsPage(input: AdminProductListQuery): Promis
         (pp.id is not null and pp.cost_price is not null) as cost_price_known,
         coalesce(pp.raw_data->>'category_name', pp.raw_data->>'category') as category,
         coalesce(pp.raw_data->>'image_url', pp.raw_data->>'thumbnail_url') as image_url,
-        coalesce(pp.raw_data->>'fulfillment_type', 'API') as fulfillment_type,
+        sp.fulfillment_mode,
+        coalesce(sp.fulfillment_mode, pp.raw_data->>'fulfillment_type', 'API') as fulfillment_type,
         coalesce(pp.raw_data->>'stock', pp.raw_data->>'quantity', pp.raw_data->'stats'->>'available', pp.raw_data->>'available', '') as stock_raw,
         lower(coalesce(pp.raw_data->>'inStock', pp.raw_data->>'in_stock', pp.raw_data->>'available', '')) as stock_boolean_raw,
         lower(coalesce(pp.raw_data->>'api_enabled', 'true')) as api_enabled_raw,
@@ -182,7 +183,7 @@ export async function getAdminProductsPage(input: AdminProductListQuery): Promis
         id, provider_product_id, slug, name, sell_price, compare_at_price, description,
         warranty_policy, support_level, is_active, show_on_web, show_on_telegram, created_at, updated_at,
         provider_id, external_product_id, cost_price, cost_price_known, category, image_url,
-        fulfillment_type, stock_quantity, stock_known, stock_status, is_featured,
+        fulfillment_mode, fulfillment_type, stock_quantity, stock_known, stock_status, is_featured,
         provider_code, provider_name, provider_type, provider_is_active,
         provider_product_name, provider_product_is_active,
         provider_product_created_at, provider_product_updated_at
@@ -270,7 +271,8 @@ export async function getAdminProductById(productId: string): Promise<Product | 
         when coalesce(pp.raw_data->>'stock', pp.raw_data->>'quantity', pp.raw_data->'stats'->>'available', pp.raw_data->>'available', '') ~ '^-?[0-9]+([.][0-9]+)?$'
           or lower(coalesce(pp.raw_data->>'inStock', pp.raw_data->>'in_stock', pp.raw_data->>'available', '')) = 'true' then 'AVAILABLE'
         else 'UNKNOWN' end as stock_status,
-      coalesce(pp.raw_data->>'fulfillment_type', 'API') as fulfillment_type,
+      sp.fulfillment_mode,
+      coalesce(sp.fulfillment_mode, pp.raw_data->>'fulfillment_type', 'API') as fulfillment_type,
       exists (
         select 1 from private.settings featured
         where featured.key = 'featured_product_ids' and featured.value ? sp.id::text

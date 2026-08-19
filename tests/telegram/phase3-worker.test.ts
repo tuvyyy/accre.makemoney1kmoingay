@@ -32,6 +32,8 @@ function product(overrides: Partial<TelegramNotificationProduct> = {}): Telegram
     slug: "gpt-plus",
     sell_price: 55_000,
     stock_status: "AVAILABLE",
+    stock_quantity: 12,
+    stock_known: true,
     ...overrides,
   };
 }
@@ -48,16 +50,38 @@ function dependencies(item = delivery()): TelegramNotificationWorkerDependencies
     }),
     getProduct: vi.fn<TelegramNotificationWorkerDependencies["getProduct"]>().mockResolvedValue(product()),
     getOrder: vi.fn<TelegramNotificationWorkerDependencies["getOrder"]>().mockResolvedValue(null),
+    getDeliveryForUser: vi.fn<TelegramNotificationWorkerDependencies["getDeliveryForUser"]>()
+      .mockResolvedValue({ state: "NOT_DELIVERED" }),
   };
 }
 
 describe("Telegram Phase 3 notification worker", () => {
   it("marks a successful send as SENT", async () => {
     const deps = dependencies();
+    vi.mocked(deps.getProduct).mockResolvedValue(product({ name: "GPT <Plus> & Pro" }));
     const result = await processTelegramNotificationBatch(10, deps);
     expect(deps.send).toHaveBeenCalledOnce();
+    expect(deps.send).toHaveBeenCalledWith(
+      12345,
+      expect.stringContaining("GPT &lt;Plus&gt; &amp; Pro"),
+      expect.objectContaining({ parseMode: "HTML" }),
+    );
     expect(deps.markSent).toHaveBeenCalledWith(delivery().id);
     expect(result.sent).toBe(1);
+  });
+
+  it("renders truthful added and current stock quantities from the event snapshot", async () => {
+    const item = delivery({
+      payload: { previous_stock: 8, current_stock: 10, added_quantity: 2 },
+    });
+    const deps = dependencies(item);
+
+    await processTelegramNotificationBatch(10, deps);
+
+    const message = vi.mocked(deps.send).mock.calls[0]?.[1] ?? "";
+    expect(message).toContain("🍎 <b>GPT Plus</b>");
+    expect(message).toContain("<b>Thêm:</b> 2");
+    expect(message).toContain("<b>Tồn kho hiện tại:</b> 10");
   });
 
   it("retries transient Telegram errors", async () => {
@@ -85,5 +109,136 @@ describe("Telegram Phase 3 notification worker", () => {
     expect(deps.send).not.toHaveBeenCalled();
     expect(deps.markSent).toHaveBeenCalledOnce();
     expect(result.skipped).toBe(1);
+  });
+
+  it.each(["PAYMENT_SUCCESS", "ORDER_PROCESSING"] as const)(
+    "keeps %s silent so customers receive one final message",
+    async (eventType) => {
+      const item = delivery({
+        event_type: eventType,
+        order_code: "DH202608150000",
+        shop_product_id: null,
+      });
+      const deps = dependencies(item);
+
+      const result = await processTelegramNotificationBatch(10, deps);
+
+      expect(deps.getOrder).not.toHaveBeenCalled();
+      expect(deps.send).not.toHaveBeenCalled();
+      expect(deps.markSent).toHaveBeenCalledWith(item.id);
+      expect(result.skipped).toBe(1);
+    },
+  );
+
+  it("announces a newly published product once without a fake follow state", async () => {
+    const item = delivery({
+      event_type: "ADMIN_BROADCAST",
+      payload: { kind: "PRODUCT_PUBLISHED" },
+    });
+    const deps = dependencies(item);
+
+    await processTelegramNotificationBatch(10, deps);
+
+    expect(deps.send).toHaveBeenCalledWith(
+      12345,
+      expect.stringContaining("SẢN PHẨM MỚI"),
+      expect.objectContaining({
+        parseMode: "HTML",
+        replyMarkup: {
+          inline_keyboard: [
+            [{ text: "🛒 Mua ngay", callback_data: "buy:gpt-plus", style: "success" }],
+          ],
+        },
+      }),
+    );
+    expect(JSON.stringify(vi.mocked(deps.send).mock.calls[0]?.[2])).not.toContain("unfollow:");
+  });
+
+  it("renders a scheduled product promotion with real stock and a direct buy action", async () => {
+    const item = delivery({
+      event_type: "ADMIN_BROADCAST",
+      payload: { kind: "AUTO_PRODUCT_PROMOTION" },
+    });
+    const deps = dependencies(item);
+
+    await processTelegramNotificationBatch(10, deps);
+
+    expect(deps.send).toHaveBeenCalledWith(
+      12345,
+      expect.stringMatching(/(ĐANG ĐƯỢC QUAN TÂM|CÓ THỂ ĐẶT NGAY|GỢI Ý TỪ ACC RE)[\s\S]*Tồn kho hiện tại:<\/b> 12[\s\S]*55\.000đ/),
+      expect.objectContaining({
+        parseMode: "HTML",
+        replyMarkup: {
+          inline_keyboard: [
+            [{ text: "🛒 Mua ngay", callback_data: "buy:gpt-plus", style: "success" }],
+          ],
+        },
+      }),
+    );
+  });
+
+  it("pushes delivered credentials directly without an order-view button", async () => {
+    const item = delivery({
+      event_type: "ORDER_DELIVERED",
+      order_code: "DH202608150001",
+      shop_product_id: null,
+    });
+    const deps = dependencies(item);
+    vi.mocked(deps.getOrder).mockResolvedValue({
+      order_code: item.order_code,
+      product_name: "GPT Plus <VIP>",
+      status: "DA_GIAO_HANG",
+    } as Awaited<ReturnType<TelegramNotificationWorkerDependencies["getOrder"]>>);
+    vi.mocked(deps.getDeliveryForUser).mockResolvedValue({
+      state: "DELIVERED",
+      fields: {
+        account: "buyer@example.com",
+        password: "secret",
+        twoFactor: "W6J3",
+        links: [],
+        note: "",
+        raw: "",
+        txt: "",
+      },
+      text: "👤 <b>Tài khoản</b>\n<code>buyer@example.com</code>",
+    });
+
+    const result = await processTelegramNotificationBatch(10, deps);
+
+    expect(deps.getDeliveryForUser).toHaveBeenCalledWith({
+      orderCode: item.order_code,
+      telegramUserId: 12345,
+    });
+    expect(deps.send).toHaveBeenCalledWith(
+      12345,
+      expect.stringMatching(/DH202608150001[\s\S]*<code>buyer@example\.com<\/code>/),
+      expect.objectContaining({
+        parseMode: "HTML",
+        replyMarkup: { inline_keyboard: [[{ text: "🏠 Menu chính", callback_data: "menu" }]] },
+      }),
+    );
+    expect(JSON.stringify(vi.mocked(deps.send).mock.calls[0]?.[2])).not.toContain("order:");
+    expect(result.sent).toBe(1);
+  });
+
+  it("retries instead of hiding a delivered notification whose protected data is not ready", async () => {
+    const item = delivery({
+      event_type: "ORDER_DELIVERED",
+      order_code: "DH202608150002",
+      shop_product_id: null,
+    });
+    const deps = dependencies(item);
+    vi.mocked(deps.getOrder).mockResolvedValue({
+      order_code: item.order_code,
+      product_name: "GPT Plus",
+      status: "DA_GIAO_HANG",
+    } as Awaited<ReturnType<TelegramNotificationWorkerDependencies["getOrder"]>>);
+
+    const result = await processTelegramNotificationBatch(10, deps);
+
+    expect(deps.send).not.toHaveBeenCalled();
+    expect(deps.markSent).not.toHaveBeenCalled();
+    expect(deps.retry).toHaveBeenCalledWith(item.id, item.attempts, "TELEGRAM_DELIVERY_NOT_READY");
+    expect(result.retried).toBe(1);
   });
 });

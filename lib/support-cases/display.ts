@@ -71,6 +71,11 @@ export const eventLabels: Record<SupportCaseEventType, string> = {
   REPLACEMENT_SUCCEEDED: "Đã cấp sản phẩm thay thế",
   REPLACEMENT_FAILED_SAFE: "Không thể cấp hàng thay thế",
   REPLACEMENT_UNKNOWN: "Kết quả cấp hàng chưa xác định",
+  LOCAL_INVENTORY_REPLACEMENT_REQUESTED: "Yêu cầu đổi từ kho nội bộ",
+  LOCAL_INVENTORY_REPLACEMENT_RESERVED: "Đã giữ mục kho thay thế",
+  LOCAL_INVENTORY_REPLACEMENT_SUCCEEDED: "Đổi sản phẩm giao thành công",
+  LOCAL_INVENTORY_REPLACEMENT_FAILED: "Đổi sản phẩm giao thất bại",
+  LOCAL_INVENTORY_REPLACEMENT_OUT_OF_STOCK: "Kho nội bộ hết hàng thay thế",
 };
 
 export function formatSupportDate(value: string | null | undefined) {

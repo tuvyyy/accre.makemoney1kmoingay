@@ -21,6 +21,7 @@ type PublicShopProductRow = {
   id: string; name: string; slug: string; description: string | null;
   sell_price: number | string; compare_at_price: number | string | null; image_url: string | null; category: string | null;
   stock_status: string | null; support_level: string | null;
+  stock_quantity?: number | string | null; stock_known?: boolean;
   warranty_policy: string | null; is_active: boolean;
   show_on_web: boolean; show_on_telegram: boolean;
   is_featured: boolean;
@@ -61,6 +62,8 @@ function normalizePublicProduct(row: PublicShopProductRow): Product {
     compare_at_price: row.compare_at_price == null ? null : toNumber(row.compare_at_price),
     image_url: row.image_url, category: row.category,
     stock_status: row.stock_status ?? "AVAILABLE", support_level: row.support_level,
+    stock_quantity: row.stock_quantity == null ? null : toNumber(row.stock_quantity),
+    stock_known: row.stock_known === true,
     warranty_policy: row.warranty_policy, is_active: row.is_active,
     show_on_web: row.show_on_web, show_on_telegram: row.show_on_telegram,
     is_featured: row.is_featured,
@@ -156,6 +159,7 @@ export function toPublicOrder(order: Order, includeDelivery = false): PublicOrde
     payos_order_code: order.payos_order_code ?? null,
     payos_checkout_url: order.payos_checkout_url ?? null,
     payos_qr_code: order.payos_qr_code ?? null,
+    payment_expires_at: order.payment_expires_at ?? null,
     paid_amount: order.paid_amount ?? null,
     paid_at: order.paid_at ?? null,
     delivery_data: includeDelivery && order.status === "DA_GIAO_HANG" ? order.delivery_data : null,
@@ -217,14 +221,54 @@ async function getActiveProductsForChannel(channel: ProductSalesChannel): Promis
           where featured.key = 'featured_product_ids'
             and featured.value ? sp.id::text
         ) as is_featured,
-        case when p.id is not null and (
+        case when sp.fulfillment_mode = 'LOCAL_INVENTORY' then
+          case when exists (
+            select 1 from private.product_inventory_items inventory
+            where inventory.shop_product_id = sp.id and inventory.status = 'AVAILABLE'
+          ) then 'AVAILABLE' else 'OUT_OF_STOCK' end
+          when p.id is not null and (
             p.health_status = 'FAIL'
             or p.balance_status = 'LOW'
             or (p.circuit_open_until is not null and p.circuit_open_until > now())
           ) then 'CONTACT'
           when lower(coalesce(pp.raw_data->>'api_enabled', 'true')) = 'false' then 'DISABLED'
-          when pp.raw_data ? 'stock' and coalesce((pp.raw_data->>'stock')::numeric, 0) <= 0 then 'OUT_OF_STOCK'
+          when coalesce(
+            pp.raw_data->>'stock', pp.raw_data->>'quantity',
+            pp.raw_data->'stats'->>'available', pp.raw_data->>'available', ''
+          ) ~ '^-?[0-9]+([.][0-9]+)?$'
+            and coalesce(
+              pp.raw_data->>'stock', pp.raw_data->>'quantity',
+              pp.raw_data->'stats'->>'available', pp.raw_data->>'available'
+            )::numeric <= 0 then 'OUT_OF_STOCK'
+          when lower(coalesce(
+            pp.raw_data->>'inStock', pp.raw_data->>'in_stock', pp.raw_data->>'available', ''
+          )) = 'false' then 'OUT_OF_STOCK'
           else 'AVAILABLE' end as stock_status,
+        case
+          when sp.fulfillment_mode = 'LOCAL_INVENTORY' then (
+            select count(*)::int from private.product_inventory_items inventory
+            where inventory.shop_product_id = sp.id and inventory.status = 'AVAILABLE'
+          )
+          when coalesce(
+            pp.raw_data->>'stock', pp.raw_data->>'quantity',
+            pp.raw_data->'stats'->>'available', pp.raw_data->>'available', ''
+          ) ~ '^-?[0-9]+([.][0-9]+)?$' then coalesce(
+            pp.raw_data->>'stock', pp.raw_data->>'quantity',
+            pp.raw_data->'stats'->>'available', pp.raw_data->>'available'
+          )::numeric
+          else null
+        end as stock_quantity,
+        case
+          when sp.fulfillment_mode = 'LOCAL_INVENTORY' then true
+          when coalesce(
+            pp.raw_data->>'stock', pp.raw_data->>'quantity',
+            pp.raw_data->'stats'->>'available', pp.raw_data->>'available', ''
+          ) ~ '^-?[0-9]+([.][0-9]+)?$' then true
+          when lower(coalesce(
+            pp.raw_data->>'inStock', pp.raw_data->>'in_stock', pp.raw_data->>'available', ''
+          )) in ('true', 'false') then true
+          else false
+        end as stock_known,
         sp.support_level, sp.warranty_policy, sp.is_active,
         coalesce((to_jsonb(sp)->>'show_on_web')::boolean, true) as show_on_web,
         coalesce((to_jsonb(sp)->>'show_on_telegram')::boolean, false) as show_on_telegram
@@ -236,8 +280,13 @@ async function getActiveProductsForChannel(channel: ProductSalesChannel): Promis
           (${channel} = 'WEB' and coalesce((to_jsonb(sp)->>'show_on_web')::boolean, true))
           or (${channel} = 'TELEGRAM' and coalesce((to_jsonb(sp)->>'show_on_telegram')::boolean, false))
         )
-        and pp.id is not null and pp.is_active = true and pp.archived_at is null
-        and p.id is not null and p.is_active = true and p.archived_at is null
+        and pp.id is not null
+        and p.id is not null
+        and (
+          sp.fulfillment_mode = 'LOCAL_INVENTORY'
+          or (pp.is_active = true and pp.archived_at is null
+            and p.is_active = true and p.archived_at is null)
+        )
         and coalesce(p.code, '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO')
       order by sp.name
     `);
@@ -441,7 +490,8 @@ export async function getAdminProductsPage(input: AdminProductListQuery): Promis
         (pp.id is not null and pp.cost_price is not null) as cost_price_known,
         coalesce(pp.raw_data->>'category_name', pp.raw_data->>'category') as category,
         coalesce(pp.raw_data->>'image_url', pp.raw_data->>'thumbnail_url') as image_url,
-        coalesce(pp.raw_data->>'fulfillment_type', 'API') as fulfillment_type,
+        sp.fulfillment_mode,
+        coalesce(sp.fulfillment_mode, pp.raw_data->>'fulfillment_type', 'API') as fulfillment_type,
         coalesce(pp.raw_data->>'stock', pp.raw_data->>'quantity', pp.raw_data->'stats'->>'available', pp.raw_data->>'available', '') as stock_raw,
         lower(coalesce(pp.raw_data->>'inStock', pp.raw_data->>'in_stock', pp.raw_data->>'available', '')) as stock_boolean_raw,
         lower(coalesce(pp.raw_data->>'api_enabled', 'true')) as api_enabled_raw,
@@ -507,7 +557,7 @@ export async function getAdminProductsPage(input: AdminProductListQuery): Promis
         id, provider_product_id, slug, name, sell_price, compare_at_price, description,
         warranty_policy, support_level, is_active, created_at, updated_at,
         provider_id, external_product_id, cost_price, cost_price_known, category, image_url,
-        fulfillment_type, stock_quantity, stock_known, stock_status, is_featured,
+        fulfillment_mode, fulfillment_type, stock_quantity, stock_known, stock_status, is_featured,
         provider_code, provider_name, provider_type, provider_is_active,
         provider_product_name, provider_product_is_active,
         provider_product_created_at, provider_product_updated_at
@@ -595,7 +645,8 @@ export async function getAdminProductById(productId: string): Promise<Product | 
         when coalesce(pp.raw_data->>'stock', pp.raw_data->>'quantity', pp.raw_data->'stats'->>'available', pp.raw_data->>'available', '') ~ '^-?[0-9]+([.][0-9]+)?$'
           or lower(coalesce(pp.raw_data->>'inStock', pp.raw_data->>'in_stock', pp.raw_data->>'available', '')) = 'true' then 'AVAILABLE'
         else 'UNKNOWN' end as stock_status,
-      coalesce(pp.raw_data->>'fulfillment_type', 'API') as fulfillment_type,
+      sp.fulfillment_mode,
+      coalesce(sp.fulfillment_mode, pp.raw_data->>'fulfillment_type', 'API') as fulfillment_type,
       exists (
         select 1 from private.settings featured
         where featured.key = 'featured_product_ids'
@@ -781,7 +832,7 @@ export async function createOrder(
     const [product] = await tx<(Product & { provider_code: string | null })[]>`
       select sp.*, pp.provider_id, pp.external_product_id, pp.cost_price,
         p.code as provider_code,
-        coalesce(pp.raw_data->>'fulfillment_type', 'API') as fulfillment_type,
+        coalesce(sp.fulfillment_mode, pp.raw_data->>'fulfillment_type', 'API') as fulfillment_type,
         jsonb_build_object('id', pp.id, 'provider_id', pp.provider_id, 'external_product_id', pp.external_product_id, 'name', pp.name, 'cost_price', pp.cost_price, 'raw_data', pp.raw_data, 'is_active', pp.is_active) as provider_product
       from public.shop_products sp join private.provider_products pp on pp.id = sp.provider_product_id
       join private.providers p on p.id = pp.provider_id
@@ -790,10 +841,18 @@ export async function createOrder(
           (${options.salesChannel ?? "WEB"} = 'WEB' and coalesce((to_jsonb(sp)->>'show_on_web')::boolean, true))
           or (${options.salesChannel ?? "WEB"} = 'TELEGRAM' and coalesce((to_jsonb(sp)->>'show_on_telegram')::boolean, false))
         )
-        and pp.is_active = true and pp.archived_at is null
-        and p.is_active = true and p.archived_at is null
-        and lower(coalesce(pp.raw_data->>'api_enabled', 'true')) <> 'false'
-        and (not (pp.raw_data ? 'stock') or coalesce((pp.raw_data->>'stock')::numeric, 0) > 0)
+        and (
+          (sp.fulfillment_mode = 'LOCAL_INVENTORY' and exists (
+            select 1 from private.product_inventory_items inventory
+            where inventory.shop_product_id = sp.id and inventory.status = 'AVAILABLE'
+          ))
+          or (
+            pp.is_active = true and pp.archived_at is null
+            and p.is_active = true and p.archived_at is null
+            and lower(coalesce(pp.raw_data->>'api_enabled', 'true')) <> 'false'
+            and (not (pp.raw_data ? 'stock') or coalesce((pp.raw_data->>'stock')::numeric, 0) > 0)
+          )
+        )
       for update of sp
     `;
     if (!product) {

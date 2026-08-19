@@ -60,7 +60,12 @@ export type SupportCaseEventType =
   | "REPLACEMENT_STARTED"
   | "REPLACEMENT_SUCCEEDED"
   | "REPLACEMENT_FAILED_SAFE"
-  | "REPLACEMENT_UNKNOWN";
+  | "REPLACEMENT_UNKNOWN"
+  | "LOCAL_INVENTORY_REPLACEMENT_REQUESTED"
+  | "LOCAL_INVENTORY_REPLACEMENT_RESERVED"
+  | "LOCAL_INVENTORY_REPLACEMENT_SUCCEEDED"
+  | "LOCAL_INVENTORY_REPLACEMENT_FAILED"
+  | "LOCAL_INVENTORY_REPLACEMENT_OUT_OF_STOCK";
 
 export type SupportCaseReplacementStatus =
   | "PENDING"
@@ -70,11 +75,19 @@ export type SupportCaseReplacementStatus =
   | "UNKNOWN"
   | "CANCELLED";
 
+export type SupportCaseReplacementSourceType = "API_PROVIDER" | "LOCAL_INVENTORY";
+export type InventoryReplacementSelectionStrategy = "AUTO" | "SPECIFIC";
+
 export type SupportCaseReplacement = {
   id: string;
   case_id: string;
   order_id: string;
   replacement_of_fulfillment_record_id: string;
+  replacement_source_type: SupportCaseReplacementSourceType;
+  inventory_item_id: string | null;
+  fulfillment_record_id: string | null;
+  selection_strategy: InventoryReplacementSelectionStrategy | null;
+  reason: string | null;
   sequence_number: number;
   provider_id: string;
   provider_product_id: string;
@@ -111,6 +124,21 @@ export type ReplacementSourceProduct = {
   cost_price: number;
   stock_quantity: number | null;
   stock_status: string;
+};
+
+export type LocalInventoryReplacementOption = {
+  id: string;
+  display_hint: string;
+  created_at: string;
+};
+
+export type LocalInventoryReplacementOptions = {
+  eligible: boolean;
+  shop_product_id: string | null;
+  product_name: string;
+  current_delivery_hint: string | null;
+  available_count: number;
+  items: LocalInventoryReplacementOption[];
 };
 
 export type SupportCase = {
@@ -209,6 +237,8 @@ export type AdminSupportCaseDetail = {
     warranty_started_at: string | null;
     warranty_expires_at: string | null;
     warranty_policy_snapshot: string | null;
+    fulfillment_type: string;
+    shop_product_id: string | null;
   };
   source: {
     fulfillment_record_id: string | null;
@@ -241,6 +271,8 @@ export type AdminSupportCaseDetail = {
     cost_price: number;
     warranty_policy: string | null;
     delivered_at: string;
+    inventory_display_hint: string | null;
+    replacement_reason: string | null;
   }>;
   replacements: Array<Omit<SupportCaseReplacement,
     "delivery_ciphertext" | "delivery_iv" | "delivery_auth_tag" | "delivery_key_version">>;

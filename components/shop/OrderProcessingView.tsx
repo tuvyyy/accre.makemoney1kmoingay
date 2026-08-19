@@ -302,7 +302,7 @@ function PaymentSidePanel({
               Thanh toán QR
             </h2>
           </div>
-          <PaymentCountdown createdAt={order.created_at} />
+          <PaymentCountdown createdAt={order.created_at} expiresAt={order.payment_expires_at} />
         </div>
 
         {order.payos_checkout_url ? (
@@ -391,7 +391,7 @@ function PaymentSidePanel({
             Quét QR để thanh toán
           </h2>
         </div>
-        <PaymentCountdown createdAt={order.created_at} />
+        <PaymentCountdown createdAt={order.created_at} expiresAt={order.payment_expires_at} />
       </div>
 
       <div className="mx-auto w-full max-w-[min(460px,56vh)] overflow-hidden rounded-[30px] bg-white p-3 shadow-[0_24px_70px_rgba(0,0,0,0.28)]">

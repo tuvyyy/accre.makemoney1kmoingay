@@ -35,6 +35,7 @@ export type TelegramOrderView = {
   payos_account_number?: string | null;
   payos_account_name?: string | null;
   payos_description?: string | null;
+  payment_expires_at?: string | null;
   paid_at: string | null;
   delivered_at: string | null;
   created_at: string;
@@ -205,6 +206,7 @@ export async function getTelegramOrderForUser(orderCode: string, telegramUserId:
     select o.id, o.order_code, o.product_name, o.sell_price, o.payment_status,
       o.status, o.payos_checkout_url, o.payos_qr_code, o.payos_bank_code,
       o.payos_account_number, o.payos_account_name, o.payos_description,
+      o.payment_expires_at,
       o.paid_at, o.delivered_at, o.created_at, o.updated_at
     from private.telegram_order_links link
     join private.orders o on o.id = link.order_id
@@ -220,6 +222,7 @@ export async function getTelegramOrdersForUser(telegramUserId: number, limit = 1
     select o.id, o.order_code, o.product_name, o.sell_price, o.payment_status,
       o.status, o.payos_checkout_url, o.payos_qr_code, o.payos_bank_code,
       o.payos_account_number, o.payos_account_name, o.payos_description,
+      o.payment_expires_at,
       o.paid_at, o.delivered_at, o.created_at, o.updated_at
     from private.telegram_order_links link
     join private.orders o on o.id = link.order_id

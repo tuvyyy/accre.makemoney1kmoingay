@@ -111,7 +111,7 @@ export default async function PaymentPage({
           </section>
 
           <section className="flex min-h-full flex-col rounded-lg border border-[#f4ecdc]/12 bg-[#0d1424] p-6 shadow-[0_30px_90px_rgba(0,0,0,0.24)] sm:p-7">
-            {isPayOS && order.payos_checkout_url ? (
+            {isPayOS && order.payos_checkout_url && order.status === "CHO_THANH_TOAN" ? (
               <div className="flex h-full flex-col">
                 <div className="border-b border-[#f4ecdc]/10 pb-5">
                   <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#ff5c39]">Quét mã ngân hàng</p>

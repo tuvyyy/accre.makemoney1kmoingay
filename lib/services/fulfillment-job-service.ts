@@ -5,6 +5,7 @@ import { encryptDeliveryData } from "@/lib/security/crypto";
 import { getProductProviderAdapter, type FulfillmentResult } from "@/lib/product-providers";
 import { getProviderFulfillmentBlock, type ProviderFulfillmentState } from "@/lib/services/provider-fulfillment-readiness";
 import { createOriginalFulfillmentRecord } from "@/lib/services/order-fulfillment-records";
+import { fulfillOrderFromLocalInventory } from "@/lib/services/inventory-fulfillment-service";
 import type { FulfillmentJob, Order } from "@/types";
 import { env } from "@/lib/env";
 
@@ -58,6 +59,14 @@ export async function createFulfillmentJobForOrder(order: Order) {
   if (order.status !== "DA_THANH_TOAN") return { ok: false, code: "ORDER_NOT_PAID", message: "Order is not paid" };
   if (order.fulfillment_type === "MANUAL") return { ok: false, code: "MANUAL_ORDER", message: "Manual orders do not create provider jobs" };
   try {
+    if (order.fulfillment_type === "LOCAL_INVENTORY") {
+      const [job] = await database()<FulfillmentJob[]>`
+        insert into private.fulfillment_jobs (order_id, order_code, provider_code, idempotency_key, status, attempts, max_attempts, metadata)
+        values (${order.id}, ${order.order_code}, 'LOCAL_INVENTORY', ${`fulfillment:${order.id}`}, 'PENDING', 0, ${MAX_ATTEMPTS}, '{}'::jsonb)
+        on conflict do nothing returning *
+      `;
+      return job ? { ok: true, job } : { ok: true, code: "DUPLICATE", message: "Fulfillment job already exists" };
+    }
     const [job] = await database()<FulfillmentJob[]>`
       insert into private.fulfillment_jobs (order_id, order_code, provider_code, idempotency_key, status, attempts, max_attempts, metadata)
       select ${order.id}, ${order.order_code}, p.code, ${`fulfillment:${order.id}`}, 'PENDING', 0, ${MAX_ATTEMPTS}, '{}'::jsonb
@@ -73,8 +82,9 @@ export async function createFulfillmentJobForOrder(order: Order) {
 async function claimNextJob(workerId: string, jobId?: string) {
   return withTransaction(async (tx) => {
     const providerFilter = env.providerFulfillmentAllowedCodes.length > 0
-      ? tx`and provider_code in ${tx(env.providerFulfillmentAllowedCodes)}`
+      ? tx`and (provider_code = 'LOCAL_INVENTORY' or provider_code in ${tx(env.providerFulfillmentAllowedCodes)})`
       : tx``;
+    const enabledFilter = env.providerFulfillmentEnabled ? tx`` : tx`and provider_code = 'LOCAL_INVENTORY'`;
     const [job] = await tx<FulfillmentJob[]>`
       select * from private.fulfillment_jobs
       where (${jobId ?? null}::uuid is null or id = ${jobId ?? null})
@@ -84,6 +94,7 @@ async function claimNextJob(workerId: string, jobId?: string) {
         )
         and attempts < max_attempts
         ${providerFilter}
+        ${enabledFilter}
       order by created_at
       for update skip locked
       limit 1
@@ -102,8 +113,9 @@ async function claimNextJob(workerId: string, jobId?: string) {
 export async function getNextPendingFulfillmentJobs(limit = 5) {
   const sql = database();
   const providerFilter = env.providerFulfillmentAllowedCodes.length > 0
-    ? sql`and provider_code in ${sql(env.providerFulfillmentAllowedCodes)}`
+    ? sql`and (provider_code = 'LOCAL_INVENTORY' or provider_code in ${sql(env.providerFulfillmentAllowedCodes)})`
     : sql``;
+  const enabledFilter = env.providerFulfillmentEnabled ? sql`` : sql`and provider_code = 'LOCAL_INVENTORY'`;
   return sql<FulfillmentJob[]>`
     select * from private.fulfillment_jobs
     where (
@@ -111,6 +123,7 @@ export async function getNextPendingFulfillmentJobs(limit = 5) {
       or (status = 'FAILED_SAFE' and next_attempt_at <= now())
     )
     ${providerFilter}
+    ${enabledFilter}
     order by created_at limit ${Math.max(1, Math.min(limit, 10))}
   `;
 }
@@ -162,6 +175,34 @@ async function finishSafeFailure(job: FulfillmentJob, order: JobOrder, code: str
     await tx`insert into private.audit_logs (event_type, actor_type, order_id, outcome, metadata) values ('FULFILLMENT_FAILED_SAFE', 'SYSTEM', ${order.id}, 'FAILURE', ${tx.json({ code, attempt: job.attempts })})`;
   });
   return { ok: false, status: "FAILED_SAFE", message };
+}
+
+async function finishLocalInventoryFailure(job: FulfillmentJob, order: JobOrder, error: unknown) {
+  const message = error instanceof Error
+    ? error.message.slice(0, 300)
+    : "Local inventory delivery failed";
+  const exhausted = job.attempts >= job.max_attempts;
+  const backoffSeconds = Math.min(300, 15 * 2 ** Math.max(0, job.attempts - 1));
+  await withTransaction(async (tx) => {
+    await tx`
+      update private.fulfillment_jobs set status = 'FAILED_SAFE', response_received_at = now(),
+        last_error_code = 'LOCAL_INVENTORY_DELIVERY_FAILED', last_error_safe = ${message},
+        next_attempt_at = ${exhausted ? null : new Date(Date.now() + backoffSeconds * 1000)},
+        locked_at = null, locked_by = null, updated_at = now()
+      where id = ${job.id} and status = 'PROCESSING'
+    `;
+    await tx`
+      update private.orders set status = ${exhausted ? "LOI_API" : order.status},
+        note = ${exhausted ? "Kho nội bộ cần admin kiểm tra." : order.note}, updated_at = now()
+      where id = ${order.id} and status in ('DA_THANH_TOAN', 'DANG_XU_LY')
+    `;
+    await tx`
+      insert into private.order_events (order_id, order_code, action, old_status, new_status, actor, metadata)
+      values (${order.id}, ${order.order_code}, 'LOCAL_INVENTORY_FAILED_SAFE', ${order.status},
+        ${exhausted ? "LOI_API" : order.status}, 'WORKER', ${tx.json({ jobId: job.id, attempt: job.attempts, exhausted })})
+    `;
+  });
+  return { ok: false, status: "FAILED_SAFE", code: "LOCAL_INVENTORY_DELIVERY_FAILED", message };
 }
 
 async function deferForAdmin(job: FulfillmentJob, order: JobOrder, code: string, message: string) {
@@ -279,7 +320,6 @@ async function continuePendingProviderSession(
 }
 
 export async function processFulfillmentJob(jobId?: string, actor = "WORKER") {
-  if (!env.providerFulfillmentEnabled) return { ok: false, code: "FULFILLMENT_DISABLED", message: "Provider fulfillment kill switch is disabled" };
   const workerId = `${actor}:${randomUUID()}`;
   const job = await claimNextJob(workerId, jobId);
   if (!job) return { ok: false, code: "NO_CLAIMABLE_JOB", message: "No claimable fulfillment job" };
@@ -288,6 +328,16 @@ export async function processFulfillmentJob(jobId?: string, actor = "WORKER") {
   if (order.status === "DA_GIAO_HANG") {
     await database()`update private.fulfillment_jobs set status = 'SUCCESS', locked_at = null, locked_by = null, updated_at = now() where id = ${job.id}`;
     return { ok: true, status: "SUCCESS", message: "Order was already delivered" };
+  }
+  if (order.fulfillment_type === "LOCAL_INVENTORY") {
+    try {
+      return await fulfillOrderFromLocalInventory({ job, orderId: order.id, actor });
+    } catch (error) {
+      return finishLocalInventoryFailure(job, order, error);
+    }
+  }
+  if (!env.providerFulfillmentEnabled) {
+    return finishSafeFailure(job, order, "FULFILLMENT_DISABLED", "Provider fulfillment kill switch is disabled");
   }
   if (order.fulfillment_type === "MANUAL" || order.provider_code === "OWN_STORE") {
     await withTransaction(async (tx) => {
@@ -403,13 +453,16 @@ export async function retryFulfillmentJob(orderCode: string, actor = "ADMIN") {
     `;
     if (!order) return { ok: false, code: "ORDER_NOT_FOUND", message: "Order not found" };
     if (order.status === "DA_GIAO_HANG") return { ok: false, code: "ALREADY_DELIVERED", message: "Delivered orders cannot be retried" };
-    if (order.fulfillment_type === "MANUAL" || order.provider_code === "OWN_STORE") {
+    const isLocalInventory = order.fulfillment_type === "LOCAL_INVENTORY";
+    if (!isLocalInventory && (order.fulfillment_type === "MANUAL" || order.provider_code === "OWN_STORE")) {
       return { ok: false, code: "MANUAL_ORDER", message: "Đơn này chỉ giao thủ công." };
     }
     if (order.payment_status !== "PAID" || !order.paid_at) return { ok: false, code: "ORDER_NOT_PAID", message: "Payment is not confirmed" };
-    const fulfillmentBlock = getProviderFulfillmentBlock(order, { ignoreWalletLow: true });
-    if (fulfillmentBlock) {
-      return { ok: false, code: fulfillmentBlock.code, message: fulfillmentBlock.message };
+    if (!isLocalInventory) {
+      const fulfillmentBlock = getProviderFulfillmentBlock(order, { ignoreWalletLow: true });
+      if (fulfillmentBlock) {
+        return { ok: false, code: fulfillmentBlock.code, message: fulfillmentBlock.message };
+      }
     }
 
     let [job] = await tx<FulfillmentJob[]>`
@@ -424,7 +477,7 @@ export async function retryFulfillmentJob(orderCode: string, actor = "ADMIN") {
     if (job && job.attempts >= job.max_attempts) return { ok: false, code: "MAX_ATTEMPTS", message: "Đã hết số lần thử; hãy giao thủ công." };
 
     if (!job) {
-      const providerCode = order.provider_code ?? "";
+      const providerCode = isLocalInventory ? "LOCAL_INVENTORY" : order.provider_code ?? "";
       [job] = await tx<FulfillmentJob[]>`
         insert into private.fulfillment_jobs (order_id, order_code, provider_code, idempotency_key, status, attempts, max_attempts, metadata)
         values (${order.id}, ${order.order_code}, ${providerCode}, ${`fulfillment:${order.id}`}, 'PENDING', 0, ${MAX_ATTEMPTS}, ${tx.json({ queuedBy: actor })})

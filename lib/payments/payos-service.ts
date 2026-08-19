@@ -7,7 +7,12 @@ import { getProviderFulfillmentBlock, type ProviderFulfillmentState } from "@/li
 import type { FulfillmentJob, Order } from "@/types";
 import { writeAuditLog } from "@/lib/security/audit";
 import { writeActivityEvent } from "@/lib/tracking/events";
-import { redeemVoucherForOrderInTransaction } from "@/lib/services/voucher-service";
+import {
+  redeemVoucherForOrderInTransaction,
+  releaseVoucherForOrderInTransaction,
+} from "@/lib/services/voucher-service";
+
+export const PAYOS_PAYMENT_TTL_SECONDS = 180;
 
 export type PublicPayOSPaymentInfo = {
   checkoutUrl: string; qrCode: string | null; orderCode: number;
@@ -64,6 +69,7 @@ export async function createPayOSPaymentForOrder(orderCode: string): Promise<Pub
           payos_qr_code = ${paymentLink.qrCode ?? null}, payos_payment_link_id = ${paymentLink.paymentLinkId ?? null},
           payos_bank_code = ${paymentLink.bin ?? null}, payos_account_number = ${paymentLink.accountNumber ?? null},
           payos_account_name = ${paymentLink.accountName ?? null}, payos_description = ${paymentLink.description ?? shortDescription(order)},
+          payment_expires_at = now() + (${PAYOS_PAYMENT_TTL_SECONDS} * interval '1 second'),
           updated_at = now()
         where id = ${order.id} and status = 'CHO_THANH_TOAN' and payos_order_code is null
         returning *
@@ -92,6 +98,61 @@ export async function verifyPayOSWebhook(payload: unknown): Promise<WebhookData>
   return getPayOSClient().webhooks.verify(payload as Webhook);
 }
 
+function paymentDeadlinePassed(order: Order) {
+  if (!order.payment_expires_at) return false;
+  const deadline = new Date(order.payment_expires_at).getTime();
+  return Number.isFinite(deadline) && deadline <= Date.now();
+}
+
+async function markExpiredPayOSOrder(orderCode: string) {
+  return withTransaction(async (tx) => {
+    const [order] = await tx<Order[]>`
+      select * from private.orders where order_code = ${orderCode} for update
+    `;
+    if (!order) throw new Error("Order not found");
+    if (order.status !== "CHO_THANH_TOAN" || order.payment_status === "PAID") {
+      return { ok: true, status: order.status, message: "Order is no longer awaiting payment" };
+    }
+    if (!paymentDeadlinePassed(order)) {
+      return { ok: true, status: "PENDING", message: "Payment link is still active" };
+    }
+
+    await tx`
+      update private.orders
+      set status = 'DA_HUY', payment_status = 'CANCELLED', updated_at = now()
+      where id = ${order.id}
+    `;
+    if (order.voucher_id) {
+      const voucherTransition = await releaseVoucherForOrderInTransaction(tx, order.id);
+      if (!voucherTransition?.ok) {
+        throw new Error(`VOUCHER_RELEASE_FAILED:${voucherTransition?.errorCode ?? "RESERVATION_NOT_FOUND"}`);
+      }
+    }
+    await tx`
+      insert into private.order_events (
+        order_id, order_code, action, old_status, new_status, note, actor, metadata
+      ) values (
+        ${order.id}, ${order.order_code}, 'PAYMENT_LINK_EXPIRED', 'CHO_THANH_TOAN',
+        'DA_HUY', 'PayOS QR expired after 3 minutes without payment', 'SYSTEM',
+        ${tx.json({ paymentProvider: "PAYOS", ttlSeconds: PAYOS_PAYMENT_TTL_SECONDS })}
+      )
+    `;
+    await writeAuditLog({
+      eventType: "PAYMENT_LINK_EXPIRED",
+      actorType: "SYSTEM",
+      orderId: order.id,
+      outcome: "SUCCESS",
+      visitorId: order.visitor_id,
+      visitorSessionId: order.visitor_session_id,
+      entityType: "ORDER",
+      entityId: order.id,
+      metadata: { provider: "PAYOS", ttlSeconds: PAYOS_PAYMENT_TTL_SECONDS },
+      sql: tx,
+    });
+    return { ok: true, status: "EXPIRED", message: "Payment link expired and order was cancelled" };
+  });
+}
+
 export async function reconcilePayOSPaymentForOrder(orderCode: string) {
   const [order] = await database()<Order[]>`
     select * from private.orders where order_code = ${orderCode} limit 1
@@ -100,7 +161,28 @@ export async function reconcilePayOSPaymentForOrder(orderCode: string) {
   if (order.status !== "CHO_THANH_TOAN") return { ok: true, status: order.status, message: "Order is no longer awaiting payment" };
   if (!order.payos_order_code) return { ok: true, status: "PENDING", message: "Payment link is not ready" };
 
-  const payment = await getPayOSClient().paymentRequests.get(order.payos_order_code);
+  let payment = await getPayOSClient().paymentRequests.get(order.payos_order_code);
+  if (payment.status !== "PAID" && paymentDeadlinePassed(order)) {
+    const terminalUnpaidStatuses = new Set(["CANCELLED", "EXPIRED", "FAILED"]);
+    if (payment.status === "PENDING") {
+      try {
+        payment = await getPayOSClient().paymentRequests.cancel(
+          order.payos_order_code,
+          "Hết thời hạn thanh toán 3 phút",
+        );
+      } catch {
+        // A payment can arrive between the authoritative GET and cancellation.
+        // Read PayOS once more and never cancel locally unless PayOS confirms a
+        // terminal unpaid state.
+        payment = await getPayOSClient().paymentRequests.get(order.payos_order_code);
+      }
+    }
+    if (payment.status === "PAID") {
+      // Continue below so a payment racing the deadline is still fulfilled.
+    } else if (terminalUnpaidStatuses.has(payment.status)) {
+      return markExpiredPayOSOrder(order.order_code);
+    }
+  }
   if (payment.status !== "PAID") {
     return { ok: true, status: payment.status, amountPaid: payment.amountPaid, message: "Payment is not completed" };
   }
@@ -124,6 +206,52 @@ export async function reconcilePayOSPaymentForOrder(orderCode: string) {
     status: payment.status,
     amountPaid: payment.amountPaid,
   });
+}
+
+export async function reconcilePendingTelegramPayOSPayments(limit = 5) {
+  const boundedLimit = Math.max(1, Math.min(limit, 10));
+  const orders = await database()<Array<{ order_code: string }>>`
+    select distinct target_order.order_code
+    from private.orders target_order
+    join private.telegram_order_links telegram_link on telegram_link.order_id = target_order.id
+    where target_order.status = 'CHO_THANH_TOAN'
+      and target_order.payment_status = 'PENDING'
+      and target_order.payos_order_code is not null
+      and (
+        target_order.created_at >= now() - interval '2 hours'
+        or target_order.payment_expires_at <= now()
+      )
+    order by target_order.payment_expires_at asc nulls last, target_order.order_code desc
+    limit ${boundedLimit}
+  `;
+  const results: Array<{
+    orderCode: string;
+    ok: boolean;
+    status: string;
+  }> = [];
+
+  for (const order of orders) {
+    try {
+      const result = await reconcilePayOSPaymentForOrder(order.order_code);
+      results.push({
+        orderCode: order.order_code,
+        ok: result.ok,
+        status: result.status,
+      });
+    } catch {
+      results.push({
+        orderCode: order.order_code,
+        ok: false,
+        status: "CHECK_FAILED",
+      });
+    }
+  }
+
+  return {
+    checked: results.length,
+    matched: results.filter((result) => result.status === "MATCHED").length,
+    results,
+  };
 }
 
 export async function processVerifiedPayOSWebhook(verifiedData: WebhookData, rawPayload: unknown) {
@@ -208,10 +336,12 @@ export async function processVerifiedPayOSWebhook(verifiedData: WebhookData, raw
       return { ok: true, status: "DUPLICATE", orderCode: order.order_code, message: "Duplicate transaction skipped" };
     }
 
-    const isManualFulfillment = order.fulfillment_type === "MANUAL" || order.provider_code === "OWN_STORE";
+    const isLocalInventory = order.fulfillment_type === "LOCAL_INVENTORY";
+    const isManualFulfillment = !isLocalInventory
+      && (order.fulfillment_type === "MANUAL" || order.provider_code === "OWN_STORE");
     // A cached LOW flag must not block a newly topped-up wallet. The provider
     // purchase is idempotent and returns the current balance authoritatively.
-    const fulfillmentBlock = isManualFulfillment
+    const fulfillmentBlock = isManualFulfillment || isLocalInventory
       ? null
       : getProviderFulfillmentBlock(order, { ignoreWalletLow: true });
     const requiresAdmin = isManualFulfillment || Boolean(fulfillmentBlock);
@@ -256,7 +386,7 @@ export async function processVerifiedPayOSWebhook(verifiedData: WebhookData, raw
       await tx`insert into private.audit_logs (event_type, actor_type, order_id, outcome, metadata) values ('MANUAL_FULFILLMENT_QUEUED', 'SYSTEM', ${order.id}, 'SUCCESS', ${tx.json({ transactionId: verifiedData.reference, reason: fulfillmentBlock?.code ?? "MANUAL_ORDER" })})`;
       return { ok: true, status: "MATCHED", orderCode: order.order_code, message: "Payment confirmed; order queued for admin delivery" };
     }
-    const providerCode = order.provider_code ?? "";
+    const providerCode = isLocalInventory ? "LOCAL_INVENTORY" : order.provider_code ?? "";
     const [job] = await tx<FulfillmentJob[]>`
       insert into private.fulfillment_jobs (order_id, order_code, provider_code, idempotency_key, status, attempts, max_attempts, metadata)
       values (${order.id}, ${order.order_code}, ${providerCode}, ${`fulfillment:${order.id}`}, 'PENDING', 0, 3, '{}'::jsonb)

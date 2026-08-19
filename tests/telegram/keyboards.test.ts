@@ -1,24 +1,69 @@
 import { describe, expect, it } from "vitest";
-import { mainMenuKeyboard } from "@/lib/telegram/keyboards";
+import {
+  deliveredOrderKeyboard,
+  mainMenuKeyboard,
+  orderActionsKeyboard,
+  persistentMenuKeyboard,
+  supportKeyboard,
+} from "@/lib/telegram/keyboards";
+import { supportMessage } from "@/lib/telegram/messages";
 
-function websiteUrl(value?: string) {
-  return mainMenuKeyboard(value).inline_keyboard
-    .flat()
-    .find((button) => "url" in button)?.url;
-}
-
-describe("Telegram main menu website URL", () => {
-  it.each([
-    undefined,
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
-    "http://[::1]:3000",
-    "not a url",
-  ])("does not include a website button for %s", (value) => {
-    expect(websiteUrl(value)).toBeUndefined();
+describe("Telegram main menu", () => {
+  it("contains only products, orders and support", () => {
+    expect(mainMenuKeyboard("https://example.com/products").inline_keyboard.flat()).toEqual([
+      { text: "🛍 Xem sản phẩm", callback_data: "products" },
+      { text: "📦 Đơn của tui", callback_data: "orders" },
+      { text: "💬 Hỗ trợ", callback_data: "support" },
+    ]);
   });
+});
 
-  it("includes the website button for a public HTTPS URL", () => {
-    expect(websiteUrl("https://example.com/products")).toBe("https://example.com/products");
+describe("Telegram persistent quick menu", () => {
+  it("matches the three actions from the inline main menu", () => {
+    expect(persistentMenuKeyboard()).toMatchObject({
+      keyboard: [[{ text: "🛍 Xem sản phẩm" }, { text: "📦 Đơn của tui" }], [{ text: "💬 Hỗ trợ" }]],
+      resize_keyboard: true,
+      is_persistent: true,
+    });
+  });
+});
+
+describe("Telegram support", () => {
+  it("links directly to the configured Telegram admin and contains no Zalo contact", () => {
+    expect(supportKeyboard().inline_keyboard[0]?.[0]).toMatchObject({
+      text: "💬 Nhắn @tiuvvv",
+      url: "https://t.me/tiuvvv",
+    });
+    expect(supportMessage()).toContain("@tiuvvv");
+    expect(supportMessage()).not.toContain("Zalo");
+  });
+});
+
+describe("Telegram delivered order navigation", () => {
+  it("contains only the main menu and no manual order-view step", () => {
+    const keyboard = deliveredOrderKeyboard();
+    const buttons = keyboard.inline_keyboard.flat();
+
+    expect(buttons).toHaveLength(1);
+    expect(buttons.some((button) => "copy_text" in button)).toBe(false);
+    expect(buttons.map((button) => button.text)).toEqual(["🏠 Menu chính"]);
+    expect(buttons.map((button) => button.callback_data)).toEqual(["menu"]);
+  });
+});
+
+describe("Telegram payment navigation", () => {
+  it("does not ask customers to check a paid transaction manually", () => {
+    const keyboard = orderActionsKeyboard({
+      awaitingPayment: true,
+      orderCode: "DH202608150001",
+      paymentUrl: "https://pay.payos.vn/web/test",
+    });
+    const callbacks = keyboard.inline_keyboard.flat()
+      .map((button) => button.callback_data)
+      .filter((value): value is string => Boolean(value));
+
+    expect(callbacks).not.toContain("check:DH202608150001");
+    expect(callbacks).toEqual(["menu"]);
+    expect(keyboard.inline_keyboard.flat().some((button) => "url" in button)).toBe(false);
   });
 });

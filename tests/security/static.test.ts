@@ -15,6 +15,20 @@ describe("security boundaries", () => {
     const route = read("app/api/webhooks/payment/payos/route.ts");
     expect(route.indexOf("verifyPayOSWebhook")).toBeLessThan(route.indexOf("confirmPaymentAndCreateFulfillmentJob"));
     expect(route).toContain("enforceRequestBodyLimit");
+    expect(route.indexOf("schedulePostPaymentWork(result)")).toBeGreaterThan(
+      route.indexOf("confirmPaymentAndCreateFulfillmentJob"),
+    );
+    expect(route).toContain('processFulfillmentJob(result.fulfillmentJob.id, "PAYOS_WEBHOOK_KICK")');
+    expect(route).toContain("processTelegramNotificationBatch(10)");
+  });
+
+  it("does not let the legacy payment helper fabricate verified payOS data", () => {
+    const service = read("lib/payments/payment-service.ts");
+    expect(service).toContain("verifyPayOSWebhook(input.rawPayload)");
+    expect(service.indexOf("verifyPayOSWebhook(input.rawPayload)")).toBeLessThan(
+      service.indexOf("processVerifiedPayOSWebhook(verifiedData"),
+    );
+    expect(service).not.toContain('code: "00"');
   });
 
   it("reconciles local payment tests through an authenticated payOS lookup", () => {

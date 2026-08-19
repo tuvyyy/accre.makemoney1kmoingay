@@ -71,17 +71,33 @@ describe("Telegram Phase 3 secure delivery", () => {
     expect(deps.getOrder).toHaveBeenCalledWith(ORDER_CODE, true);
     expect(result).toMatchObject({ state: "DELIVERED" });
     if (result.state === "DELIVERED") {
-      expect(result.text).toContain("email@example.com");
-      expect(result.text).toContain("Mật khẩu");
+      expect(result.text).toContain("<code>email@example.com</code>");
+      expect(result.text).toContain("<b>Mật khẩu</b>");
       expect(result.text).not.toContain("delivery_ciphertext");
     }
   });
 
   it("formats expected delivery fields without dumping JSON", () => {
     const text = formatTelegramDeliveryContent("Tài khoản: user@test.vn\nMật khẩu: pass-123\nhttps://example.com/activate");
-    expect(text).toContain("Tài khoản: user@test.vn");
-    expect(text).toContain("Mật khẩu: pass-123");
-    expect(text).toContain("Liên kết: https://example.com/activate");
+    expect(text).toContain("Tài khoản");
+    expect(text).toContain("<code>user@test.vn</code>");
+    expect(text).toContain("Mật khẩu");
+    expect(text).toContain("<code>pass-123</code>");
+    expect(text).toContain("Liên kết");
+    expect(text).toContain("<code>https://example.com/activate</code>");
     expect(text).not.toContain("{");
+  });
+
+  it("escapes special characters inside credential code blocks", () => {
+    const text = formatTelegramDeliveryContent([
+      "Tài khoản: test@gmail.com",
+      "Mật khẩu: abc<&>\"123",
+      "Mã 2FA: W6J3IEMIEKMMQSPXV32G",
+    ].join("\n"));
+
+    expect(text).toContain("<code>test@gmail.com</code>");
+    expect(text).toContain("<code>abc&lt;&amp;&gt;\"123</code>");
+    expect(text).toContain("<code>W6J3IEMIEKMMQSPXV32G</code>");
+    expect(text).not.toContain("abc<&>");
   });
 });

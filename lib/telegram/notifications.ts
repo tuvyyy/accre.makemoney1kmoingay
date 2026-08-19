@@ -10,11 +10,23 @@ import {
   type TelegramNotificationDelivery,
 } from "@/lib/db/telegram-notifications";
 import { TelegramApiError, sendTelegramMessage } from "./api";
-import { formatTelegramVnd, truncateTelegramText } from "./messages";
+import { getTelegramDeliveryForUser } from "./delivery";
+import { escapeTelegramHtml } from "./formatting";
+import {
+  deliveredOrderMessage,
+  formatTelegramVnd,
+  telegramStockLine,
+  truncateTelegramText,
+} from "./messages";
+import { deliveredOrderKeyboard } from "./keyboards";
 import { telegramProductIdentifier } from "./products";
 import type { InlineKeyboardMarkup } from "./types";
 
-type NotificationMessage = { text: string; replyMarkup?: InlineKeyboardMarkup } | null;
+type NotificationMessage = {
+  text: string;
+  replyMarkup?: InlineKeyboardMarkup;
+  parseMode?: "HTML";
+} | null;
 
 export type TelegramNotificationWorkerDependencies = {
   claim: typeof claimTelegramNotificationDeliveries;
@@ -24,6 +36,7 @@ export type TelegramNotificationWorkerDependencies = {
   send: typeof sendTelegramMessage;
   getProduct: typeof getTelegramNotificationProduct;
   getOrder: typeof getOrderByCode;
+  getDeliveryForUser: typeof getTelegramDeliveryForUser;
 };
 
 const defaultDependencies: TelegramNotificationWorkerDependencies = {
@@ -34,15 +47,44 @@ const defaultDependencies: TelegramNotificationWorkerDependencies = {
   send: sendTelegramMessage,
   getProduct: getTelegramNotificationProduct,
   getOrder: getOrderByCode,
+  getDeliveryForUser: getTelegramDeliveryForUser,
 };
 
-function productKeyboard(product: NonNullable<Awaited<ReturnType<typeof getTelegramNotificationProduct>>>, available: boolean) {
+function productKeyboard(
+  product: NonNullable<Awaited<ReturnType<typeof getTelegramNotificationProduct>>>,
+  available: boolean,
+) {
   const identifier = telegramProductIdentifier(product);
   const rows: InlineKeyboardMarkup["inline_keyboard"] = [];
-  if (available) rows.push([{ text: "🛒 Mua ngay", callback_data: `buy:${identifier}` }]);
-  rows.push([{ text: "🔕 Bỏ theo dõi", callback_data: `unfollow:${identifier}` }]);
-  if (!available) rows.push([{ text: "🛍 Xem sản phẩm khác", callback_data: "products" }]);
+  if (available) rows.push([{
+    text: "🛒 Mua ngay",
+    callback_data: `buy:${identifier}`,
+    style: "success",
+  }]);
+  if (!available) rows.push([{
+    text: "🔴 Xem sản phẩm khác",
+    callback_data: "products",
+    style: "danger",
+  }]);
   return { inline_keyboard: rows };
+}
+
+const scheduledPromotionHeadings = [
+  "🔥 <b>ĐANG ĐƯỢC QUAN TÂM</b>",
+  "⚡ <b>CÓ THỂ ĐẶT NGAY</b>",
+  "✨ <b>GỢI Ý TỪ ACC RE</b>",
+] as const;
+
+function scheduledPromotionHeading(seed: string) {
+  const score = Array.from(seed).reduce((total, character) => total + character.charCodeAt(0), 0);
+  return scheduledPromotionHeadings[score % scheduledPromotionHeadings.length];
+}
+
+function payloadStockCount(payload: Record<string, unknown>, key: string) {
+  const value = payload[key];
+  if (typeof value !== "number" && typeof value !== "string") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : null;
 }
 
 async function buildNotificationMessage(
@@ -50,6 +92,40 @@ async function buildNotificationMessage(
   deps: TelegramNotificationWorkerDependencies,
 ): Promise<NotificationMessage> {
   if (delivery.event_type === "ADMIN_BROADCAST") {
+    if (delivery.payload.kind === "AUTO_PRODUCT_PROMOTION" && delivery.shop_product_id) {
+      const product = await deps.getProduct(delivery.shop_product_id);
+      if (!product || product.stock_status !== "AVAILABLE") return null;
+      const stock = telegramStockLine(product);
+      return {
+        text: [
+          scheduledPromotionHeading(delivery.event_id),
+          "",
+          `📦 <b>${escapeTelegramHtml(product.name)}</b>`,
+          ...(stock ? [stock.replace("<b>Tồn kho:</b>", "<b>Tồn kho hiện tại:</b>")] : []),
+          `💵 <b>Giá:</b> ${formatTelegramVnd(product.sell_price)}`,
+        ].join("\n"),
+        replyMarkup: productKeyboard(product, true),
+        parseMode: "HTML",
+      };
+    }
+    if (delivery.payload.kind === "PRODUCT_PUBLISHED" && delivery.shop_product_id) {
+      const product = await deps.getProduct(delivery.shop_product_id);
+      if (!product) return null;
+      const available = product.stock_status === "AVAILABLE";
+      const stock = telegramStockLine(product);
+      return {
+        text: [
+          "🆕 <b>SẢN PHẨM MỚI</b>",
+          "",
+          `📦 <b>${escapeTelegramHtml(product.name)}</b>`,
+          `💵 <b>Giá:</b> ${formatTelegramVnd(product.sell_price)}`,
+          `📊 <b>Tình trạng:</b> ${available ? "Còn hàng" : "Tạm hết hàng"}`,
+          ...(stock ? [stock] : []),
+        ].join("\n"),
+        replyMarkup: productKeyboard(product, available),
+        parseMode: "HTML",
+      };
+    }
     const message = typeof delivery.payload.message === "string" ? delivery.payload.message.trim() : "";
     return message ? { text: truncateTelegramText(message, 3500) } : null;
   }
@@ -59,61 +135,99 @@ async function buildNotificationMessage(
     const product = await deps.getProduct(delivery.shop_product_id);
     if (!product) return null;
     const available = product.stock_status === "AVAILABLE";
+    const currentStock = payloadStockCount(delivery.payload, "current_stock")
+      ?? (product.stock_known ? product.stock_quantity : null);
+    const addedQuantity = payloadStockCount(delivery.payload, "added_quantity");
     if (delivery.event_type === "PRODUCT_BACK_IN_STOCK" && !available) return null;
     if (delivery.event_type === "PRODUCT_OUT_OF_STOCK" && available) return null;
     return available
       ? {
           text: [
-            `🟢 ${product.name} đã có hàng`,
-            "",
-            "📦 Tình trạng: Còn hàng",
-            `💵 Giá: ${formatTelegramVnd(product.sell_price)}`,
+            `🍎 <b>${escapeTelegramHtml(product.name)}</b>`,
+            ...(addedQuantity && addedQuantity > 0
+              ? [`➕ <b>Thêm:</b> ${addedQuantity}`]
+              : []),
+            ...(currentStock !== null
+              ? [`📦 <b>Tồn kho hiện tại:</b> ${currentStock}`]
+              : []),
           ].join("\n"),
           replyMarkup: productKeyboard(product, true),
+          parseMode: "HTML",
         }
       : {
           text: [
-            `⚠️ ${product.name.toUpperCase()} TẠM HẾT HÀNG`,
+            `🔴 <b>${escapeTelegramHtml(product.name)} tạm hết hàng</b>`,
             "",
             "Bot sẽ báo khi sản phẩm có hàng trở lại.",
           ].join("\n"),
           replyMarkup: productKeyboard(product, false),
+          parseMode: "HTML",
         };
+  }
+
+  // Payment and processing transitions remain in the outbox for traceability,
+  // but customers receive only the final delivery (or a failure notice).
+  if (delivery.event_type === "PAYMENT_SUCCESS" || delivery.event_type === "ORDER_PROCESSING") {
+    return null;
   }
 
   if (!delivery.order_code) return null;
   const order = await deps.getOrder(delivery.order_code, false);
   if (!order) return null;
-  const orderButton = {
-    inline_keyboard: [[{ text: "🔐 Xem đơn hàng", callback_data: `order:${order.order_code}` }]],
-  } satisfies InlineKeyboardMarkup;
+  const menuKeyboard = deliveredOrderKeyboard();
 
-  if (delivery.event_type === "PAYMENT_SUCCESS") {
-    if (order.payment_status !== "PAID") return null;
-    return {
-      text: `✅ Đã nhận thanh toán\nĐơn ${order.order_code} đang được chuẩn bị xử lý.`,
-      replyMarkup: orderButton,
-    };
-  }
-  if (delivery.event_type === "ORDER_PROCESSING") {
-    if (!["DANG_XU_LY", "DANG_GOI_API", "CHO_XU_LY_THU_CONG"].includes(order.status)) return null;
-    return {
-      text: `⚙️ Đơn ${order.order_code} đang được xử lý.`,
-      replyMarkup: orderButton,
-    };
-  }
   if (delivery.event_type === "ORDER_DELIVERED") {
     if (order.status !== "DA_GIAO_HANG") return null;
+    const telegramUserId = Number(delivery.telegram_user_id);
+    if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) {
+      throw new Error("TELEGRAM_DELIVERY_OWNER_INVALID");
+    }
+    const protectedDelivery = await deps.getDeliveryForUser({
+      orderCode: order.order_code,
+      telegramUserId,
+    });
+    if (protectedDelivery.state !== "DELIVERED") {
+      throw new Error("TELEGRAM_DELIVERY_NOT_READY");
+    }
     return {
-      text: `📦 Đơn ${order.order_code} đã giao\nMở đơn hàng để xem nội dung nhận hàng.`,
-      replyMarkup: orderButton,
+      text: deliveredOrderMessage({
+        orderCode: order.order_code,
+        productName: order.product_name,
+        deliveryText: protectedDelivery.text,
+      }),
+      replyMarkup: menuKeyboard,
+      parseMode: "HTML",
+    };
+  }
+  if (delivery.event_type === "ORDER_REPLACED") {
+    if (order.status !== "DA_GIAO_HANG") return null;
+    const telegramUserId = Number(delivery.telegram_user_id);
+    if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) {
+      throw new Error("TELEGRAM_DELIVERY_OWNER_INVALID");
+    }
+    const protectedDelivery = await deps.getDeliveryForUser({
+      orderCode: order.order_code,
+      telegramUserId,
+    });
+    if (protectedDelivery.state !== "DELIVERED") {
+      throw new Error("TELEGRAM_DELIVERY_NOT_READY");
+    }
+    return {
+      text: deliveredOrderMessage({
+        orderCode: order.order_code,
+        productName: order.product_name,
+        deliveryText: protectedDelivery.text,
+        replaced: true,
+      }),
+      replyMarkup: menuKeyboard,
+      parseMode: "HTML",
     };
   }
   if (delivery.event_type === "ORDER_FAILED") {
     if (order.status !== "LOI_API") return null;
     return {
       text: `⚠️ Đơn ${order.order_code} cần shop kiểm tra. Bạn không cần thanh toán thêm.`,
-      replyMarkup: orderButton,
+      replyMarkup: menuKeyboard,
     };
   }
   return null;
@@ -144,7 +258,10 @@ export async function processTelegramNotificationBatch(
         result.skipped += 1;
         continue;
       }
-      await deps.send(Number(delivery.chat_id), message.text, { replyMarkup: message.replyMarkup });
+      await deps.send(Number(delivery.chat_id), message.text, {
+        replyMarkup: message.replyMarkup,
+        parseMode: message.parseMode,
+      });
       await deps.markSent(delivery.id);
       result.sent += 1;
     } catch (error) {

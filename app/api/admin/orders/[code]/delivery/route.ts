@@ -37,9 +37,10 @@ export async function PUT(request: Request, { params }: { params: Promise<{ code
         select * from private.orders where order_code = ${code} for update
       `;
       if (!order) throw new Error("ORDER_NOT_FOUND");
-      const deferredApiOrder = order.fulfillment_type === "API"
+      const deferredAutomaticOrder = (order.fulfillment_type === "API"
+        || order.fulfillment_type === "LOCAL_INVENTORY")
         && (order.status === "DA_THANH_TOAN" || order.status === "DANG_XU_LY" || order.status === "CHO_XU_LY_THU_CONG" || order.status === "LOI_API");
-      if (order.fulfillment_type !== "MANUAL" && !deferredApiOrder) throw new Error("MANUAL_ORDER_REQUIRED");
+      if (order.fulfillment_type !== "MANUAL" && !deferredAutomaticOrder) throw new Error("MANUAL_ORDER_REQUIRED");
       if (order.status === "DA_GIAO_HANG") throw new Error("ORDER_ALREADY_DELIVERED");
       if (order.status !== "CHO_XU_LY_THU_CONG" && order.status !== "DA_THANH_TOAN" && order.status !== "DANG_XU_LY" && order.status !== "LOI_API") throw new Error("ORDER_NOT_PAID");
 

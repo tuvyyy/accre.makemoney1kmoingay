@@ -314,6 +314,8 @@ export async function getAdminSupportCaseDetail(
         'customer_name', order_row.customer_name, 'customer_contact', order_row.customer_contact,
         'product_name', order_row.product_name, 'sell_price', order_row.sell_price,
         'status', order_row.status,
+        'fulfillment_type', order_row.fulfillment_type::text,
+        'shop_product_id', order_row.shop_product_id,
         'delivered_at', order_row.delivered_at, 'warranty_started_at', order_row.warranty_started_at,
         'warranty_expires_at', order_row.warranty_expires_at,
         'warranty_policy_snapshot', order_row.warranty_policy_snapshot
@@ -352,16 +354,32 @@ export async function getAdminSupportCaseDetail(
       `,
       )
     : Promise.resolve([]);
+  type FulfillmentHistoryRow = OrderFulfillmentRecord & {
+    inventory_display_hint: string | null;
+    replacement_reason: string | null;
+  };
   const historyPromise = withDatabaseReadRetry(
-    (readSql) => readSql<OrderFulfillmentRecord[]>`
-    select * from private.order_fulfillment_records
-    where order_id = ${row.support_case.order_id}
-    order by delivered_at, created_at, id
+    (readSql) => readSql<FulfillmentHistoryRow[]>`
+    select fulfillment.*,
+      coalesce(replacement_item.display_hint, original_item.display_hint) as inventory_display_hint,
+      replacement.reason as replacement_reason
+    from private.order_fulfillment_records fulfillment
+    left join private.support_case_replacements replacement
+      on replacement.fulfillment_record_id = fulfillment.id
+    left join private.product_inventory_items replacement_item
+      on replacement_item.id = replacement.inventory_item_id
+    left join private.product_inventory_items original_item
+      on fulfillment.record_type = 'ORIGINAL'
+      and original_item.delivered_order_id = fulfillment.order_id
+    where fulfillment.order_id = ${row.support_case.order_id}
+    order by fulfillment.delivered_at, fulfillment.created_at, fulfillment.id
   `,
   );
   const replacementsPromise = withDatabaseReadRetry(
     (readSql) => readSql<SupportCaseReplacement[]>`
-    select id, case_id, order_id, replacement_of_fulfillment_record_id, sequence_number,
+    select id, case_id, order_id, replacement_of_fulfillment_record_id,
+      replacement_source_type, inventory_item_id, fulfillment_record_id, selection_strategy, reason,
+      sequence_number,
       provider_id, provider_product_id, provider_code_snapshot, provider_name_snapshot,
       provider_product_name_snapshot, external_product_id_snapshot, status, idempotency_key,
       provider_order_id, cost_price_snapshot, warranty_policy_snapshot, warranty_started_at,
@@ -423,6 +441,8 @@ export async function getAdminSupportCaseDetail(
       cost_price: Number(record.cost_price_snapshot),
       warranty_policy: record.warranty_policy_snapshot,
       delivered_at: record.delivered_at,
+      inventory_display_hint: record.inventory_display_hint,
+      replacement_reason: record.replacement_reason,
     })),
     replacements: replacements.map((replacement) => ({
       ...replacement,

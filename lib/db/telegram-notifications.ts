@@ -1,7 +1,7 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
-import { database, withTransaction } from "@/lib/database";
+import { database, withTransaction, type DatabaseTransaction } from "@/lib/database";
 import { writeAuditLog } from "@/lib/security/audit";
 import type { TelegramUser } from "@/lib/telegram/types";
 
@@ -10,6 +10,7 @@ export type TelegramNotificationEventType =
   | "ORDER_PROCESSING"
   | "ORDER_DELIVERED"
   | "ORDER_FAILED"
+  | "ORDER_REPLACED"
   | "PRODUCT_OUT_OF_STOCK"
   | "PRODUCT_BACK_IN_STOCK"
   | "ADMIN_BROADCAST";
@@ -33,6 +34,8 @@ export type TelegramNotificationProduct = {
   slug: string;
   sell_price: number;
   stock_status: string;
+  stock_quantity: number | null;
+  stock_known: boolean;
 };
 
 export type TelegramAdminStats = {
@@ -43,6 +46,69 @@ export type TelegramAdminStats = {
   failed: number;
   sent: number;
 };
+
+export async function enqueueTelegramOrderReplacementNotification(
+  tx: DatabaseTransaction,
+  input: { orderId: string; orderCode: string; shopProductId: string | null; replacementId: string },
+) {
+  const [event] = await tx<Array<{ id: string }>>`
+    insert into private.notification_events (
+      event_type, shop_product_id, order_code, dedupe_key, payload
+    )
+    select 'ORDER_REPLACED', ${input.shopProductId}, ${input.orderCode},
+      ${`order:${input.orderCode}:ORDER_REPLACED:${input.replacementId}`},
+      ${tx.json({ replacement_id: input.replacementId })}
+    from private.telegram_order_links order_link
+    where order_link.order_id = ${input.orderId}
+    on conflict (dedupe_key) do nothing
+    returning id
+  `;
+  if (!event) return 0;
+
+  const queued = await tx<Array<{ id: string }>>`
+    insert into private.notification_deliveries (event_id, telegram_user_id, chat_id)
+    select ${event.id}, order_link.telegram_user_id, order_link.chat_id
+    from private.telegram_order_links order_link
+    join private.telegram_users telegram_user
+      on telegram_user.telegram_user_id = order_link.telegram_user_id
+    where order_link.order_id = ${input.orderId}
+      and not telegram_user.is_blocked
+    on conflict (event_id, chat_id) do nothing
+    returning id
+  `;
+  return queued.length;
+}
+
+export async function enqueueTelegramProductPublishedNotification(
+  tx: DatabaseTransaction,
+  shopProductId: string,
+) {
+  const [event] = await tx<Array<{ id: string }>>`
+    insert into private.notification_events (
+      event_type, shop_product_id, dedupe_key, payload
+    )
+    select 'ADMIN_BROADCAST', shop_product.id,
+      ${`product:${shopProductId}:PRODUCT_PUBLISHED`},
+      ${tx.json({ kind: "PRODUCT_PUBLISHED", source: "CATALOG_PUBLISH" })}
+    from public.shop_products shop_product
+    where shop_product.id = ${shopProductId}
+      and shop_product.is_active
+      and coalesce((to_jsonb(shop_product)->>'show_on_telegram')::boolean, false)
+    on conflict (dedupe_key) do nothing
+    returning id
+  `;
+  if (!event) return 0;
+
+  const queued = await tx<Array<{ id: string }>>`
+    insert into private.notification_deliveries (event_id, telegram_user_id, chat_id)
+    select ${event.id}, telegram_user_id, chat_id
+    from private.telegram_users
+    where notifications_enabled and not is_blocked
+    on conflict (event_id, chat_id) do nothing
+    returning id
+  `;
+  return queued.length;
+}
 
 function cleanText(value: string | undefined, max: number) {
   const clean = value?.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
@@ -234,6 +300,12 @@ export async function getTelegramNotificationProduct(shopProductId: string) {
   const [row] = await database()<Array<Omit<TelegramNotificationProduct, "sell_price"> & { sell_price: string | number }>>`
     select shop_product.id, shop_product.name, shop_product.slug, shop_product.sell_price,
       case
+        when shop_product.fulfillment_mode = 'LOCAL_INVENTORY' then
+          case when exists (
+            select 1 from private.product_inventory_items inventory
+            where inventory.shop_product_id = shop_product.id
+              and inventory.status = 'AVAILABLE'
+          ) then 'AVAILABLE' else 'OUT_OF_STOCK' end
         when lower(coalesce(provider_product.raw_data->>'api_enabled', 'true')) = 'false' then 'DISABLED'
         when not provider_product.is_active then 'OUT_OF_STOCK'
         when coalesce(
@@ -250,7 +322,34 @@ export async function getTelegramNotificationProduct(shopProductId: string) {
         )) = 'false' then 'OUT_OF_STOCK'
         when shop_product.is_active then 'AVAILABLE'
         else 'DISABLED'
-      end as stock_status
+      end as stock_status,
+      case
+        when shop_product.fulfillment_mode = 'LOCAL_INVENTORY' then (
+          select count(*)::int from private.product_inventory_items inventory
+          where inventory.shop_product_id = shop_product.id
+            and inventory.status = 'AVAILABLE'
+        )
+        when coalesce(
+          provider_product.raw_data->>'stock', provider_product.raw_data->>'quantity',
+          provider_product.raw_data->'stats'->>'available', provider_product.raw_data->>'available', ''
+        ) ~ '^-?[0-9]+([.][0-9]+)?$' then coalesce(
+          provider_product.raw_data->>'stock', provider_product.raw_data->>'quantity',
+          provider_product.raw_data->'stats'->>'available', provider_product.raw_data->>'available'
+        )::numeric
+        else null
+      end as stock_quantity,
+      case
+        when shop_product.fulfillment_mode = 'LOCAL_INVENTORY' then true
+        when coalesce(
+          provider_product.raw_data->>'stock', provider_product.raw_data->>'quantity',
+          provider_product.raw_data->'stats'->>'available', provider_product.raw_data->>'available', ''
+        ) ~ '^-?[0-9]+([.][0-9]+)?$' then true
+        when lower(coalesce(
+          provider_product.raw_data->>'inStock', provider_product.raw_data->>'in_stock',
+          provider_product.raw_data->>'available', ''
+        )) in ('true', 'false') then true
+        else false
+      end as stock_known
     from public.shop_products shop_product
     join private.provider_products provider_product on provider_product.id = shop_product.provider_product_id
     where shop_product.id = ${shopProductId}
@@ -258,7 +357,11 @@ export async function getTelegramNotificationProduct(shopProductId: string) {
       and coalesce((to_jsonb(shop_product)->>'show_on_telegram')::boolean, false)
     limit 1
   `;
-  return row ? { ...row, sell_price: Number(row.sell_price) } : null;
+  return row ? {
+    ...row,
+    sell_price: Number(row.sell_price),
+    stock_quantity: row.stock_quantity == null ? null : Number(row.stock_quantity),
+  } : null;
 }
 
 export async function getTelegramAdminStats(): Promise<TelegramAdminStats> {
@@ -350,5 +453,150 @@ export async function enqueueTelegramBroadcast(input: {
       sql: tx,
     });
     return { eventId: event.id, recipientCount };
+  });
+}
+
+export type TelegramProductPromotionQueueResult = {
+  queued: boolean;
+  recipientCount: number;
+  productId: string | null;
+  reason: "QUEUED" | "NOT_DUE" | "NO_PRODUCT" | "LOCKED";
+};
+
+export async function enqueueScheduledTelegramProductPromotion(
+  scheduleSlot: string,
+): Promise<TelegramProductPromotionQueueResult> {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:slot-[12]-of-[12]$/.test(scheduleSlot)) {
+    throw new Error("INVALID_TELEGRAM_PROMOTION_SLOT");
+  }
+  const dedupeKey = `auto-product-promotion:${scheduleSlot}`;
+
+  return withTransaction(async (tx) => {
+    const [lock] = await tx<Array<{ acquired: boolean }>>`
+      select pg_try_advisory_xact_lock(hashtext('telegram:auto-product-promotion')) as acquired
+    `;
+    if (!lock?.acquired) {
+      return { queued: false, recipientCount: 0, productId: null, reason: "LOCKED" };
+    }
+
+    const [existing] = await tx<Array<{ shop_product_id: string | null }>>`
+      select shop_product_id
+      from private.notification_events
+      where dedupe_key = ${dedupeKey}
+      limit 1
+    `;
+    if (existing) {
+      return {
+        queued: false,
+        recipientCount: 0,
+        productId: existing.shop_product_id,
+        reason: "NOT_DUE",
+      };
+    }
+
+    const [latest] = await tx<Array<{
+      shop_product_id: string | null;
+    }>>`
+      select shop_product_id
+      from private.notification_events
+      where event_type = 'ADMIN_BROADCAST'
+        and payload->>'kind' = 'AUTO_PRODUCT_PROMOTION'
+      order by created_at desc
+      limit 1
+    `;
+
+    const [product] = await tx<Array<{ id: string }>>`
+      select shop_product.id
+      from public.shop_products shop_product
+      join private.provider_products provider_product
+        on provider_product.id = shop_product.provider_product_id
+      join private.providers provider on provider.id = provider_product.provider_id
+      left join lateral (
+        select max(event.created_at) as last_promoted_at
+        from private.notification_events event
+        where event.event_type = 'ADMIN_BROADCAST'
+          and event.payload->>'kind' = 'AUTO_PRODUCT_PROMOTION'
+          and event.shop_product_id = shop_product.id
+      ) promotion on true
+      where shop_product.is_active
+        and coalesce((to_jsonb(shop_product)->>'show_on_telegram')::boolean, false)
+        and provider_product.is_active
+        and provider_product.archived_at is null
+        and provider.is_active
+        and provider.archived_at is null
+        and coalesce(provider.code, '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO')
+        and (
+          (shop_product.fulfillment_mode = 'LOCAL_INVENTORY' and exists (
+            select 1 from private.product_inventory_items inventory
+            where inventory.shop_product_id = shop_product.id
+              and inventory.status = 'AVAILABLE'
+          ))
+          or
+          (shop_product.fulfillment_mode is distinct from 'LOCAL_INVENTORY'
+            and lower(coalesce(provider_product.raw_data->>'api_enabled', 'true')) <> 'false'
+            and not (
+              coalesce(
+                provider_product.raw_data->>'stock', provider_product.raw_data->>'quantity',
+                provider_product.raw_data->'stats'->>'available', provider_product.raw_data->>'available', ''
+              ) ~ '^-?[0-9]+([.][0-9]+)?$'
+              and coalesce(
+                provider_product.raw_data->>'stock', provider_product.raw_data->>'quantity',
+                provider_product.raw_data->'stats'->>'available', provider_product.raw_data->>'available'
+              )::numeric <= 0
+            )
+            and lower(coalesce(
+              provider_product.raw_data->>'inStock', provider_product.raw_data->>'in_stock',
+              provider_product.raw_data->>'available', 'true'
+            )) <> 'false')
+        )
+      order by
+        case when shop_product.id = ${latest?.shop_product_id ?? null} then 1 else 0 end,
+        promotion.last_promoted_at asc nulls first,
+        lower(shop_product.name),
+        shop_product.id
+      limit 1
+    `;
+    if (!product) {
+      return { queued: false, recipientCount: 0, productId: null, reason: "NO_PRODUCT" };
+    }
+
+    const [event] = await tx<Array<{ id: string }>>`
+      insert into private.notification_events (
+        event_type, shop_product_id, dedupe_key, payload
+      ) values (
+        'ADMIN_BROADCAST', ${product.id}, ${dedupeKey},
+        ${tx.json({
+          kind: "AUTO_PRODUCT_PROMOTION",
+          source: "SCHEDULED_ROTATION",
+          scheduleSlot,
+        })}
+      )
+      on conflict (dedupe_key) do nothing
+      returning id
+    `;
+    if (!event) {
+      return {
+        queued: false,
+        recipientCount: 0,
+        productId: product.id,
+        reason: "NOT_DUE",
+      };
+    }
+
+    const queued = await tx<Array<{ id: string }>>`
+      insert into private.notification_deliveries (event_id, telegram_user_id, chat_id)
+      select ${event.id}, telegram_user_id, chat_id
+      from private.telegram_users
+      where notifications_enabled and not is_blocked
+      on conflict (event_id, chat_id) do nothing
+      returning id
+    `;
+
+    return {
+      queued: true,
+      recipientCount: queued.length,
+      productId: product.id,
+      reason: "QUEUED",
+    };
   });
 }

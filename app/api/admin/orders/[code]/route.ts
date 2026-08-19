@@ -9,7 +9,7 @@ import { encryptDeliveryData } from "@/lib/security/crypto";
 import { clientAddress, enforceRequestBodyLimit } from "@/lib/security/request";
 import { writeAuditLog } from "@/lib/security/audit";
 import { isWarrantyPolicy } from "@/lib/warranty";
-import type { Order, OrderStatus } from "@/types";
+import type { FulfillmentType, Order, OrderStatus } from "@/types";
 import { createOriginalFulfillmentRecord } from "@/lib/services/order-fulfillment-records";
 import { releaseVoucherForOrderInTransaction } from "@/lib/services/voucher-service";
 
@@ -26,7 +26,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3
 type OrderSource = {
   cost_price: number | string;
   external_product_id: string;
-  fulfillment_type: "API" | "MANUAL";
+  fulfillment_type: FulfillmentType;
   product_name: string;
   provider_code: string;
   provider_id: string;
@@ -112,16 +112,25 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ co
         [nextSource] = await tx<OrderSource[]>`
           select sp.id as shop_product_id, sp.name as product_name,
             pp.id as provider_product_id, pp.provider_id, pp.external_product_id, pp.cost_price,
-            p.code as provider_code,
-            case when p.type = 'MANUAL' or coalesce(pp.raw_data->>'fulfillment_type', 'API') = 'MANUAL'
-              then 'MANUAL' else 'API' end as fulfillment_type
+            case when sp.fulfillment_mode = 'LOCAL_INVENTORY' then 'LOCAL_INVENTORY'
+              else p.code end as provider_code,
+            coalesce(
+              sp.fulfillment_mode,
+              case when p.type = 'MANUAL' or coalesce(pp.raw_data->>'fulfillment_type', 'API') = 'MANUAL'
+                then 'MANUAL' else 'API' end
+            ) as fulfillment_type
           from public.shop_products sp
           join private.provider_products pp on pp.id = sp.provider_product_id
           join private.providers p on p.id = pp.provider_id
           where sp.id = ${sourceShopProductId}
-            and pp.is_active = true and pp.archived_at is null
-            and p.is_active = true and p.archived_at is null
-            and (not (pp.raw_data ? 'stock') or coalesce((pp.raw_data->>'stock')::numeric, 0) > 0)
+            and (
+              sp.fulfillment_mode = 'LOCAL_INVENTORY'
+              or (
+                pp.is_active = true and pp.archived_at is null
+                and p.is_active = true and p.archived_at is null
+                and (not (pp.raw_data ? 'stock') or coalesce((pp.raw_data->>'stock')::numeric, 0) > 0)
+              )
+            )
           for update of sp, pp, p
         `;
         if (!nextSource) throw new Error("SOURCE_PRODUCT_UNAVAILABLE");

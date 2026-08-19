@@ -1,8 +1,19 @@
 import "server-only";
-import type { InlineKeyboardMarkup, TelegramApiResponse, TelegramMessage } from "./types";
+import type {
+  InlineKeyboardMarkup,
+  TelegramApiResponse,
+  TelegramMessage,
+  TelegramReplyMarkup,
+} from "./types";
 
 type TelegramMessageOptions = {
+  replyMarkup?: TelegramReplyMarkup;
+  parseMode?: "HTML";
+};
+
+type TelegramEditMessageOptions = {
   replyMarkup?: InlineKeyboardMarkup;
+  parseMode?: "HTML";
 };
 
 type TelegramPhotoOptions = TelegramMessageOptions & { filename?: string };
@@ -83,6 +94,7 @@ export function sendTelegramMessage(
   return telegramRequest<TelegramMessage>("sendMessage", {
     chat_id: chatId,
     text,
+    ...(options.parseMode ? { parse_mode: options.parseMode } : {}),
     ...(options.replyMarkup ? { reply_markup: options.replyMarkup } : {}),
   });
 }
@@ -98,21 +110,57 @@ export function sendTelegramPhoto(
   body.set("caption", caption.slice(0, 1024));
   body.set("photo", new Blob([new Uint8Array(photo)], { type: "image/png" }), options.filename ?? "payos-qr.png");
   if (options.replyMarkup) body.set("reply_markup", JSON.stringify(options.replyMarkup));
+  if (options.parseMode) body.set("parse_mode", options.parseMode);
   return telegramMultipartRequest<TelegramMessage>("sendPhoto", body);
 }
 
-export function editTelegramMessage(
+export function editTelegramMessageText(
   chatId: number,
   messageId: number,
   text: string,
-  options: TelegramMessageOptions = {},
+  options: TelegramEditMessageOptions = {},
 ) {
   return telegramRequest<TelegramMessage>("editMessageText", {
     chat_id: chatId,
     message_id: messageId,
     text,
+    ...(options.parseMode ? { parse_mode: options.parseMode } : {}),
     ...(options.replyMarkup ? { reply_markup: options.replyMarkup } : {}),
   });
+}
+
+export function editTelegramMessageCaption(
+  chatId: number,
+  messageId: number,
+  caption: string,
+  options: TelegramEditMessageOptions = {},
+) {
+  return telegramRequest<TelegramMessage>("editMessageCaption", {
+    chat_id: chatId,
+    message_id: messageId,
+    caption: caption.slice(0, 1024),
+    ...(options.parseMode ? { parse_mode: options.parseMode } : {}),
+    ...(options.replyMarkup ? { reply_markup: options.replyMarkup } : {}),
+  });
+}
+
+export function editTelegramMessageReplyMarkup(
+  chatId: number,
+  messageId: number,
+  replyMarkup: InlineKeyboardMarkup,
+) {
+  return telegramRequest<TelegramMessage>("editMessageReplyMarkup", {
+    chat_id: chatId,
+    message_id: messageId,
+    reply_markup: replyMarkup,
+  });
+}
+
+export const editTelegramMessage = editTelegramMessageText;
+
+export function isTelegramMessageNotModifiedError(error: unknown) {
+  return error instanceof TelegramApiError
+    && error.telegramDescription?.toLowerCase().includes("message is not modified") === true;
 }
 
 export function answerCallbackQuery(callbackQueryId: string, text?: string) {

@@ -1,6 +1,11 @@
 import type { FulfillmentType } from "./products";
 
 export type { AdminCustomerSummary, AdminOrderSummary } from "./admin";
+export type {
+  InventoryImportError, InventoryImportResult, InventoryItemStatus,
+  ProductInventoryItem, ProductInventoryItemDetail, ProductInventoryReveal,
+  ProductInventoryStats,
+} from "./inventory";
 export type { Provider, ProviderProduct, ProviderSupportChannel, ProviderSupportContact, ProviderType } from "./providers";
 export type {
   AdminProductListCounts, AdminProductListQuery, AdminProductListResult,
@@ -16,7 +21,9 @@ export type {
   PublicSupportCaseEvent, SupportCase, SupportCaseActorType, SupportCaseEvent,
   SupportCaseEventType, SupportCaseIssueType, SupportCaseRequestKind,
   SupportCaseResolutionType, SupportCaseStatus, SupportCaseVisibility,
-  SupportCaseReplacement, SupportCaseReplacementStatus, ReplacementSourceProduct,
+  SupportCaseReplacement, SupportCaseReplacementStatus, SupportCaseReplacementSourceType,
+  InventoryReplacementSelectionStrategy, LocalInventoryReplacementOption,
+  LocalInventoryReplacementOptions, ReplacementSourceProduct,
   WarrantyEligibility, WarrantyEligibilityStatus,
 } from "./support";
 export {
@@ -100,6 +107,7 @@ export type Order = {
   payos_account_number?: string | null;
   payos_account_name?: string | null;
   payos_description?: string | null;
+  payment_expires_at?: string | null;
   paid_amount: number | null;
   paid_at: string | null;
   payment_raw: Record<string, unknown> | null;
@@ -162,6 +170,7 @@ export type PublicOrder = {
   payos_order_code: number | null;
   payos_checkout_url: string | null;
   payos_qr_code: string | null;
+  payment_expires_at?: string | null;
   paid_amount: number | null;
   paid_at: string | null;
   delivery_data: Record<string, unknown> | null;

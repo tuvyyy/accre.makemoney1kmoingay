@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { requireAdminApi } from "@/lib/api-auth";
 import { getAdminProductById, getAdminProductsPage } from "@/lib/db/admin-products";
 import { parseMoneyInput } from "@/lib/money";
@@ -7,9 +7,22 @@ import { randomUUID } from "node:crypto";
 import { isWarrantyPolicy } from "@/lib/warranty";
 import { getAdminSession } from "@/lib/auth/session";
 import { writeAuditLog } from "@/lib/security/audit";
+import { enqueueTelegramProductPublishedNotification } from "@/lib/db/telegram-notifications";
 import type { AdminProductListStatus, AdminProductView } from "@/types/products";
+import type { FulfillmentType } from "@/types/products";
 
 export const dynamic = "force-dynamic";
+
+function scheduleTelegramNotificationWorker() {
+  after(async () => {
+    try {
+      const { processTelegramNotificationBatch } = await import("@/lib/telegram/notifications");
+      await processTelegramNotificationBatch(25);
+    } catch (error) {
+      console.error("Telegram product notification worker failed", error);
+    }
+  });
+}
 
 export async function GET(request: Request) {
   const authError = await requireAdminApi(request);
@@ -101,7 +114,7 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null) as {
     compare_at_price?: number | string | null; cost_price?: number | string; description?: string | null; is_active?: boolean;
     name?: string; sell_price?: number | string; show_on_telegram?: boolean; show_on_web?: boolean; support_level?: string | null;
-    warranty_policy?: string | null;
+    warranty_policy?: string | null; fulfillment_mode?: FulfillmentType;
   } | null;
   const name = body?.name?.trim() ?? "";
   const hasSellPrice = body?.sell_price !== undefined && body.sell_price !== "";
@@ -122,9 +135,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ message: "Chính sách bảo hành không hợp lệ", ok: false }, { status: 400 });
   }
   const externalId = `OWN-${randomUUID()}`;
+  const fulfillmentMode = body?.fulfillment_mode ?? "MANUAL";
+  if (!["API", "LOCAL_INVENTORY", "MANUAL"].includes(fulfillmentMode)) {
+    return NextResponse.json({ message: "Cách giao hàng không hợp lệ", ok: false }, { status: 400 });
+  }
 
   try {
-    const productId = await withTransaction(async (tx) => {
+    const created = await withTransaction(async (tx) => {
       const [provider] = await tx<{ id: string }[]>`
         insert into private.providers (name, code, type, description, is_active)
         values ('Kho của tôi', 'OWN_STORE', 'MANUAL', 'Sản phẩm do shop tự quản lý thủ công.', true)
@@ -139,13 +156,13 @@ export async function POST(request: Request) {
       const comparePriceSupported = await supportsCompareAtPrice(tx);
       const [shopProduct] = comparePriceSupported
         ? await tx<{ id: string }[]>`
-            insert into public.shop_products (provider_product_id, slug, name, sell_price, compare_at_price, description, warranty_policy, support_level, is_active, show_on_web, show_on_telegram)
-            values (${providerProduct.id}, ${ownProductSlug(name, externalId)}, ${name}, ${sellPrice}, ${compareAtPrice}, ${body?.description ?? null}, ${body?.warranty_policy ?? null}, ${body?.support_level ?? "STANDARD"}, ${body?.is_active !== false}, ${body?.show_on_web !== false}, ${body?.show_on_telegram === true})
+            insert into public.shop_products (provider_product_id, slug, name, sell_price, compare_at_price, description, warranty_policy, support_level, is_active, show_on_web, show_on_telegram, fulfillment_mode)
+            values (${providerProduct.id}, ${ownProductSlug(name, externalId)}, ${name}, ${sellPrice}, ${compareAtPrice}, ${body?.description ?? null}, ${body?.warranty_policy ?? null}, ${body?.support_level ?? "STANDARD"}, ${body?.is_active !== false}, ${body?.show_on_web !== false}, ${body?.show_on_telegram === true}, ${fulfillmentMode})
             returning id
           `
         : await tx<{ id: string }[]>`
-            insert into public.shop_products (provider_product_id, slug, name, sell_price, description, warranty_policy, support_level, is_active, show_on_web, show_on_telegram)
-            values (${providerProduct.id}, ${ownProductSlug(name, externalId)}, ${name}, ${sellPrice}, ${body?.description ?? null}, ${body?.warranty_policy ?? null}, ${body?.support_level ?? "STANDARD"}, ${body?.is_active !== false}, ${body?.show_on_web !== false}, ${body?.show_on_telegram === true})
+            insert into public.shop_products (provider_product_id, slug, name, sell_price, description, warranty_policy, support_level, is_active, show_on_web, show_on_telegram, fulfillment_mode)
+            values (${providerProduct.id}, ${ownProductSlug(name, externalId)}, ${name}, ${sellPrice}, ${body?.description ?? null}, ${body?.warranty_policy ?? null}, ${body?.support_level ?? "STANDARD"}, ${body?.is_active !== false}, ${body?.show_on_web !== false}, ${body?.show_on_telegram === true}, ${fulfillmentMode})
             returning id
           `;
       await bumpCatalogRevision(tx);
@@ -154,11 +171,13 @@ export async function POST(request: Request) {
         authSessionId: session?.sessionId, outcome: "SUCCESS", entityType: "PRODUCT",
         entityId: shopProduct.id, metadata: { providerCode: "OWN_STORE" }, sql: tx,
       });
-      return shopProduct.id;
+      const notificationCount = await enqueueTelegramProductPublishedNotification(tx, shopProduct.id);
+      return { notificationCount, productId: shopProduct.id };
     });
-    const product = await getAdminProductById(productId);
+    if (created.notificationCount > 0) scheduleTelegramNotificationWorker();
+    const product = await getAdminProductById(created.productId);
     return NextResponse.json(
-      { data: { product, product_id: productId }, ok: true },
+      { data: { product, product_id: created.productId }, ok: true },
       { headers: { "Cache-Control": "no-store, max-age=0" }, status: 201 },
     );
   } catch (error) {
@@ -235,6 +254,7 @@ export async function PATCH(request: Request) {
     show_on_web?: boolean;
     support_level?: string | null;
     warranty_policy?: string | null;
+    fulfillment_mode?: FulfillmentType | null;
   };
 
   if (Array.isArray(body.product_ids) && body.product_ids.length > 0) {
@@ -379,6 +399,13 @@ export async function PATCH(request: Request) {
     shopProductPatch.support_level = body.support_level;
   }
 
+  if ("fulfillment_mode" in body) {
+    if (body.fulfillment_mode == null || !["API", "LOCAL_INVENTORY", "MANUAL"].includes(body.fulfillment_mode)) {
+      return NextResponse.json({ message: "Cách giao hàng không hợp lệ", ok: false }, { status: 400 });
+    }
+    shopProductPatch.fulfillment_mode = body.fulfillment_mode;
+  }
+
   if (typeof body.is_active === "boolean") {
     shopProductPatch.is_active = body.is_active;
   }
@@ -391,15 +418,16 @@ export async function PATCH(request: Request) {
     shopProductPatch.show_on_telegram = body.show_on_telegram;
   }
 
+  let telegramNotificationCount = 0;
   try {
     await withTransaction(async (tx) => {
       const [auditBefore] = await tx<{
         name: string; sell_price: number; compare_at_price: number | null;
         warranty_policy: string | null; support_level: string | null; is_active: boolean;
-        show_on_web: boolean; show_on_telegram: boolean;
+        show_on_web: boolean; show_on_telegram: boolean; fulfillment_mode: FulfillmentType | null;
       }[]>`
         select name, sell_price, compare_at_price, warranty_policy, support_level, is_active,
-          show_on_web, show_on_telegram
+          show_on_web, show_on_telegram, fulfillment_mode
         from public.shop_products where id = ${productId} for update
       `;
       if (!auditBefore) throw new Error("PRODUCT_NOT_FOUND");
@@ -446,10 +474,10 @@ export async function PATCH(request: Request) {
       const [auditAfter] = await tx<{
         name: string; sell_price: number; compare_at_price: number | null;
         warranty_policy: string | null; support_level: string | null; is_active: boolean;
-        show_on_web: boolean; show_on_telegram: boolean;
+        show_on_web: boolean; show_on_telegram: boolean; fulfillment_mode: FulfillmentType | null;
       }[]>`
         select name, sell_price, compare_at_price, warranty_policy, support_level, is_active,
-          show_on_web, show_on_telegram
+          show_on_web, show_on_telegram, fulfillment_mode
         from public.shop_products where id = ${productId}
       `;
       const changedFields = [
@@ -461,11 +489,19 @@ export async function PATCH(request: Request) {
         authSessionId: session?.sessionId, outcome: "SUCCESS", entityType: "PRODUCT", entityId: productId,
         metadata: { changedFields, before: auditBefore, after: auditAfter }, sql: tx,
       });
+      const becameVisibleOnTelegram = auditAfter?.is_active === true
+        && auditAfter.show_on_telegram === true
+        && !(auditBefore.is_active && auditBefore.show_on_telegram);
+      if (becameVisibleOnTelegram) {
+        telegramNotificationCount = await enqueueTelegramProductPublishedNotification(tx, productId);
+      }
     });
   } catch (error) {
     const ownOnly = error instanceof Error && error.message === "OWN_STORE_PRODUCT_REQUIRED";
     return NextResponse.json({ message: ownOnly ? "Chỉ được sửa giá vốn của Kho của tôi" : error instanceof Error ? error.message : "Update failed", ok: false }, { status: ownOnly ? 403 : 500 });
   }
+
+  if (telegramNotificationCount > 0) scheduleTelegramNotificationWorker();
 
   return NextResponse.json({ ok: true });
 }

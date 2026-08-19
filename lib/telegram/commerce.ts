@@ -21,6 +21,7 @@ import { getTelegramDeliveryForUser } from "./delivery";
 import type { InlineKeyboardMarkup, TelegramUser } from "./types";
 import {
   backToProductsKeyboard,
+  deliveredOrderKeyboard,
   mainMenuKeyboard,
   orderActionsKeyboard,
   ordersKeyboard,
@@ -29,6 +30,7 @@ import {
 import {
   checkoutExpiredMessage,
   checkoutProcessingMessage,
+  deliveredOrderMessage,
   formatTelegramVnd,
   orderDetailMessage,
   ordersMessage,
@@ -38,12 +40,14 @@ import {
 } from "./messages";
 import { isTelegramProductPurchasable, resolveTelegramProduct } from "./products";
 import { renderTelegramPaymentQr } from "./payment-qr";
+import { escapeTelegramHtml } from "./formatting";
 
 export type TelegramCommerceView = {
   text: string;
   replyMarkup: InlineKeyboardMarkup;
   photo?: Buffer;
   fallbackReplyMarkup?: InlineKeyboardMarkup;
+  parseMode?: "HTML";
 };
 
 export type TelegramCommerceDependencies = {
@@ -103,6 +107,7 @@ function awaitingPayment(order: TelegramOrderView) {
 function orderView(order: TelegramOrderView, paymentChecked = false): TelegramCommerceView {
   return {
     text: orderDetailMessage(order, paymentChecked),
+    parseMode: "HTML",
     replyMarkup: orderActionsKeyboard({
       orderCode: order.order_code,
       paymentUrl: order.payos_checkout_url,
@@ -113,17 +118,18 @@ function orderView(order: TelegramOrderView, paymentChecked = false): TelegramCo
 
 function paymentInstructionMessage(order: TelegramOrderView) {
   return [
-    "💳 QUÉT QR ĐỂ THANH TOÁN",
+    "💳 <b>QUÉT QR ĐỂ THANH TOÁN</b>",
     "",
-    `Mã đơn: ${order.order_code}`,
-    `Sản phẩm: ${order.product_name}`,
-    `Số tiền: ${formatTelegramVnd(order.sell_price)}`,
-    order.payos_bank_code ? `Ngân hàng: ${order.payos_bank_code}` : null,
-    order.payos_account_number ? `Số tài khoản: ${order.payos_account_number}` : null,
-    order.payos_account_name ? `Chủ tài khoản: ${order.payos_account_name}` : null,
-    `Nội dung: ${order.payos_description ?? order.order_code}`,
+    `<b>Mã đơn:</b> <code>${escapeTelegramHtml(order.order_code)}</code>`,
+    `<b>Sản phẩm:</b> ${escapeTelegramHtml(order.product_name)}`,
+    `<b>Số tiền:</b> <b>${formatTelegramVnd(order.sell_price)}</b>`,
+    order.payos_bank_code ? `<b>Ngân hàng:</b> <code>${escapeTelegramHtml(order.payos_bank_code)}</code>` : null,
+    order.payos_account_number ? `<b>Số tài khoản:</b> <code>${escapeTelegramHtml(order.payos_account_number)}</code>` : null,
+    order.payos_account_name ? `<b>Chủ tài khoản:</b> ${escapeTelegramHtml(order.payos_account_name)}` : null,
+    `<b>Nội dung:</b> <code>${escapeTelegramHtml(order.payos_description ?? order.order_code)}</code>`,
     "",
-    "Vui lòng chuyển đúng số tiền và nội dung. Hệ thống chỉ xác nhận sau khi PayOS ghi nhận giao dịch.",
+    "⏱ Mã QR có hiệu lực trong <b>3 phút</b>.",
+    "Vui lòng chuyển đúng <b>số tiền</b> và <b>nội dung</b>. Bot sẽ tự động xác nhận giao dịch.",
   ].filter((line): line is string => line !== null).join("\n");
 }
 
@@ -156,7 +162,7 @@ async function ensurePaymentView(
   order: TelegramOrderView,
   telegramUserId: number,
   deps: TelegramCommerceDependencies,
-) {
+): Promise<TelegramCommerceView> {
   if (!awaitingPayment(order)) return orderView(order);
   let paymentInfo: Awaited<ReturnType<typeof createPayOSPaymentForOrder>> | null = null;
   try {
@@ -166,7 +172,7 @@ async function ensurePaymentView(
     if (current.payos_qr_code || current.payos_checkout_url) {
       const photo = await renderTelegramPaymentQr(current.payos_qr_code).catch(() => null);
       if (photo) return {
-        text: paymentInstructionMessage(current), photo,
+        text: paymentInstructionMessage(current), photo, parseMode: "HTML",
         replyMarkup: orderActionsKeyboard({ orderCode: current.order_code, paymentUrl: current.payos_checkout_url, awaitingPayment: true }),
         fallbackReplyMarkup: orderActionsKeyboard({ orderCode: current.order_code, paymentUrl: current.payos_checkout_url, awaitingPayment: true, showPaymentFallback: true }),
       };
@@ -174,6 +180,7 @@ async function ensurePaymentView(
     }
     return {
       text: paymentLinkFailureMessage(current),
+      parseMode: "HTML",
       replyMarkup: orderActionsKeyboard({
         orderCode: current.order_code,
         paymentUrl: current.payos_checkout_url,
@@ -190,7 +197,7 @@ async function ensurePaymentView(
     };
   }
   return {
-    text: paymentInstructionMessage(current), photo,
+    text: paymentInstructionMessage(current), photo, parseMode: "HTML",
     replyMarkup: orderActionsKeyboard({ orderCode: current.order_code, paymentUrl: paymentInfo.checkoutUrl, awaitingPayment: true }),
     fallbackReplyMarkup: orderActionsKeyboard({ orderCode: current.order_code, paymentUrl: paymentInfo.checkoutUrl, awaitingPayment: true, showPaymentFallback: true }),
   };
@@ -219,6 +226,7 @@ export async function beginTelegramPurchase(input: {
   return {
     text: purchaseConfirmationMessage(product),
     replyMarkup: purchaseConfirmationKeyboard(checkout.id),
+    parseMode: "HTML",
   };
 }
 
@@ -311,7 +319,7 @@ export async function getTelegramOrdersView(
 ): Promise<TelegramCommerceView> {
   const deps = dependencies(overrides);
   const orders = await deps.getOrdersForUser(user.id, 10);
-  return { text: ordersMessage(orders), replyMarkup: ordersKeyboard(orders) };
+  return { text: ordersMessage(orders), replyMarkup: ordersKeyboard(orders), parseMode: "HTML" };
 }
 
 export async function getTelegramOrderView(input: {
@@ -330,12 +338,13 @@ export async function getTelegramOrderView(input: {
     });
     if (delivery.state === "DELIVERED") {
       return {
-        text: `${orderDetailMessage(order)}\n\nThông tin nhận hàng:\n${delivery.text}`,
-        replyMarkup: orderActionsKeyboard({
+        text: deliveredOrderMessage({
           orderCode: order.order_code,
-          paymentUrl: order.payos_checkout_url,
-          awaitingPayment: false,
+          productName: order.product_name,
+          deliveryText: delivery.text,
         }),
+        replyMarkup: deliveredOrderKeyboard(),
+        parseMode: "HTML",
       };
     }
   }

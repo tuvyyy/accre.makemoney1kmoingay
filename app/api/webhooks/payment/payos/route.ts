@@ -1,9 +1,30 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import {
   verifyPayOSWebhook,
 } from "@/lib/payments/payos-service";
 import { enforceRequestBodyLimit } from "@/lib/security/request";
 import { confirmPaymentAndCreateFulfillmentJob } from "@/lib/services/payment-processing-service";
+import { processFulfillmentJob } from "@/lib/services/fulfillment-job-service";
+import { processTelegramNotificationBatch } from "@/lib/telegram/notifications";
+
+function schedulePostPaymentWork(result: Awaited<ReturnType<typeof confirmPaymentAndCreateFulfillmentJob>>) {
+  if (!result.ok || result.status !== "MATCHED") return;
+
+  after(async () => {
+    try {
+      if (result.fulfillmentJob?.id) {
+        await processFulfillmentJob(result.fulfillmentJob.id, "PAYOS_WEBHOOK_KICK");
+      }
+      await processTelegramNotificationBatch(10);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "UNKNOWN_ERROR";
+      console.error("payOS post-commit queue kick failed", {
+        orderCode: result.orderCode,
+        error: message.slice(0, 160),
+      });
+    }
+  });
+}
 
 export async function POST(request: Request) {
   const tooLarge = enforceRequestBodyLimit(request, 64 * 1024);
@@ -42,6 +63,8 @@ export async function POST(request: Request) {
       transactionId: verifiedData.reference,
       verifiedPayOSData: verifiedData,
     });
+
+    schedulePostPaymentWork(result);
 
     return NextResponse.json({
       ok: true,

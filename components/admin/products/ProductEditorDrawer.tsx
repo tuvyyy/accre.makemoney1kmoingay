@@ -12,10 +12,11 @@ import type { Provider } from "@/types/providers";
 import { hasKnownProductCost, productProviderCode, productProviderName, productStockText } from "./product-helpers";
 import { ShopProductPanel, type ProductDraft } from "./ShopProductPanel";
 import { SourceProductPanel } from "./SourceProductPanel";
+import { ProductInventoryManager } from "./ProductInventoryManager";
 
 const emptyDraft: ProductDraft = {
   compareAtPrice: "", description: "", isActive: true, name: "", sellPrice: "",
-  showOnTelegram: false, showOnWeb: true, supportLevel: "STANDARD", warrantyPolicy: "Không bảo hành",
+  showOnTelegram: false, showOnWeb: true, supportLevel: "STANDARD", warrantyPolicy: "Không bảo hành", fulfillmentMode: "MANUAL",
 };
 
 function draftFromProduct(product: Product): ProductDraft {
@@ -29,6 +30,7 @@ function draftFromProduct(product: Product): ProductDraft {
     showOnWeb: product.show_on_web !== false,
     supportLevel: product.support_level ?? "",
     warrantyPolicy: normalizeWarrantyPolicy(product.warranty_policy),
+    fulfillmentMode: product.fulfillment_mode ?? product.fulfillment_type ?? "API",
   };
 }
 
@@ -51,6 +53,7 @@ export function ProductEditorDrawer({
   const [tab, setTab] = useState(initialTab);
   const [busy, setBusy] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
+  const [inventoryOpen, setInventoryOpen] = useState(false);
   const requestId = useRef(0);
   const dirty = JSON.stringify(draft) !== JSON.stringify(initialDraft);
   const displayProduct = detail ?? product;
@@ -105,6 +108,7 @@ export function ProductEditorDrawer({
       show_on_web: draft.showOnWeb,
       support_level: draft.supportLevel.trim() || null,
       warranty_policy: draft.warrantyPolicy.trim() || null,
+      fulfillment_mode: draft.fulfillmentMode,
       ...(mode === "EDIT" && product ? { product_id: product.id } : {}),
     };
     setBusy(true);
@@ -128,7 +132,7 @@ export function ProductEditorDrawer({
 
   return <>
     <button aria-label="Đóng trình chỉnh sửa" className="fixed inset-0 z-[90] bg-slate-950/45" onClick={close} type="button" />
-    <aside aria-modal="true" className="fixed inset-y-0 right-0 z-[100] flex w-full flex-col border-l border-slate-200 bg-white shadow-2xl xl:w-[min(960px,58vw)]" role="dialog">
+    <aside aria-modal="true" className="fixed inset-y-0 right-0 z-[100] flex w-full flex-col border-l border-slate-200 bg-white shadow-2xl xl:w-[min(1180px,76vw)]" role="dialog">
       <header className="shrink-0 border-b border-slate-200 px-5 py-4 sm:px-6"><div className="flex items-start justify-between gap-4"><div><p className="text-[11px] font-bold uppercase tracking-[0.14em] text-emerald-600">{mode === "CREATE" ? "Kho của tôi" : "Cấu hình sản phẩm"}</p><h3 className="mt-0.5 text-lg font-bold text-ink">{mode === "CREATE" ? "Tạo sản phẩm riêng" : "Chỉnh sửa sản phẩm"}</h3></div><button aria-label="Đóng" className="grid h-8 w-8 place-items-center rounded-md text-slate-500 hover:bg-slate-100" onClick={close} type="button"><X size={18} /></button></div>
         {product ? <div className="mt-3 grid gap-x-4 gap-y-2 rounded-md border border-slate-200 bg-slate-50 px-4 py-2.5 sm:grid-cols-[minmax(0,1fr)_repeat(4,minmax(76px,auto))]"><div className="min-w-0"><span className="block text-[10px] font-semibold uppercase text-slate-400">Sản phẩm</span><p className="mt-0.5 truncate text-sm font-bold text-ink" title={product.name}>{product.name}</p></div><div><span className="block text-[10px] font-semibold uppercase text-slate-400">Nguồn</span><strong className="mt-0.5 block truncate text-xs text-slate-700">{productProviderName(product)}</strong></div><div><span className="block text-[10px] font-semibold uppercase text-slate-400">Vốn</span><strong className="mt-0.5 block text-xs text-slate-700">{hasKnownProductCost(product) ? formatCurrency(product.cost_price) : "—"}</strong></div><div><span className="block text-[10px] font-semibold uppercase text-slate-400">Kho</span><strong className="mt-0.5 block text-xs text-slate-700">{productStockText(product)}</strong></div><div><span className="block text-[10px] font-semibold uppercase text-slate-400">Trạng thái</span><strong className={cn("mt-0.5 block text-xs", product.is_active ? "text-emerald-700" : "text-slate-600")}>● {product.is_active ? "Đang bán" : "Đang ẩn"}</strong></div></div> : null}
       </header>
@@ -138,11 +142,12 @@ export function ProductEditorDrawer({
           {displayProduct ? <SourceProductPanel loading={detailLoading} product={displayProduct} provider={provider} /> : null}
         </section>
         <section className={cn("border-l border-slate-200 px-5 py-5 sm:px-6 xl:block", tab !== "SHOP" && "hidden")}>
-          <ShopProductPanel draft={draft} onChange={setDraft} product={product} />
+          <ShopProductPanel draft={draft} onChange={setDraft} onManageInventory={() => setInventoryOpen(true)} product={product} />
         </section>
-      </div> : <section className="mx-auto max-w-2xl px-5 py-6 sm:px-6"><ShopProductPanel draft={draft} onChange={setDraft} product={product} /></section>}</div>
+      </div> : <section className="mx-auto w-full max-w-4xl px-5 py-6 sm:px-6"><ShopProductPanel draft={draft} onChange={setDraft} onManageInventory={() => setInventoryOpen(true)} product={product} /></section>}</div>
       <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-5 py-3 sm:px-6"><p className="text-xs text-slate-400">Các thay đổi chỉ áp dụng sau khi lưu.</p><div className="flex gap-2"><Button className="h-10" disabled={busy} onClick={close} variant="secondary">Hủy</Button><Button className="h-10" disabled={busy || !dirty} onClick={() => void save()}>{busy ? <LoaderCircle className="animate-spin" size={16} /> : <Check size={16} />}{busy ? "Đang lưu…" : "Lưu thay đổi"}</Button></div></footer>
     </aside>
     {confirmClose ? <div className="fixed inset-0 z-[110] grid place-items-center bg-slate-950/20 p-4"><section className="w-full max-w-sm rounded-lg border border-slate-200 bg-white p-4 shadow-xl"><h4 className="font-bold text-ink">Bạn có thay đổi chưa lưu</h4><p className="mt-1 text-sm text-slate-500">Tiếp tục chỉnh sửa hoặc bỏ các thay đổi vừa nhập.</p><div className="mt-4 flex justify-end gap-2"><Button className="h-9" onClick={() => setConfirmClose(false)} variant="secondary">Tiếp tục chỉnh</Button><Button className="h-9" onClick={onClose} variant="danger">Bỏ thay đổi</Button></div></section></div> : null}
+    {inventoryOpen && product ? <ProductInventoryManager onClose={() => setInventoryOpen(false)} productId={product.id} productName={draft.name} /> : null}
   </>;
 }

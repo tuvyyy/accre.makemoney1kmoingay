@@ -30,6 +30,7 @@
     "sync:lehai-premium": "node --env-file=.env.local scripts/sync-lehai-premium.mjs",
     "sync:viotp": "node --env-file=.env.local scripts/sync-viotp.mjs",
     "sync:blackhatworld": "node --env-file=.env.local scripts/sync-blackhatworld.mjs",
+    "telegram:setup": "node --env-file=.env.local scripts/setup-telegram-bot.mjs",
     "audit:provider-prices": "node --env-file=.env.local scripts/audit-provider-prices.mjs"
   },
   "dependencies": {

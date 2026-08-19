@@ -6,6 +6,7 @@ describe("Telegram PayOS QR", () => {
     const image = await renderTelegramPaymentQr("00020101021238570010A000000727012700069704220113TESTACCOUNT0208QRIBFTTA53037045405550005802VN6304ABCD");
     expect(image).toBeInstanceOf(Buffer);
     expect(image?.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+    expect(image?.length).toBeGreaterThan(1_000);
   });
 
   it("rejects empty and oversized payloads", async () => {

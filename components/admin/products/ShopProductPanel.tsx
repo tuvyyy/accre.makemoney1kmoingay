@@ -1,11 +1,13 @@
 "use client";
 
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, PackageOpen } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Input } from "@/components/ui/Input";
 import { moneyInputHint, parseMoneyInput } from "@/lib/money";
 import { cn, formatCurrency } from "@/lib/utils";
 import { WARRANTY_OPTIONS } from "@/lib/warranty";
 import type { Product } from "@/types/products";
+import type { ProductInventoryStats } from "@/types/inventory";
 import { hasKnownProductCost, productAttentionReason } from "./product-helpers";
 import { ProductDescriptionEditor } from "./ProductDescriptionEditor";
 
@@ -13,16 +15,43 @@ export type ProductDraft = {
   compareAtPrice: string; description: string; isActive: boolean; name: string;
   sellPrice: string; showOnTelegram: boolean; showOnWeb: boolean;
   supportLevel: string; warrantyPolicy: string;
+  fulfillmentMode: "API" | "LOCAL_INVENTORY" | "MANUAL";
 };
 
 const selectClass = "h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-ink outline-none focus:border-emerald-500";
 
-export function ShopProductPanel({ draft, onChange, product }: { draft: ProductDraft; onChange: React.Dispatch<React.SetStateAction<ProductDraft>>; product: Product | null }) {
+export function ShopProductPanel({ draft, onChange, onManageInventory, product }: { draft: ProductDraft; onChange: React.Dispatch<React.SetStateAction<ProductDraft>>; onManageInventory?: () => void; product: Product | null }) {
   const sellPrice = parseMoneyInput(draft.sellPrice) ?? 0;
   const cost = hasKnownProductCost(product) ? Number(product?.cost_price) : null;
   const profit = cost == null ? null : sellPrice - cost;
   const margin = cost == null || sellPrice <= 0 ? null : (profit! / sellPrice) * 100;
   const attention = product ? productAttentionReason({ ...product, is_active: draft.isActive, sell_price: sellPrice }) : null;
+  const savedLocalInventory = product?.fulfillment_mode === "LOCAL_INVENTORY";
+  const [inventorySnapshot, setInventorySnapshot] = useState<{
+    productId: string;
+    stats: ProductInventoryStats;
+  } | null>(null);
+  const inventoryStats = product && inventorySnapshot?.productId === product.id
+    ? inventorySnapshot.stats
+    : null;
+
+  useEffect(() => {
+    if (!product || !savedLocalInventory) return;
+    const controller = new AbortController();
+    void fetch(`/api/admin/products/${encodeURIComponent(product.id)}/inventory?page=1&page_size=1`, {
+      cache: "no-store",
+      signal: controller.signal,
+    }).then(async (response) => {
+      const payload = await response.json().catch(() => null) as {
+        data?: { stats?: ProductInventoryStats };
+        ok?: boolean;
+      } | null;
+      if (response.ok && payload?.ok && payload.data?.stats) {
+        setInventorySnapshot({ productId: product.id, stats: payload.data.stats });
+      }
+    }).catch(() => undefined);
+    return () => controller.abort();
+  }, [product, savedLocalInventory]);
   return <div>
     <div className="mb-4 flex items-center justify-between gap-3"><div><h4 className="text-sm font-bold uppercase tracking-wide text-ink">Cấu hình shop</h4><p className="mt-0.5 text-xs text-slate-400">Thông tin khách hàng nhìn thấy</p></div><span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">Có thể chỉnh sửa</span></div>
     {attention ? <div className="mb-4 flex gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs font-semibold leading-5 text-amber-800"><AlertTriangle className="mt-0.5 shrink-0" size={14} />{attention}.</div> : null}
@@ -48,6 +77,12 @@ export function ShopProductPanel({ draft, onChange, product }: { draft: ProductD
           </label>
         </div>
       </fieldset>
+      <section className="border-t border-slate-200 pt-4">
+        <div className="mb-3 flex items-center justify-between gap-3"><div><p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Kho giao hàng</p><p className="mt-1 text-xs text-slate-500">Chọn nguồn dùng để giao sau khi thanh toán.</p></div>{savedLocalInventory && draft.fulfillmentMode === "LOCAL_INVENTORY" && onManageInventory ? <button className="inline-flex h-9 items-center gap-2 rounded-md border border-emerald-700 bg-emerald-600 px-3 text-xs font-bold text-white shadow-sm transition-colors hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40" onClick={onManageInventory} type="button"><PackageOpen aria-hidden="true" size={15} />Quản lý kho</button> : null}</div>
+        <label className="block"><span className="mb-1.5 block text-sm font-semibold text-ink">Cách giao hàng</span><select className={selectClass} onChange={(event) => onChange((value) => ({ ...value, fulfillmentMode: event.target.value as ProductDraft["fulfillmentMode"] }))} value={draft.fulfillmentMode}><option value="API">API nhà cung cấp</option><option value="LOCAL_INVENTORY">Tự động từ kho tài khoản</option><option value="MANUAL">Admin giao thủ công</option></select></label>
+        {draft.fulfillmentMode === "LOCAL_INVENTORY" && savedLocalInventory ? <p className="mt-2 text-xs font-medium text-slate-600">{inventoryStats ? <>Sẵn sàng <strong className="text-emerald-700">{inventoryStats.available}</strong> · Đã giao <strong>{inventoryStats.delivered}</strong> · Tạm khóa <strong>{inventoryStats.disabled}</strong> · Đang giữ <strong>{inventoryStats.reserved}</strong></> : "Đang tải số lượng kho…"}</p> : null}
+        {draft.fulfillmentMode === "LOCAL_INVENTORY" && !savedLocalInventory ? <p className="mt-2 text-xs text-amber-700">Lưu cách giao hàng trước, sau đó mở lại để nhập kho.</p> : null}
+      </section>
       <div className="border-t border-slate-200 pt-4"><div className="mb-1.5 flex items-center justify-between gap-3"><span className="text-sm font-semibold text-ink">Mô tả shop</span><span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Định dạng</span></div><ProductDescriptionEditor onChange={(description) => onChange((value) => ({ ...value, description }))} value={draft.description} /></div>
     </div>
   </div>;

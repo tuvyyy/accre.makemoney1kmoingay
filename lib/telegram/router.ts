@@ -1,13 +1,19 @@
 import "server-only";
-import { getActiveProductsForTelegram, getProductBySlugForTelegram } from "@/lib/db";
+
 import {
-  getTelegramNotificationPreferences,
-  isTelegramProductFollowed,
-  setTelegramNotificationsEnabled,
-  setTelegramProductFollow,
-  upsertTelegramUser,
-} from "@/lib/db/telegram-notifications";
-import { answerCallbackQuery, editTelegramMessage, sendTelegramMessage, sendTelegramPhoto } from "./api";
+  getActiveProductsForTelegram,
+  getProductBySlugForTelegram,
+} from "@/lib/db";
+import { upsertTelegramUser } from "@/lib/db/telegram-notifications";
+import {
+  answerCallbackQuery,
+  editTelegramMessageCaption,
+  editTelegramMessageReplyMarkup,
+  editTelegramMessageText,
+  isTelegramMessageNotModifiedError,
+  sendTelegramMessage,
+  sendTelegramPhoto,
+} from "./api";
 import {
   beginTelegramPurchase,
   checkTelegramPayment,
@@ -19,26 +25,42 @@ import {
 } from "./commerce";
 import {
   backToProductsKeyboard,
+  busyKeyboard,
   mainMenuKeyboard,
-  notificationPreferencesKeyboard,
+  persistentMenuKeyboard,
   productDetailKeyboard,
   productListKeyboard,
+  supportKeyboard,
 } from "./keyboards";
 import {
   productDetailMessage,
   productListMessage,
-  notificationPreferencesMessage,
+  productUnavailableMessage,
+  quickMenuMessage,
   startMessage,
+  supportMessage,
 } from "./messages";
 import { resolveTelegramProduct } from "./products";
-import type { TelegramCallbackQuery, TelegramUpdate } from "./types";
+import type {
+  InlineKeyboardMarkup,
+  TelegramCallbackQuery,
+  TelegramMessage,
+  TelegramUpdate,
+} from "./types";
+
+type MessageOptions = {
+  replyMarkup?: InlineKeyboardMarkup;
+  parseMode?: "HTML";
+};
 
 type TelegramRouterDependencies = {
   getActiveProducts: typeof getActiveProductsForTelegram;
   getProductBySlug: typeof getProductBySlugForTelegram;
   sendMessage: typeof sendTelegramMessage;
   sendPhoto: typeof sendTelegramPhoto;
-  editMessage: typeof editTelegramMessage;
+  editMessage: typeof editTelegramMessageText;
+  editCaption: typeof editTelegramMessageCaption;
+  editReplyMarkup: typeof editTelegramMessageReplyMarkup;
   answerCallback: typeof answerCallbackQuery;
   beginPurchase: typeof beginTelegramPurchase;
   confirmPurchase: typeof confirmTelegramPurchase;
@@ -47,10 +69,6 @@ type TelegramRouterDependencies = {
   retryPayment: typeof retryTelegramPayment;
   checkPayment: typeof checkTelegramPayment;
   registerUser: typeof upsertTelegramUser;
-  isProductFollowed: typeof isTelegramProductFollowed;
-  setProductFollow: typeof setTelegramProductFollow;
-  getPreferences: typeof getTelegramNotificationPreferences;
-  setNotificationsEnabled: typeof setTelegramNotificationsEnabled;
   appUrl?: string;
 };
 
@@ -59,7 +77,9 @@ const defaultDependencies: TelegramRouterDependencies = {
   getProductBySlug: getProductBySlugForTelegram,
   sendMessage: sendTelegramMessage,
   sendPhoto: sendTelegramPhoto,
-  editMessage: editTelegramMessage,
+  editMessage: editTelegramMessageText,
+  editCaption: editTelegramMessageCaption,
+  editReplyMarkup: editTelegramMessageReplyMarkup,
   answerCallback: answerCallbackQuery,
   beginPurchase: beginTelegramPurchase,
   confirmPurchase: confirmTelegramPurchase,
@@ -68,34 +88,77 @@ const defaultDependencies: TelegramRouterDependencies = {
   retryPayment: retryTelegramPayment,
   checkPayment: checkTelegramPayment,
   registerUser: upsertTelegramUser,
-  isProductFollowed: isTelegramProductFollowed,
-  setProductFollow: setTelegramProductFollow,
-  getPreferences: getTelegramNotificationPreferences,
-  setNotificationsEnabled: setTelegramNotificationsEnabled,
   appUrl: process.env.NEXT_PUBLIC_APP_URL,
 };
 
 function logTelegramError(context: string, update: TelegramUpdate, error: unknown) {
-  console.error("Telegram bot handling failed", {
+  const detail = {
     context,
     updateId: update.update_id,
+    errorName: error instanceof Error ? error.name : "UnknownError",
     error: error instanceof Error ? error.message : "Unknown Telegram handling error",
-  });
+  };
+  // Next's structured dev logger can collapse a second Error/object argument
+  // into `{}`. A single serialized line preserves the useful, non-secret
+  // diagnostic context in both local logs and production log drains.
+  console.error(`Telegram bot handling failed ${JSON.stringify(detail)}`);
 }
 
-async function editCallbackMessage(
+function isMediaMessage(message: TelegramMessage) {
+  return Boolean(message.photo?.length);
+}
+
+async function updateCallbackMessage(
   callback: TelegramCallbackQuery,
   text: string,
-  replyMarkup: ReturnType<typeof mainMenuKeyboard>,
+  options: MessageOptions,
   dependencies: TelegramRouterDependencies,
 ) {
-  if (!callback.message) return;
-  await dependencies.editMessage(
-    callback.message.chat.id,
-    callback.message.message_id,
-    text,
-    { replyMarkup },
-  );
+  const message = callback.message;
+  if (!message) return;
+
+  try {
+    if (isMediaMessage(message)) {
+      if (text.length <= 1024) {
+        await dependencies.editCaption(message.chat.id, message.message_id, text, options);
+        return;
+      }
+      await dependencies.editReplyMarkup(message.chat.id, message.message_id, { inline_keyboard: [] });
+      await dependencies.sendMessage(message.chat.id, text, options);
+      return;
+    }
+    await dependencies.editMessage(message.chat.id, message.message_id, text, options);
+  } catch (error) {
+    if (isTelegramMessageNotModifiedError(error)) return;
+    throw error;
+  }
+}
+
+async function setBusyState(
+  callback: TelegramCallbackQuery,
+  dependencies: TelegramRouterDependencies,
+) {
+  const message = callback.message;
+  if (!message) return;
+  try {
+    await dependencies.editReplyMarkup(message.chat.id, message.message_id, busyKeyboard());
+  } catch (error) {
+    if (!isTelegramMessageNotModifiedError(error)) throw error;
+  }
+}
+
+async function hideCallbackActions(
+  callback: TelegramCallbackQuery,
+  dependencies: TelegramRouterDependencies,
+) {
+  const message = callback.message;
+  if (!message) return;
+  try {
+    await dependencies.editReplyMarkup(message.chat.id, message.message_id, { inline_keyboard: [] });
+  } catch {
+    // This is a cosmetic transition only. Navigation must still work if the
+    // original message can no longer be edited by Telegram.
+  }
 }
 
 async function displayCommerceView(
@@ -103,27 +166,38 @@ async function displayCommerceView(
   view: TelegramCommerceView,
   dependencies: TelegramRouterDependencies,
 ) {
-  if (!callback.message) return;
+  const message = callback.message;
+  if (!message) return;
+
   if (!view.photo) {
-    await editCallbackMessage(callback, view.text, view.replyMarkup, dependencies);
+    await updateCallbackMessage(callback, view.text, {
+      replyMarkup: view.replyMarkup,
+      parseMode: view.parseMode,
+    }, dependencies);
     return;
   }
 
-  await dependencies.editMessage(
-    callback.message.chat.id,
-    callback.message.message_id,
-    "✅ Đã tạo đơn. Mã QR thanh toán ở tin nhắn bên dưới.",
-    { replyMarkup: { inline_keyboard: [] } },
-  );
+  if (isMediaMessage(message)) {
+    await updateCallbackMessage(callback, view.text, {
+      replyMarkup: view.replyMarkup,
+      parseMode: view.parseMode,
+    }, dependencies);
+    return;
+  }
+
+  await updateCallbackMessage(callback, "Đã tạo đơn. Mã QR thanh toán ở tin nhắn bên dưới.", {
+    replyMarkup: { inline_keyboard: [] },
+  }, dependencies);
   try {
-    await dependencies.sendPhoto(callback.message.chat.id, view.photo, view.text, { replyMarkup: view.replyMarkup });
+    await dependencies.sendPhoto(message.chat.id, view.photo, view.text, {
+      replyMarkup: view.replyMarkup,
+      parseMode: view.parseMode,
+    });
   } catch {
-    await dependencies.editMessage(
-      callback.message.chat.id,
-      callback.message.message_id,
-      view.text,
-      { replyMarkup: view.fallbackReplyMarkup ?? view.replyMarkup },
-    );
+    await dependencies.sendMessage(message.chat.id, view.text, {
+      replyMarkup: view.fallbackReplyMarkup ?? view.replyMarkup,
+      parseMode: view.parseMode,
+    });
   }
 }
 
@@ -133,78 +207,59 @@ async function handleCallback(
   dependencies: TelegramRouterDependencies,
 ) {
   const data = callback.data ?? "";
-  if (!callback.message) return;
+  if (!callback.message || data === "noop") return;
+
+  if (data === "products" || data.startsWith("product:") || /^(buy|confirm|pay|check):/.test(data)) {
+    await setBusyState(callback, dependencies);
+  }
+  if (data === "orders" || data === "menu" || data === "support") {
+    await hideCallbackActions(callback, dependencies);
+  }
 
   if (data === "products") {
     const products = await dependencies.getActiveProducts();
-    await dependencies.editMessage(
-      callback.message.chat.id,
-      callback.message.message_id,
-      productListMessage(products.length),
-      { replyMarkup: productListKeyboard(products) },
-    );
+    await updateCallbackMessage(callback, productListMessage(products.length), {
+      replyMarkup: productListKeyboard(products),
+      parseMode: "HTML",
+    }, dependencies);
     return;
   }
 
   if (data.startsWith("product:")) {
     const identifier = data.slice("product:".length);
     const product = identifier ? await resolveTelegramProduct(identifier, dependencies) : null;
-    await editCallbackMessage(
+    await updateCallbackMessage(
       callback,
-      product ? productDetailMessage(product) : "Sản phẩm này hiện không còn khả dụng.",
-      product ? productDetailKeyboard(
-        product,
-        await dependencies.isProductFollowed(callback.from.id, product.id).catch(() => false),
-      ) : backToProductsKeyboard(),
-      dependencies,
-    );
-    return;
-  }
-
-  const followAction = /^(follow|unfollow):(.+)$/.exec(data);
-  if (followAction) {
-    const product = await resolveTelegramProduct(followAction[2] ?? "", dependencies);
-    if (!product) {
-      await editCallbackMessage(callback, "Sản phẩm này hiện không còn khả dụng.", backToProductsKeyboard(), dependencies);
-      return;
-    }
-    const enabled = followAction[1] === "follow";
-    await dependencies.setProductFollow({
-      telegramUserId: callback.from.id,
-      shopProductId: product.id,
-      enabled,
-    });
-    await editCallbackMessage(
-      callback,
-      `${productDetailMessage(product)}\n\n${enabled ? "Đã bật theo dõi sản phẩm." : "Đã bỏ theo dõi sản phẩm."}`,
-      productDetailKeyboard(product, enabled),
-      dependencies,
-    );
-    return;
-  }
-
-  if (data === "notifications" || data === "notifications:on" || data === "notifications:off") {
-    if (data !== "notifications") {
-      await dependencies.setNotificationsEnabled(callback.from.id, data === "notifications:on");
-    }
-    const preferences = await dependencies.getPreferences(callback.from.id);
-    await editCallbackMessage(
-      callback,
-      notificationPreferencesMessage(preferences),
-      notificationPreferencesKeyboard(preferences.enabled),
+      product ? productDetailMessage(product) : productUnavailableMessage(),
+      {
+        replyMarkup: product
+          ? productDetailKeyboard(product)
+          : backToProductsKeyboard(),
+        parseMode: product ? "HTML" : undefined,
+      },
       dependencies,
     );
     return;
   }
 
   if (data === "menu") {
-    await editCallbackMessage(callback, startMessage(), mainMenuKeyboard(dependencies.appUrl), dependencies);
+    await updateCallbackMessage(callback, startMessage(), {
+      replyMarkup: mainMenuKeyboard(dependencies.appUrl),
+      parseMode: "HTML",
+    }, dependencies);
     return;
   }
 
   if (data === "orders") {
-    const view = await dependencies.listOrders(callback.from);
-    await displayCommerceView(callback, view, dependencies);
+    await displayCommerceView(callback, await dependencies.listOrders(callback.from), dependencies);
+    return;
+  }
+
+  if (data === "support") {
+    await updateCallbackMessage(callback, supportMessage(), {
+      replyMarkup: supportKeyboard(),
+      parseMode: "HTML",
+    }, dependencies);
     return;
   }
 
@@ -242,20 +297,45 @@ async function handleCallback(
   logTelegramError("unknown_callback", update, new Error("Unsupported callback data"));
 }
 
+function isKnownCallback(data: string) {
+  return data === "noop"
+    || data === "products"
+    || data === "orders"
+    || data === "support"
+    || data === "menu"
+    || /^(product|buy|confirm|order|pay|check):/.test(data);
+}
+
 export async function handleTelegramUpdate(
   update: TelegramUpdate,
   overrides: Partial<TelegramRouterDependencies> = {},
 ) {
   const dependencies = { ...defaultDependencies, ...overrides };
+  const callback = update.callback_query;
+  const data = callback?.data ?? "";
 
-  const chat = update.callback_query?.message?.chat ?? update.message?.chat;
-  const telegramUser = update.callback_query?.from ?? update.message?.from;
-  if (chat?.type && chat.type !== "private") {
-    if (update.callback_query) {
-      await dependencies.answerCallback(update.callback_query.id, "Vui lòng mở chat riêng với bot.").catch(() => null);
+  if (callback) {
+    const privateChatRequired = callback.message?.chat.type
+      && callback.message.chat.type !== "private";
+    try {
+      await dependencies.answerCallback(
+        callback.id,
+        privateChatRequired
+          ? "Vui lòng thao tác trong chat riêng với bot."
+          : isKnownCallback(data) ? undefined : "Thao tác không còn khả dụng.",
+      );
+    } catch (error) {
+      logTelegramError("callback_acknowledgement", update, error);
     }
+    if (data === "noop") return;
+  }
+
+  const chat = callback?.message?.chat ?? update.message?.chat;
+  const telegramUser = callback?.from ?? update.message?.from;
+  if (chat?.type && chat.type !== "private") {
     return;
   }
+
   if (chat?.type === "private" && telegramUser) {
     try {
       await dependencies.registerUser({ user: telegramUser, chatId: chat.id });
@@ -264,38 +344,23 @@ export async function handleTelegramUpdate(
     }
   }
 
-  if (update.callback_query) {
-    const callback = update.callback_query;
-    const data = callback.data ?? "";
+  if (callback) {
     try {
-      await dependencies.answerCallback(
-        callback.id,
-        data === "products"
-          || data === "orders"
-          || data === "menu"
-          || data === "notifications"
-          || /^(product|buy|confirm|order|pay|check|follow|unfollow|notifications):/.test(data)
-          ? undefined
-          : "Thao tác không còn khả dụng.",
-      );
-    } catch (error) {
-      logTelegramError("callback_acknowledgement", update, error);
-    }
-
-    try {
-      await handleCallback(update, update.callback_query, dependencies);
+      await handleCallback(update, callback, dependencies);
     } catch (error) {
       logTelegramError("callback", update, error);
       if (callback.message) {
         try {
-          await dependencies.editMessage(
-            callback.message.chat.id,
-            callback.message.message_id,
-            "Không thể xử lý lúc này. Vui lòng thử lại.",
-            { replyMarkup: mainMenuKeyboard(dependencies.appUrl) },
-          );
+          await updateCallbackMessage(callback, "Không thể xử lý lúc này. Vui lòng thử lại.", {
+            replyMarkup: mainMenuKeyboard(dependencies.appUrl),
+          }, dependencies);
         } catch (displayError) {
           logTelegramError("callback_error_display", update, displayError);
+          await dependencies.sendMessage(
+            callback.message.chat.id,
+            "Không thể xử lý lúc này. Vui lòng thử lại.",
+            { replyMarkup: mainMenuKeyboard(dependencies.appUrl) },
+          ).catch((sendError) => logTelegramError("callback_error_send", update, sendError));
         }
       }
     }
@@ -304,11 +369,67 @@ export async function handleTelegramUpdate(
 
   try {
     const message = update.message;
-    if (!message?.text || message.text.trim().split(/\s+/, 1)[0]?.split("@", 1)[0] !== "/start") return;
+    if (!message?.text) return;
+    const text = message.text.trim();
+    const command = text.split(/\s+/, 1)[0]?.split("@", 1)[0]?.toLowerCase();
 
-    await dependencies.sendMessage(message.chat.id, startMessage(), {
-      replyMarkup: mainMenuKeyboard(dependencies.appUrl),
-    });
+    if (command === "/start" || command === "/menu") {
+      await dependencies.sendMessage(message.chat.id, startMessage(), {
+        replyMarkup: persistentMenuKeyboard(),
+        parseMode: "HTML",
+      });
+      await dependencies.sendMessage(message.chat.id, quickMenuMessage(), {
+        replyMarkup: mainMenuKeyboard(dependencies.appUrl),
+        parseMode: "HTML",
+      });
+      return;
+    }
+
+    if (
+      command === "/products"
+      || text === "🛍 Xem sản phẩm"
+      || text === "🛍 Sản phẩm"
+      || text.toLowerCase() === "xem sản phẩm"
+      || text.toLowerCase() === "sản phẩm"
+    ) {
+      const products = await dependencies.getActiveProducts();
+      await dependencies.sendMessage(message.chat.id, productListMessage(products.length), {
+        replyMarkup: productListKeyboard(products),
+        parseMode: "HTML",
+      });
+      return;
+    }
+
+    if (command === "/support" || text === "💬 Hỗ trợ" || text.toLowerCase() === "hỗ trợ") {
+      await dependencies.sendMessage(message.chat.id, supportMessage(), {
+        replyMarkup: supportKeyboard(),
+        parseMode: "HTML",
+      });
+      return;
+    }
+
+    if (
+      command === "/orders"
+      || text === "📦 Đơn của tui"
+      || text === "📦 Đơn của tôi"
+      || text.toLowerCase() === "đơn của tui"
+      || text.toLowerCase() === "đơn của tôi"
+    ) {
+      const view = await dependencies.listOrders(message.from ?? { id: 0 });
+      await dependencies.sendMessage(message.chat.id, view.text, {
+        replyMarkup: view.replyMarkup,
+        parseMode: view.parseMode,
+      });
+      return;
+    }
+
+    if (command === "/wallet" || text === "👛 Ví" || text.toLowerCase() === "ví") {
+      await dependencies.sendMessage(message.chat.id, quickMenuMessage(), {
+        replyMarkup: persistentMenuKeyboard(),
+        parseMode: "HTML",
+      });
+      return;
+    }
   } catch (error) {
     logTelegramError("message", update, error);
   }

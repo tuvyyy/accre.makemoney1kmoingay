@@ -10,7 +10,7 @@ describe.skipIf(!databaseUrl)("deployed database isolation", () => {
   it("keeps sensitive tables in private only", async () => {
     const rows = await sql!<{ table_schema: string; table_name: string }[]>`
       select table_schema, table_name from information_schema.tables
-      where table_name in ('orders','customers','customer_sessions','admin_users','admin_sessions','payment_events','order_events','api_logs','audit_logs','fulfillment_jobs','providers','provider_products','settings','visitors','visitor_sessions','activity_events')
+      where table_name in ('orders','customers','customer_sessions','admin_users','admin_sessions','payment_events','order_events','api_logs','audit_logs','fulfillment_jobs','providers','provider_products','settings','visitors','visitor_sessions','activity_events','product_inventory_items')
     `;
     expect(rows.every((row) => row.table_schema === "private")).toBe(true);
   });
@@ -33,6 +33,20 @@ describe.skipIf(!databaseUrl)("deployed database isolation", () => {
       ) as plaintext_column
     `;
     expect(row.plaintext_column).toBe(false);
+  });
+
+  it("keeps local inventory encrypted and private", async () => {
+    const columns = await sql!<{ column_name: string }[]>`
+      select column_name from information_schema.columns
+      where table_schema = 'private' and table_name = 'product_inventory_items'
+    `;
+    const names = columns.map((column) => column.column_name);
+    expect(names).toContain("delivery_ciphertext");
+    expect(names).toContain("delivery_iv");
+    expect(names).toContain("delivery_auth_tag");
+    expect(names).not.toContain("password");
+    expect(names).not.toContain("two_factor");
+    expect(names).not.toContain("delivery_data");
   });
 
   it("uses UTF8 and has no mojibake in public catalog text", async () => {

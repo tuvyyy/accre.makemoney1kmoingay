@@ -1,6 +1,6 @@
 import type { Provider, ProviderProduct } from "./providers";
 
-export type FulfillmentType = "API" | "MANUAL";
+export type FulfillmentType = "API" | "LOCAL_INVENTORY" | "MANUAL";
 
 export type ShopProduct = {
   id: string;
@@ -16,6 +16,7 @@ export type ShopProduct = {
   is_active: boolean;
   show_on_web?: boolean;
   show_on_telegram?: boolean;
+  fulfillment_mode?: FulfillmentType | null;
   created_at: string;
   updated_at: string;
   provider_product?: ProviderProduct | null;

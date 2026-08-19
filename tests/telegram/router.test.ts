@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Product } from "@/types/products";
 import { productCallbackData } from "@/lib/telegram/keyboards";
 import { handleTelegramUpdate } from "@/lib/telegram/router";
-import type { InlineKeyboardMarkup } from "@/lib/telegram/types";
+import type { InlineKeyboardMarkup, TelegramReplyMarkup } from "@/lib/telegram/types";
 
 function product(overrides: Partial<Product> = {}): Product {
   return {
@@ -32,7 +32,7 @@ function product(overrides: Partial<Product> = {}): Product {
 }
 
 function dependencies(products = [product()]) {
-  type MessageOptions = { replyMarkup?: InlineKeyboardMarkup };
+  type MessageOptions = { replyMarkup?: TelegramReplyMarkup };
   const sendMessage = vi.fn<(
     chatId: number,
     text: string,
@@ -48,12 +48,14 @@ function dependencies(products = [product()]) {
     .mockResolvedValue({ message_id: 20, chat: { id: 10 } });
   const answerCallback = vi.fn<(callbackQueryId: string, text?: string) => Promise<true>>()
     .mockResolvedValue(true);
+  const editReplyMarkup = vi.fn().mockResolvedValue({ message_id: 20, chat: { id: 10 } });
 
   return {
     getActiveProducts: vi.fn(async () => products),
     getProductBySlug: vi.fn(async (slug: string) => products.find((item) => item.slug === slug) ?? null),
     sendMessage,
     editMessage,
+    editReplyMarkup,
     answerCallback,
     appUrl: undefined,
   };
@@ -81,9 +83,14 @@ describe("Telegram Phase 1 router", () => {
       message: { message_id: 1, chat: { id: 10 }, text: "/start" },
     }, deps);
 
-    expect(deps.sendMessage).toHaveBeenCalledOnce();
-    expect(deps.sendMessage.mock.calls[0]?.[1]).toContain("Chào mừng đến với Acc Re");
-    expect(deps.sendMessage.mock.calls[0]?.[2]?.replyMarkup?.inline_keyboard[0]?.[0]).toMatchObject({
+    expect(deps.sendMessage).toHaveBeenCalledTimes(2);
+    expect(deps.sendMessage.mock.calls[0]?.[1]).toContain("ACC RE · DIGITAL SHOP");
+    expect(deps.sendMessage.mock.calls[0]?.[2]?.replyMarkup).toMatchObject({
+      keyboard: [[{ text: "🛍 Xem sản phẩm" }, { text: "📦 Đơn của tui" }], [{ text: "💬 Hỗ trợ" }]],
+      is_persistent: true,
+    });
+    const menu = deps.sendMessage.mock.calls[1]?.[2]?.replyMarkup as InlineKeyboardMarkup;
+    expect(menu.inline_keyboard[0]?.[0]).toMatchObject({
       callback_data: "products",
     });
   });
@@ -93,8 +100,16 @@ describe("Telegram Phase 1 router", () => {
     await handleTelegramUpdate(callbackUpdate("products"), deps);
 
     expect(deps.getActiveProducts).toHaveBeenCalledOnce();
-    expect(deps.editMessage.mock.calls[0]?.[2]).toContain("1 sản phẩm");
-    expect(deps.editMessage.mock.calls[0]?.[3]?.replyMarkup?.inline_keyboard[0]?.[0]?.text).toContain("35.000đ");
+    expect(deps.editReplyMarkup).toHaveBeenCalledWith(10, 20, {
+      inline_keyboard: [[{
+        text: "🔄 Đang tải...",
+        callback_data: "noop",
+        style: "primary",
+      }]],
+    });
+    expect(deps.editMessage.mock.calls[0]?.[2]).toContain("<b>1</b> sản phẩm");
+    const keyboard = deps.editMessage.mock.calls[0]?.[3]?.replyMarkup as InlineKeyboardMarkup;
+    expect(keyboard.inline_keyboard[0]?.[0]?.text).toContain("35.000đ");
   });
 
   it("loads the requested product by slug", async () => {
@@ -102,7 +117,7 @@ describe("Telegram Phase 1 router", () => {
     await handleTelegramUpdate(callbackUpdate("product:gpt-plus-1-thang"), deps);
 
     expect(deps.getProductBySlug).toHaveBeenCalledWith("gpt-plus-1-thang");
-    expect(deps.editMessage.mock.calls[0]?.[2]).toContain("📦 GPT Plus 1 tháng");
+    expect(deps.editMessage.mock.calls[0]?.[2]).toContain(`<b>${product().name}</b>`);
     expect(deps.editMessage.mock.calls[0]?.[2]).not.toContain("cost_price");
   });
 

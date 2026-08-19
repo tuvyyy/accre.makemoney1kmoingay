@@ -9,8 +9,10 @@ export async function renderTelegramPaymentQr(payload: string | null | undefined
 
   return QRCode.toBuffer(value, {
     type: "png",
-    width: 720,
-    margin: 3,
+    // Telegram recompresses photos. A 1024px source with a full quiet zone
+    // keeps the VietQR modules crisp enough for banking apps after delivery.
+    width: 1024,
+    margin: 4,
     errorCorrectionLevel: "M",
     color: { dark: "#08101f", light: "#ffffff" },
   });

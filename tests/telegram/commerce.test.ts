@@ -127,6 +127,7 @@ describe("Telegram Phase 2 commerce", () => {
     const unavailableButtons = productDetailKeyboard(product({ stock_status: "OUT_OF_STOCK" })).inline_keyboard.flat();
     expect(availableButtons.some((button) => button.callback_data?.startsWith("buy:"))).toBe(true);
     expect(unavailableButtons.some((button) => button.callback_data?.startsWith("buy:"))).toBe(false);
+    expect(unavailableButtons.some((button) => button.callback_data?.startsWith("follow:"))).toBe(false);
   });
 
   it("shows confirmation before creating an order", async () => {
@@ -169,10 +170,10 @@ describe("Telegram Phase 2 commerce", () => {
       orderCode: ORDER_CODE,
     }));
     expect(deps.createPayment).toHaveBeenCalledWith(ORDER_CODE);
-    expect(view.replyMarkup.inline_keyboard.flat().some((button) => button.url?.includes("pay.payos.vn"))).toBe(true);
+    expect(view.replyMarkup.inline_keyboard.flat().some((button) => "url" in button)).toBe(false);
   });
 
-  it("uses a native QR photo and keeps PayOS URL as fallback only", async () => {
+  it("uses a native QR photo with a formatted caption and no fallback payment button", async () => {
     const deps = dependencies();
     vi.mocked(deps.createPayment!).mockResolvedValue({
       checkoutUrl: "https://pay.payos.vn/web/test", qrCode: "PAYOS-QR-PAYLOAD",
@@ -182,9 +183,13 @@ describe("Telegram Phase 2 commerce", () => {
     });
     const view = await confirmTelegramPurchase({ checkoutId: CHECKOUT_ID, user }, deps);
     expect(view.photo?.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
-    expect(view.replyMarkup.inline_keyboard.flat().some((button) => Boolean(button.url))).toBe(false);
-    expect(view.fallbackReplyMarkup?.inline_keyboard.flat().some((button) => button.url?.includes("pay.payos.vn"))).toBe(true);
-    expect(view.replyMarkup.inline_keyboard.flat().some((button) => button.callback_data === `check:${ORDER_CODE}`)).toBe(true);
+    expect(view.parseMode).toBe("HTML");
+    expect(view.text).toContain("<b>QUÉT QR ĐỂ THANH TOÁN</b>");
+    expect(view.text).toContain(`<b>Mã đơn:</b> <code>${ORDER_CODE}</code>`);
+    expect(view.text).toContain("<b>Số tiền:</b> <b>55.000đ</b>");
+    expect(view.replyMarkup.inline_keyboard.flat().some((button) => "url" in button)).toBe(false);
+    expect(view.fallbackReplyMarkup?.inline_keyboard.flat().some((button) => "url" in button)).toBe(false);
+    expect(view.replyMarkup.inline_keyboard.flat().some((button) => button.callback_data === `check:${ORDER_CODE}`)).toBe(false);
   });
 
   it("reuses an existing linked order for duplicate confirmation", async () => {
@@ -229,7 +234,7 @@ describe("Telegram Phase 2 commerce", () => {
     expect(deps.createPayment).toHaveBeenCalledWith(ORDER_CODE);
   });
 
-  it("does not expose an insecure payment URL as a Telegram button", async () => {
+  it("does not expose payment fallback or retry buttons", async () => {
     const deps = dependencies();
     vi.mocked(deps.createPayment!).mockRejectedValue(new Error("PayOS temporarily unavailable"));
     vi.mocked(deps.getOrderForUser!).mockResolvedValue(order({
@@ -239,7 +244,7 @@ describe("Telegram Phase 2 commerce", () => {
     const view = await getTelegramOrderView({ orderCode: ORDER_CODE, user }, deps);
 
     expect(view.replyMarkup.inline_keyboard.flat().some((button) => Boolean(button.url))).toBe(false);
-    expect(view.replyMarkup.inline_keyboard.flat().some((button) => button.callback_data?.startsWith("pay:"))).toBe(true);
+    expect(view.replyMarkup.inline_keyboard.flat().some((button) => button.callback_data?.startsWith("pay:"))).toBe(false);
   });
 
   it("uses authenticated PayOS reconciliation and never marks payment itself", async () => {
@@ -258,7 +263,7 @@ describe("Telegram Phase 2 commerce", () => {
 
     expect(view.text).toContain("vẫn được giữ nguyên");
     expect(deps.getOrderForUser).toHaveBeenCalledTimes(1);
-    expect(view.replyMarkup.inline_keyboard.flat().some((button) => button.callback_data === `check:${ORDER_CODE}`)).toBe(true);
+    expect(view.replyMarkup.inline_keyboard.flat().some((button) => button.callback_data === `check:${ORDER_CODE}`)).toBe(false);
   });
 
   it("does not reconcile an order that is not owned by the Telegram user", async () => {
@@ -276,6 +281,39 @@ describe("Telegram Phase 2 commerce", () => {
     await getTelegramOrderView({ orderCode: ORDER_CODE, user }, deps);
     expect(deps.getOrdersForUser).toHaveBeenCalledWith(12345, 10);
     expect(deps.getOrderForUser).toHaveBeenCalledWith(ORDER_CODE, 12345);
+  });
+
+  it("renders delivered credentials as protected HTML without copy callbacks", async () => {
+    const deps = dependencies();
+    vi.mocked(deps.getOrderForUser!).mockResolvedValue(order({
+      payment_status: "PAID",
+      status: "DA_GIAO_HANG",
+      product_name: "GPT Plus <VIP>",
+    }));
+    deps.getDeliveryForUser = vi.fn<TelegramCommerceDependencies["getDeliveryForUser"]>()
+      .mockResolvedValue({
+        state: "DELIVERED",
+        fields: {
+          account: "test@gmail.com",
+          password: "abc<&>123",
+          twoFactor: "W6J3",
+          links: [],
+          note: "",
+          raw: "",
+          txt: "",
+        },
+        text: "👤 <b>Tài khoản</b>\n<code>test@gmail.com</code>",
+      });
+
+    const view = await getTelegramOrderView({ orderCode: ORDER_CODE, user }, deps);
+    const buttons = view.replyMarkup.inline_keyboard.flat();
+
+    expect(deps.getDeliveryForUser).toHaveBeenCalledWith({ orderCode: ORDER_CODE, telegramUserId: 12345 });
+    expect(view.parseMode).toBe("HTML");
+    expect(view.text).toContain("GPT Plus &lt;VIP&gt;");
+    expect(view.text).toContain("<code>test@gmail.com</code>");
+    expect(buttons.some((button) => "copy_text" in button)).toBe(false);
+    expect(JSON.stringify(buttons)).not.toContain("test@gmail.com");
   });
 
   it("handles malformed and stale checkout callbacks without creating orders", async () => {

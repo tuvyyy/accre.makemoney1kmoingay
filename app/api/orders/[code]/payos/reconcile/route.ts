@@ -9,8 +9,8 @@ import { clientAddress } from "@/lib/security/request";
 export async function POST(request: Request, { params }: { params: Promise<{ code: string }> }) {
   const blocked = await requirePreauthCsrf(request);
   if (blocked) return blocked;
-  // The payment page polls every five seconds. Keep enough headroom for a full
-  // five-minute QR window while still limiting abusive reconciliation traffic.
+  // The payment page polls every five seconds. Keep enough headroom for the
+  // three-minute QR window while still limiting abusive reconciliation traffic.
   const rateLimit = await consumeRateLimit({ scope: "payos-reconcile", subject: clientAddress(request), limit: 90, windowSeconds: 300 });
   if (!rateLimit.allowed) return NextResponse.json({ ok: false, message: "Too many requests" }, { status: 429 });
   const { code } = await params;

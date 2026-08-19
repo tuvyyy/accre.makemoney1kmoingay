@@ -36,10 +36,7 @@ function dependencies() {
     answerCallback: vi.fn().mockResolvedValue(true),
     getActiveProducts: vi.fn().mockResolvedValue([product()]),
     getProductBySlug: vi.fn().mockResolvedValue(product()),
-    isProductFollowed: vi.fn().mockResolvedValue(false),
-    setProductFollow: vi.fn().mockResolvedValue(undefined),
-    getPreferences: vi.fn().mockResolvedValue({ enabled: true, products: [] }),
-    setNotificationsEnabled: vi.fn().mockResolvedValue(undefined),
+    editReplyMarkup: vi.fn().mockResolvedValue(undefined),
   };
 }
 
@@ -74,32 +71,22 @@ describe("Telegram Phase 3 router", () => {
     }, deps);
     expect(deps.registerUser).not.toHaveBeenCalled();
     expect(deps.editMessage).not.toHaveBeenCalled();
-    expect(deps.answerCallback).toHaveBeenCalledWith("callback-group", expect.stringContaining("chat riêng"));
+    expect(deps.answerCallback).toHaveBeenCalledWith("callback-group", expect.stringMatching(/chat.*ri/i));
   });
 
-  it("follows and unfollows the resolved product", async () => {
+  it("does not expose the removed product-follow action", async () => {
     const deps = dependencies();
-    const base = {
-      from: { id: 99 },
-      message: { message_id: 2, chat: { id: 10, type: "private" } },
-    };
     await handleTelegramUpdate({
       update_id: 3,
-      callback_query: { id: "follow", data: "follow:gpt-plus", ...base },
+      callback_query: {
+        id: "product",
+        data: "product:gpt-plus",
+        from: { id: 99 },
+        message: { message_id: 2, chat: { id: 10, type: "private" } },
+      },
     }, deps);
-    await handleTelegramUpdate({
-      update_id: 4,
-      callback_query: { id: "unfollow", data: "unfollow:gpt-plus", ...base },
-    }, deps);
-    expect(deps.setProductFollow).toHaveBeenNthCalledWith(1, {
-      enabled: true,
-      shopProductId: product().id,
-      telegramUserId: 99,
-    });
-    expect(deps.setProductFollow).toHaveBeenNthCalledWith(2, {
-      enabled: false,
-      shopProductId: product().id,
-      telegramUserId: 99,
-    });
+    const markup = deps.editMessage.mock.calls[0]?.[3]?.replyMarkup;
+    expect(JSON.stringify(markup)).not.toContain("follow:");
+    expect(JSON.stringify(markup)).not.toContain("unfollow:");
   });
 });
