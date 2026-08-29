@@ -1,23 +1,20 @@
 import { ArrowLeft, QrCode, SearchX } from "lucide-react";
 import Link from "next/link";
+import QRCode from "qrcode";
 import { PayOSCreatePaymentButton } from "@/components/shop/PayOSCreatePaymentButton";
 import { PayOSPaymentWatcher } from "@/components/shop/PayOSPaymentWatcher";
-import { getPublicOrderByCode } from "@/lib/db";
+import styles from "@/components/shop/payment.module.css";
+import { VintageFrame } from "@/components/vintage/VintageFrame";
 import { getOrderAuthorization } from "@/lib/auth/order-access";
+import { getPublicOrderByCode } from "@/lib/db";
 import { formatCurrency, getOrderStatusLabel } from "@/lib/utils";
-import QRCode from "qrcode";
 
 async function qrImageSrc(qrCode: string | null) {
-  if (!qrCode) {
-    return "";
-  }
-
-  if (qrCode.startsWith("http") || qrCode.startsWith("data:image")) {
-    return qrCode;
-  }
+  if (!qrCode) return "";
+  if (qrCode.startsWith("http") || qrCode.startsWith("data:image")) return qrCode;
 
   return QRCode.toDataURL(qrCode, {
-    color: { dark: "#0a0f1c", light: "#ffffff" },
+    color: { dark: "#15120f", light: "#ffffff" },
     errorCorrectionLevel: "M",
     margin: 2,
     width: 360,
@@ -36,14 +33,20 @@ export default async function PaymentPage({
 
   if (!order) {
     return (
-      <main className="grid min-h-screen place-items-center bg-[#0a0f1c] px-5 text-[#f4ecdc]">
-        <div className="max-w-md text-center">
-          <SearchX className="mx-auto text-[#ff5c39]" size={44} />
-          <h1 className="mt-5 text-4xl font-semibold">Không tìm thấy đơn</h1>
-          <Link className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-[#ff5c39]" href="/">
-            <ArrowLeft size={16} />
-            Về trang chủ
-          </Link>
+      <main className={styles.page}>
+        <VintageFrame />
+        <div className={styles.notFoundWrap}>
+          <section className={`${styles.paper} ${styles.notFound}`}>
+            <div className={styles.paperContent}>
+              <SearchX className={styles.emptyIcon} size={44} />
+              <h1 className={styles.notFoundTitle}>Không tìm thấy đơn hàng</h1>
+              <p className={styles.emptyText}>Mã đơn không tồn tại hoặc bạn không có quyền truy cập đơn này.</p>
+              <Link className={styles.backLink} href="/">
+                <ArrowLeft size={16} />
+                Về trang chủ
+              </Link>
+            </div>
+          </section>
         </div>
       </main>
     );
@@ -57,116 +60,106 @@ export default async function PaymentPage({
     ...(order.discount_amount > 0
       ? [
           ["Giá sản phẩm", formatCurrency(order.list_price)],
-          [
-            `Voucher ${order.voucher_code ?? ""}`.trim(),
-            `-${formatCurrency(order.discount_amount)}`,
-          ],
+          [`Voucher ${order.voucher_code ?? ""}`.trim(), `-${formatCurrency(order.discount_amount)}`],
         ]
       : []),
     ["Tổng thanh toán", formatCurrency(order.final_amount)],
-    ["Nội dung/mã đơn", order.payment_content],
+    ["Nội dung chuyển khoản", order.payment_content],
     ["Trạng thái", getOrderStatusLabel(order.status)],
   ];
 
   return (
-    <main className="min-h-screen bg-[#0a0f1c] px-5 py-8 text-[#f4ecdc]">
-      <div className="mx-auto max-w-6xl">
-        <Link
-          className="inline-flex items-center gap-2 text-sm font-bold text-[#f4ecdc]/58 transition hover:text-[#ff5c39]"
-          href={`/order/${order.order_code}`}
-        >
+    <main className={styles.page}>
+      <VintageFrame />
+      <div className={styles.container}>
+        <Link className={styles.backLink} href={`/order/${order.order_code}`}>
           <ArrowLeft size={16} />
           Quay lại đơn hàng
         </Link>
 
-        <div className="mt-8 grid items-stretch gap-6 lg:grid-cols-2">
-          <section className="rounded-lg border border-[#f4ecdc]/12 bg-[#0d1424] p-6 shadow-[0_30px_90px_rgba(0,0,0,0.24)] sm:p-7">
-            <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#ff5c39]">
-              Thanh toán QR
-            </p>
-            <h1 className="mt-4 text-4xl font-semibold leading-tight">
-              Thanh toán đơn {order.order_code}
-            </h1>
+        <div className={styles.layout}>
+          <section className={`${styles.paper} ${styles.summary}`}>
+            <div className={styles.paperContent}>
+              <p className={styles.eyebrow}>Phiếu thanh toán</p>
+              <h1 className={styles.title}>Thanh toán đơn</h1>
+              <span className={styles.orderCode}>{order.order_code}</span>
 
-            {query.cancelled ? (
-              <p className="mt-4 rounded-xl border border-amber-300/30 bg-amber-300/10 p-3 text-sm text-amber-100">
-                Giao dịch trước chưa hoàn tất. Bạn có thể quét lại mã QR nếu đơn vẫn đang chờ thanh toán.
+              {query.cancelled ? (
+                <p className={styles.cancelledNotice}>
+                  Giao dịch trước chưa hoàn tất. Bạn có thể quét lại mã QR nếu đơn vẫn đang chờ thanh toán.
+                </p>
+              ) : null}
+
+              <dl className={styles.summaryRows}>
+                {paymentSummaryRows.map(([label, value]) => (
+                  <div className={styles.summaryRow} key={label}>
+                    <dt className={styles.rowLabel}>{label}</dt>
+                    <dd className={styles.rowValue}>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+
+              <p className={styles.notice}>
+                Sau khi thanh toán thành công, shop sẽ tự xác nhận giao dịch và bắt đầu xử lý giao hàng.
               </p>
-            ) : null}
-
-            <div className="mt-6 grid gap-3 text-sm">
-              {paymentSummaryRows.map(([label, value]) => (
-                <div className="rounded-xl border border-[#f4ecdc]/10 bg-[#f4ecdc]/[0.06] p-4" key={label}>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#f4ecdc]/42">
-                    {label}
-                  </p>
-                  <p className="mt-1 break-words font-semibold text-[#f4ecdc]">{value}</p>
-                </div>
-              ))}
             </div>
-
-            <p className="mt-5 rounded-xl border border-[#ff5c39]/25 bg-[#ff5c39]/10 p-4 text-sm leading-6 text-[#f4ecdc]/75">
-              Sau khi thanh toán thành công, shop sẽ xác nhận giao dịch và xử lý giao hàng.
-            </p>
           </section>
 
-          <section className="flex min-h-full flex-col rounded-lg border border-[#f4ecdc]/12 bg-[#0d1424] p-6 shadow-[0_30px_90px_rgba(0,0,0,0.24)] sm:p-7">
-            {isPayOS && order.payos_checkout_url && order.status === "CHO_THANH_TOAN" ? (
-              <div className="flex h-full flex-col">
-                <div className="border-b border-[#f4ecdc]/10 pb-5">
-                  <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#ff5c39]">Quét mã ngân hàng</p>
-                  <div className="mt-2 flex items-end justify-between gap-4">
-                    <h2 className="text-2xl font-bold">Thanh toán chính xác</h2>
-                    <strong className="text-xl">{formatCurrency(order.sell_price)}</strong>
-                  </div>
-                </div>
-                {qrSrc ? (
-                  <div className="grid flex-1 place-items-center py-6">
-                  <div className="aspect-square w-full max-w-[390px] rounded-xl bg-white p-4">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      alt={`QR thanh toán ${order.order_code}`}
-                      className="h-full w-full object-contain"
-                      src={qrSrc}
-                    />
-                  </div>
-                  </div>
-                ) : (
-                  <div className="grid min-h-72 place-items-center rounded-3xl border border-dashed border-[#f4ecdc]/18 p-6 text-center text-[#f4ecdc]/55">
+          <section className={`${styles.paper} ${styles.paymentPanel}`}>
+            <div className={`${styles.paperContent} ${styles.paymentContent}`}>
+              {isPayOS && order.payos_checkout_url && order.status === "CHO_THANH_TOAN" ? (
+                <>
+                  <header className={styles.paymentHeader}>
                     <div>
-                      <QrCode className="mx-auto mb-3 text-[#ff5c39]" size={42} />
-                      Mã QR thanh toán đang được tạo. Vui lòng thử lại sau ít giây.
+                      <p className={styles.eyebrow}>Quét mã ngân hàng</p>
+                      <h2 className={styles.paymentTitle}>Thanh toán chính xác</h2>
+                    </div>
+                    <strong className={styles.paymentAmount}>{formatCurrency(order.sell_price)}</strong>
+                  </header>
+
+                  {qrSrc ? (
+                    <div className={styles.qrArea}>
+                      <div className={styles.qrFrame}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img alt={`QR thanh toán ${order.order_code}`} className={styles.qrImage} src={qrSrc} />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className={styles.emptyState}>
+                      <div className={styles.emptyInner}>
+                        <QrCode className={styles.emptyIcon} size={42} />
+                        <p className={styles.emptyText}>Mã QR đang được tạo. Vui lòng thử lại sau ít giây.</p>
+                      </div>
+                    </div>
+                  )}
+
+                  <p className={styles.paymentHelp}>
+                    Không sửa số tiền hoặc nội dung chuyển khoản được ngân hàng điền từ mã QR.
+                  </p>
+                  <PayOSPaymentWatcher appearance="paper" orderCode={order.order_code} />
+                </>
+              ) : order.status === "CHO_THANH_TOAN" ? (
+                <div className={styles.emptyState}>
+                  <div className={styles.emptyInner}>
+                    <QrCode className={styles.emptyIcon} size={48} />
+                    <h2 className={styles.emptyTitle}>Chưa có mã thanh toán</h2>
+                    <p className={styles.emptyText}>Đơn đã được tạo. Tạo lại mã QR để tiếp tục thanh toán.</p>
+                    <div className={styles.buttonSlot}>
+                      <PayOSCreatePaymentButton appearance="paper" orderCode={order.order_code} />
                     </div>
                   </div>
-                )}
-                <p className="border-t border-[#f4ecdc]/10 pt-5 text-center text-sm leading-6 text-[#f4ecdc]/58">
-                  Không sửa số tiền hoặc nội dung chuyển khoản được ngân hàng điền từ mã QR.
-                </p>
-                {order.status === "CHO_THANH_TOAN" ? <PayOSPaymentWatcher orderCode={order.order_code} /> : null}
-              </div>
-            ) : order.status === "CHO_THANH_TOAN" ? (
-              <div className="grid min-h-96 place-items-center text-center">
-                <div className="max-w-sm">
-                  <QrCode className="mx-auto text-[#ff5c39]" size={48} />
-                  <h2 className="mt-4 text-2xl font-bold">Chưa có mã thanh toán</h2>
-                  <p className="mt-2 text-sm leading-6 text-[#f4ecdc]/60">
-                    Đơn đã được tạo. Bấm bên dưới để tạo lại mã QR thanh toán.
-                  </p>
-                  <div className="mt-6">
-                    <PayOSCreatePaymentButton orderCode={order.order_code} />
+                </div>
+              ) : (
+                <div className={styles.emptyState}>
+                  <div className={styles.emptyInner}>
+                    <h2 className={styles.emptyTitle}>{getOrderStatusLabel(order.status)}</h2>
+                    <p className={styles.emptyText}>
+                      Đơn này không còn ở trạng thái chờ thanh toán nên không tạo payment link mới.
+                    </p>
                   </div>
                 </div>
-              </div>
-            ) : (
-              <div className="grid min-h-96 place-items-center text-center">
-                <div className="max-w-sm">
-                  <h2 className="text-2xl font-bold">{getOrderStatusLabel(order.status)}</h2>
-                  <p className="mt-2 text-sm leading-6 text-[#f4ecdc]/60">
-                    Đơn này không còn ở trạng thái chờ thanh toán nên không tạo payment link mới.
-                  </p>
-                </div>
-              </div>
-            )}
+              )}
+            </div>
           </section>
         </div>
       </div>

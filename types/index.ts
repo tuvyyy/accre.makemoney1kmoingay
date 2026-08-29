@@ -9,7 +9,7 @@ export type {
 export type { Provider, ProviderProduct, ProviderSupportChannel, ProviderSupportContact, ProviderType } from "./providers";
 export type {
   AdminProductListCounts, AdminProductListQuery, AdminProductListResult,
-  AdminProductListStatus, AdminProductView, FulfillmentType, Product, ShopProduct,
+  AdminProductListStatus, AdminProductView, CheckoutInputMode, FulfillmentType, Product, ShopProduct,
 } from "./products";
 export type {
   ActivityEvent, ActivityEventType, AdminActivityEventRow, AdminTrackingOverview,

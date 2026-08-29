@@ -3,10 +3,8 @@
 import {
   CalendarDays,
   Check,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Clock3,
   Copy,
   Eye,
   LoaderCircle,
@@ -14,7 +12,6 @@ import {
   Plus,
   RefreshCw,
   Search,
-  WalletCards,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -41,7 +38,9 @@ type ManualOrderDraft = {
   warrantyPolicy: string;
 };
 
-const PAGE_SIZE = 10;
+type WorkFilter = "ATTENTION" | "ALL" | "DELIVERED";
+
+const PAGE_SIZE = 15;
 const ATTENTION_STATUSES = new Set<OrderStatus>([
   "DA_THANH_TOAN",
   "DANG_XU_LY",
@@ -84,49 +83,10 @@ function emptyDraft(providers: Provider[]): ManualOrderDraft {
   };
 }
 
-function initials(name: string) {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  return (words.length > 1 ? `${words[0][0]}${words.at(-1)?.[0] ?? ""}` : words[0]?.slice(0, 2) ?? "K").toUpperCase();
-}
-
 function startOfDay(timestamp: number) {
   const date = new Date(timestamp);
   date.setHours(0, 0, 0, 0);
   return date.getTime();
-}
-
-function MetricCard({
-  icon: Icon,
-  label,
-  note,
-  tone,
-  value,
-}: {
-  icon: typeof Package;
-  label: string;
-  note: string;
-  tone: "amber" | "blue" | "emerald" | "violet";
-  value: string;
-}) {
-  const tones = {
-    amber: "bg-amber-50 text-amber-600 ring-amber-100",
-    blue: "bg-blue-50 text-blue-600 ring-blue-100",
-    emerald: "bg-emerald-50 text-emerald-600 ring-emerald-100",
-    violet: "bg-violet-50 text-violet-600 ring-violet-100",
-  };
-
-  return (
-    <div className="flex min-h-28 items-center gap-4 rounded-lg border border-slate-200 bg-white px-5 py-4 shadow-soft">
-      <span className={cn("grid h-12 w-12 shrink-0 place-items-center rounded-lg ring-1", tones[tone])}>
-        <Icon size={23} />
-      </span>
-      <div className="min-w-0">
-        <p className="text-sm font-medium text-slate-500">{label}</p>
-        <p className="mt-1 truncate text-2xl font-bold text-ink">{value}</p>
-        <p className="mt-1 text-xs text-slate-400">{note}</p>
-      </div>
-    </div>
-  );
 }
 
 export function AdminOrderTable({ orders: initialOrders, providers }: { orders: Order[]; providers: Provider[] }) {
@@ -138,6 +98,7 @@ export function AdminOrderTable({ orders: initialOrders, providers }: { orders: 
   const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<OrderStatus | "ALL">("ALL");
+  const [workFilter, setWorkFilter] = useState<WorkFilter>("ATTENTION");
   const [providerFilter, setProviderFilter] = useState("ALL");
   const [periodFilter, setPeriodFilter] = useState("ALL");
   const [page, setPage] = useState(1);
@@ -177,13 +138,18 @@ export function AdminOrderTable({ orders: initialOrders, providers }: { orders: 
         order.customer_name,
         order.customer_contact,
         order.product_name,
+        order.payment_content,
+        order.payos_order_code?.toString(),
+        order.external_product_id,
+        order.provider_id ? providerMap.get(order.provider_id)?.name : null,
       ].some((value) => value?.toLocaleLowerCase("vi").includes(normalizedQuery));
       return matchesText
+        && (workFilter === "ALL" || (workFilter === "ATTENTION" ? ATTENTION_STATUSES.has(order.status) : order.status === "DA_GIAO_HANG"))
         && (statusFilter === "ALL" || order.status === statusFilter)
         && (providerFilter === "ALL" || order.provider_id === providerFilter)
         && (!periodStart || new Date(order.created_at).getTime() >= periodStart);
     });
-  }, [orders, periodFilter, providerFilter, query, referenceTime, statusFilter]);
+  }, [orders, periodFilter, providerFilter, providerMap, query, referenceTime, statusFilter, workFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredOrders.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -278,59 +244,63 @@ export function AdminOrderTable({ orders: initialOrders, providers }: { orders: 
     <>
       {message ? <div aria-live="polite" className={cn("fixed right-5 top-5 z-[170] flex items-center gap-2 rounded-md px-4 py-3 text-sm font-semibold text-white shadow-xl", message.error ? "bg-red-600" : "bg-emerald-600")}>{message.error ? <X size={16} /> : <Check size={16} />}{message.text}</div> : null}
 
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard icon={Package} label="Tổng đơn" note="Tất cả đơn trong hệ thống" tone="amber" value={String(stats.total)} />
-        <MetricCard icon={Clock3} label="Đang xử lý" note="Cần theo dõi hoặc thao tác" tone="blue" value={String(stats.attention)} />
-        <MetricCard icon={CheckCircle2} label="Đã giao hàng" note="Đơn đã hoàn tất" tone="emerald" value={String(stats.delivered)} />
-        <MetricCard icon={WalletCards} label="Doanh thu hôm nay" note={`${stats.revenueOrders} đơn đã giao`} tone="violet" value={formatCurrency(stats.revenueToday)} />
-      </section>
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div><p className="text-[11px] font-bold uppercase tracking-[0.14em] text-emerald-700">Sau bán hàng</p><h1 className="mt-1 text-2xl font-bold text-ink">Tra cứu và giao đơn</h1><p className="mt-1 text-sm text-slate-500">Ưu tiên đơn cần xử lý, mở đơn để kiểm tra thanh toán và giao hàng.</p></div>
+        <div className="flex flex-wrap items-center gap-2"><span className="rounded-md bg-amber-50 px-3 py-2 text-sm font-bold text-amber-800">{stats.attention} cần xử lý</span><span className="rounded-md bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700">Hôm nay {formatCurrency(stats.revenueToday)}</span><Button className="h-10" onClick={openCreate}><Plus size={16} />Thêm đơn</Button></div>
+      </header>
 
-      <section className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-soft">
-        <div className="grid gap-3 lg:grid-cols-[minmax(240px,1.5fr)_minmax(180px,0.8fr)_minmax(180px,0.8fr)_minmax(150px,0.7fr)_auto_auto]">
+      <section className="mt-4 overflow-visible rounded-lg border border-slate-200 bg-white shadow-soft">
+        <div className="flex flex-wrap gap-1 border-b border-slate-200 bg-slate-50 p-2">
+          {([
+            { label: "Cần xử lý", value: "ATTENTION" as const, count: stats.attention },
+            { label: "Tất cả đơn", value: "ALL" as const, count: stats.total },
+            { label: "Đã giao", value: "DELIVERED" as const, count: stats.delivered },
+          ]).map((item) => <button className={cn("h-9 rounded-md px-3 text-sm font-bold", workFilter === item.value ? "bg-white text-ink shadow-sm ring-1 ring-slate-200" : "text-slate-500 hover:text-slate-800")} key={item.value} onClick={() => { setWorkFilter(item.value); setStatusFilter("ALL"); setPage(1); }} type="button">{item.label} <span className="ml-1 tabular-nums text-slate-400">{item.count}</span></button>)}
+        </div>
+        <div className="grid gap-2 p-3 md:grid-cols-2 xl:grid-cols-[minmax(280px,1.5fr)_minmax(170px,0.75fr)_minmax(170px,0.75fr)_minmax(150px,0.65fr)_auto]">
           <label className="relative block">
             <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
-            <Input className="pl-10" onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Tìm mã đơn, khách hàng, sản phẩm..." value={query} />
+            <Input className="h-10 pl-10" onChange={(event) => { const value = event.target.value; setQuery(value); if (value.trim()) { setWorkFilter("ALL"); setStatusFilter("ALL"); } setPage(1); }} placeholder="Mã đơn, SĐT/email, sản phẩm, nội dung CK..." value={query} />
           </label>
-          <select className="h-11 rounded-md border border-slate-200 bg-white px-3 text-sm text-ink outline-none focus:border-mint focus:ring-2 focus:ring-mint/20" onChange={(event) => { setStatusFilter(event.target.value as OrderStatus | "ALL"); setPage(1); }} value={statusFilter}>
+          <select className="h-10 rounded-md border border-slate-200 bg-white px-3 text-sm text-ink outline-none focus:border-mint" onChange={(event) => { setStatusFilter(event.target.value as OrderStatus | "ALL"); setWorkFilter("ALL"); setPage(1); }} value={statusFilter}>
             {STATUS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
           </select>
-          <select className="h-11 rounded-md border border-slate-200 bg-white px-3 text-sm text-ink outline-none focus:border-mint focus:ring-2 focus:ring-mint/20" onChange={(event) => { setProviderFilter(event.target.value); setPage(1); }} value={providerFilter}>
+          <select className="h-10 rounded-md border border-slate-200 bg-white px-3 text-sm text-ink outline-none focus:border-mint" onChange={(event) => { setProviderFilter(event.target.value); setPage(1); }} value={providerFilter}>
             <option value="ALL">Tất cả nguồn hàng</option>
             {providers.map((provider) => <option key={provider.id} value={provider.id}>{provider.name}</option>)}
           </select>
           <label className="relative block">
             <CalendarDays className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
-            <select className="h-11 w-full rounded-md border border-slate-200 bg-white pl-9 pr-3 text-sm text-ink outline-none focus:border-mint focus:ring-2 focus:ring-mint/20" onChange={(event) => { setPeriodFilter(event.target.value); setPage(1); }} value={periodFilter}>
+            <select className="h-10 w-full rounded-md border border-slate-200 bg-white pl-9 pr-3 text-sm text-ink outline-none focus:border-mint" onChange={(event) => { setPeriodFilter(event.target.value); setPage(1); }} value={periodFilter}>
               <option value="ALL">Mọi thời gian</option><option value="TODAY">Hôm nay</option><option value="7D">7 ngày qua</option><option value="30D">30 ngày qua</option>
             </select>
           </label>
-          <Button disabled={refreshing} onClick={() => void refreshOrders()} variant="secondary"><RefreshCw className={refreshing ? "animate-spin" : ""} size={16} />{refreshing ? "Đang tải" : "Làm mới"}</Button>
-          <Button className="bg-amber-500 text-white hover:bg-amber-600" onClick={openCreate}><Plus size={16} />Thêm đơn</Button>
+          <Button className="h-10" disabled={refreshing} onClick={() => void refreshOrders()} variant="secondary"><RefreshCw className={refreshing ? "animate-spin" : ""} size={16} />{refreshing ? "Đang tải" : "Làm mới"}</Button>
         </div>
       </section>
 
       <section className="mt-4 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-soft">
         {filteredOrders.length === 0 ? (
-          <div className="px-6 py-20 text-center"><Package className="mx-auto text-slate-300" size={38} /><p className="mt-4 text-lg font-bold text-ink">Không có đơn hàng phù hợp</p><p className="mt-2 text-sm text-slate-500">Thử đổi bộ lọc hoặc từ khóa tìm kiếm.</p></div>
+          <div className="px-6 py-20 text-center"><Package className="mx-auto text-slate-300" size={38} /><p className="mt-4 text-lg font-bold text-ink">{workFilter === "ATTENTION" ? "Không có đơn cần xử lý" : "Không có đơn hàng phù hợp"}</p><p className="mt-2 text-sm text-slate-500">{workFilter === "ATTENTION" ? "Mọi đơn hiện tại đã được xử lý hoặc đang chờ thanh toán." : "Thử đổi bộ lọc hoặc từ khóa tìm kiếm."}</p>{workFilter === "ATTENTION" ? <button className="mt-4 text-sm font-bold text-emerald-700" onClick={() => setWorkFilter("ALL")} type="button">Xem tất cả đơn</button> : null}</div>
         ) : (
-          <div className="table-scroll">
-            <table className="w-full min-w-[1180px] border-collapse text-left text-sm">
-              <thead><tr className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><th className="px-4 py-3 font-semibold">Mã đơn</th><th className="px-4 py-3 font-semibold">Khách hàng</th><th className="px-4 py-3 font-semibold">Liên hệ</th><th className="px-4 py-3 font-semibold">Sản phẩm</th><th className="px-4 py-3 font-semibold">Giá bán</th><th className="px-4 py-3 font-semibold">Trạng thái</th><th className="px-4 py-3 font-semibold">Thời gian tạo</th><th className="px-4 py-3 text-right font-semibold">Hành động</th></tr></thead>
+          <>
+          <div className="hidden overflow-x-auto md:block">
+            <table className="w-full min-w-[900px] border-collapse text-left text-sm">
+              <thead><tr className="border-b border-slate-200 bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500"><th className="px-4 py-3 font-semibold">Đơn hàng</th><th className="px-4 py-3 font-semibold">Khách nhận</th><th className="px-4 py-3 font-semibold">Sản phẩm / nguồn</th><th className="px-4 py-3 font-semibold">Thanh toán</th><th className="px-4 py-3 text-right font-semibold">Xử lý</th></tr></thead>
               <tbody>{visibleOrders.map((order) => {
                 const provider = order.provider_id ? providerMap.get(order.provider_id) : null;
                 return <tr className="border-b border-slate-100 transition hover:bg-slate-50/80 last:border-0" key={order.id}>
-                  <td className="px-4 py-3"><div className="flex items-center gap-2"><span className="font-bold text-ink">{order.order_code}</span><button aria-label="Sao chép mã đơn" className="text-slate-400 transition hover:text-ink" onClick={() => void copyOrderCode(order.order_code)} title="Sao chép mã đơn" type="button"><Copy size={14} /></button></div></td>
-                  <td className="px-4 py-3"><div className="flex items-center gap-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-100 text-xs font-bold text-slate-600">{initials(order.customer_name)}</span><div><p className="font-semibold text-ink">{order.customer_name}</p><p className="mt-0.5 text-[11px] text-slate-400">{provider?.name ?? "Khách hàng"}</p></div></div></td>
-                  <td className="max-w-[220px] truncate px-4 py-3 text-slate-600" title={order.customer_contact}>{order.customer_contact || "Không lưu"}</td>
-                  <td className="max-w-[310px] px-4 py-3"><p className="line-clamp-2 font-medium text-ink">{order.product_name}</p>{order.warranty_policy_snapshot ? <p className="mt-1 text-xs text-slate-400">{order.warranty_policy_snapshot}</p> : null}</td>
-                  <td className="whitespace-nowrap px-4 py-3 font-bold text-emerald-700">{formatCurrency(order.sell_price)}</td>
-                  <td className="whitespace-nowrap px-4 py-3"><Badge tone={getOrderStatusTone(order.status)}>{getOrderStatusLabel(order.status)}</Badge></td>
-                  <td className="whitespace-nowrap px-4 py-3 text-slate-500">{formatDateTime(order.created_at)}</td>
-                  <td className="px-4 py-3 text-right"><LinkButton className="h-9 px-3" href={`/admin/orders/${order.order_code}`} prefetch={false} variant="secondary"><Eye size={14} />Chi tiết</LinkButton></td>
+                  <td className="px-4 py-3"><div className="flex items-center gap-2"><span className="font-mono font-bold text-ink">{order.order_code}</span><button aria-label="Sao chép mã đơn" className="text-slate-400 hover:text-ink" onClick={() => void copyOrderCode(order.order_code)} type="button"><Copy size={14} /></button></div><p className="mt-1 text-xs text-slate-400">{formatDateTime(order.created_at)}</p></td>
+                  <td className="max-w-[220px] px-4 py-3"><p className="font-semibold text-ink">{order.customer_name}</p><p className="mt-1 truncate text-xs text-slate-500" title={order.customer_contact}>{order.customer_contact || "Không lưu liên hệ"}</p></td>
+                  <td className="max-w-[320px] px-4 py-3"><p className="line-clamp-2 font-semibold text-ink">{order.product_name}</p><p className="mt-1 truncate text-xs text-slate-400">{provider?.name ?? "Chưa gắn nguồn"}</p></td>
+                  <td className="whitespace-nowrap px-4 py-3"><p className="font-bold text-ink">{formatCurrency(order.sell_price)}</p><p className={cn("mt-1 text-xs font-semibold", order.paid_at ? "text-emerald-700" : "text-amber-700")}>{order.payment_status === "REFUNDED" ? "Đã hoàn tiền" : order.paid_at ? "Đã thanh toán" : "Chưa thanh toán"}</p></td>
+                  <td className="px-4 py-3 text-right"><Badge className="mb-2" tone={getOrderStatusTone(order.status)}>{getOrderStatusLabel(order.status)}</Badge><LinkButton className={cn("h-9 px-3", ATTENTION_STATUSES.has(order.status) && "bg-ink text-white hover:bg-slate-700")} href={`/admin/orders/${order.order_code}`} prefetch={false} variant={ATTENTION_STATUSES.has(order.status) ? "primary" : "secondary"}><Eye size={14} />{ATTENTION_STATUSES.has(order.status) ? "Xử lý đơn" : order.status === "DA_GIAO_HANG" ? "Kiểm tra" : "Xem đơn"}</LinkButton></td>
                 </tr>;
               })}</tbody>
             </table>
           </div>
+          <div className="divide-y divide-slate-100 md:hidden">{visibleOrders.map((order) => { const provider = order.provider_id ? providerMap.get(order.provider_id) : null; return <article className="p-4" key={order.id}><div className="flex items-start justify-between gap-3"><div className="min-w-0"><div className="flex items-center gap-2"><strong className="font-mono text-sm text-ink">{order.order_code}</strong><button aria-label="Sao chép mã đơn" className="text-slate-400" onClick={() => void copyOrderCode(order.order_code)} type="button"><Copy size={14} /></button></div><p className="mt-1 text-xs text-slate-400">{formatDateTime(order.created_at)}</p></div><Badge tone={getOrderStatusTone(order.status)}>{getOrderStatusLabel(order.status)}</Badge></div><div className="mt-3 rounded-md bg-slate-50 p-3"><p className="font-semibold text-ink">{order.product_name}</p><p className="mt-1 text-xs text-slate-500">{provider?.name ?? "Chưa gắn nguồn"}</p></div><div className="mt-3 flex items-end justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-semibold text-ink">{order.customer_name}</p><p className="mt-0.5 truncate text-xs text-slate-500">{order.customer_contact || "Không lưu liên hệ"}</p><p className="mt-1 text-sm font-bold text-emerald-700">{formatCurrency(order.sell_price)}</p></div><LinkButton className="h-9 shrink-0 px-3" href={`/admin/orders/${order.order_code}`} prefetch={false} variant={ATTENTION_STATUSES.has(order.status) ? "primary" : "secondary"}>{ATTENTION_STATUSES.has(order.status) ? "Xử lý" : "Kiểm tra"}</LinkButton></div></article>; })}</div>
+          </>
         )}
         <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-500">
           <span>Hiển thị {filteredOrders.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1}-{Math.min(currentPage * PAGE_SIZE, filteredOrders.length)} / {filteredOrders.length} đơn hàng</span>

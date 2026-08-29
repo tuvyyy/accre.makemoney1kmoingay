@@ -162,6 +162,7 @@ async function finishSafeFailure(job: FulfillmentJob, order: JobOrder, code: str
   const backoffSeconds = Math.min(3600, 30 * 2 ** Math.max(0, job.attempts - 1));
   const nextOrderStatus = exhausted ? "LOI_API" : order.status;
   await withTransaction(async (tx) => {
+    await tx`update private.orders set status = ${nextOrderStatus}, note = ${message.slice(0, 500)}, updated_at = now() where id = ${order.id} and status in ('DA_THANH_TOAN', 'DANG_XU_LY')`;
     await tx`
       update private.fulfillment_jobs set status = 'FAILED_SAFE', response_received_at = now(),
         last_error_code = ${code}, last_error_safe = ${message.slice(0, 500)},
@@ -169,7 +170,6 @@ async function finishSafeFailure(job: FulfillmentJob, order: JobOrder, code: str
         locked_at = null, locked_by = null, updated_at = now()
       where id = ${job.id} and status = 'PROCESSING'
     `;
-    await tx`update private.orders set status = ${nextOrderStatus}, note = ${message.slice(0, 500)}, updated_at = now() where id = ${order.id} and status in ('DA_THANH_TOAN', 'DANG_XU_LY')`;
     await tx`update private.providers set consecutive_failures = consecutive_failures + 1, circuit_open_until = case when consecutive_failures + 1 >= 5 then now() + interval '15 minutes' else circuit_open_until end, health_status = 'FAIL', updated_at = now() where id = ${order.provider_id}`;
     await tx`insert into private.order_events (order_id, order_code, action, old_status, new_status, actor, metadata) values (${order.id}, ${order.order_code}, 'FULFILLMENT_FAILED_SAFE', ${order.status}, ${nextOrderStatus}, 'WORKER', ${tx.json({ code, attempt: job.attempts, exhausted })})`;
     await tx`insert into private.audit_logs (event_type, actor_type, order_id, outcome, metadata) values ('FULFILLMENT_FAILED_SAFE', 'SYSTEM', ${order.id}, 'FAILURE', ${tx.json({ code, attempt: job.attempts })})`;
@@ -185,16 +185,16 @@ async function finishLocalInventoryFailure(job: FulfillmentJob, order: JobOrder,
   const backoffSeconds = Math.min(300, 15 * 2 ** Math.max(0, job.attempts - 1));
   await withTransaction(async (tx) => {
     await tx`
+      update private.orders set status = ${exhausted ? "LOI_API" : order.status},
+        note = ${exhausted ? "Kho nội bộ cần admin kiểm tra." : order.note}, updated_at = now()
+      where id = ${order.id} and status in ('DA_THANH_TOAN', 'DANG_XU_LY')
+    `;
+    await tx`
       update private.fulfillment_jobs set status = 'FAILED_SAFE', response_received_at = now(),
         last_error_code = 'LOCAL_INVENTORY_DELIVERY_FAILED', last_error_safe = ${message},
         next_attempt_at = ${exhausted ? null : new Date(Date.now() + backoffSeconds * 1000)},
         locked_at = null, locked_by = null, updated_at = now()
       where id = ${job.id} and status = 'PROCESSING'
-    `;
-    await tx`
-      update private.orders set status = ${exhausted ? "LOI_API" : order.status},
-        note = ${exhausted ? "Kho nội bộ cần admin kiểm tra." : order.note}, updated_at = now()
-      where id = ${order.id} and status in ('DA_THANH_TOAN', 'DANG_XU_LY')
     `;
     await tx`
       insert into private.order_events (order_id, order_code, action, old_status, new_status, actor, metadata)
@@ -209,14 +209,14 @@ async function deferForAdmin(job: FulfillmentJob, order: JobOrder, code: string,
   const safeMessage = message.slice(0, 500) || "Kho cần admin xử lý đơn hàng.";
   await withTransaction(async (tx) => {
     await tx`
+      update private.orders set status = 'CHO_XU_LY_THU_CONG', note = ${safeMessage}, updated_at = now()
+      where id = ${order.id} and status in ('DA_THANH_TOAN', 'DANG_XU_LY')
+    `;
+    await tx`
       update private.fulfillment_jobs set status = 'CANCELLED', response_received_at = now(),
         last_error_code = ${code}, last_error_safe = ${safeMessage},
         next_attempt_at = null, locked_at = null, locked_by = null, updated_at = now()
       where id = ${job.id} and status = 'PROCESSING'
-    `;
-    await tx`
-      update private.orders set status = 'CHO_XU_LY_THU_CONG', note = ${safeMessage}, updated_at = now()
-      where id = ${order.id} and status in ('DA_THANH_TOAN', 'DANG_XU_LY')
     `;
     if (code === "INSUFFICIENT_PROVIDER_BALANCE" || code === "WALLET_LOW") {
       await tx`
@@ -239,12 +239,12 @@ async function deferForAdmin(job: FulfillmentJob, order: JobOrder, code: string,
 async function finishUnknown(job: FulfillmentJob, order: JobOrder, error: unknown) {
   const safeMessage = error instanceof Error ? error.message.slice(0, 300) : "Provider result is unknown";
   await withTransaction(async (tx) => {
+    await tx`update private.orders set status = 'LOI_API', note = 'Provider result requires reconciliation', updated_at = now() where id = ${order.id} and status in ('DA_THANH_TOAN', 'DANG_XU_LY')`;
     await tx`
       update private.fulfillment_jobs set status = 'UNKNOWN', last_error_code = 'AMBIGUOUS_PROVIDER_RESULT',
         last_error_safe = ${safeMessage}, locked_at = null, locked_by = null, updated_at = now()
       where id = ${job.id} and status = 'PROCESSING'
     `;
-    await tx`update private.orders set status = 'LOI_API', note = 'Provider result requires reconciliation', updated_at = now() where id = ${order.id} and status in ('DA_THANH_TOAN', 'DANG_XU_LY')`;
     await tx`update private.providers set consecutive_failures = consecutive_failures + 1, circuit_open_until = case when consecutive_failures + 1 >= 5 then now() + interval '15 minutes' else circuit_open_until end, health_status = 'FAIL', updated_at = now() where id = ${order.provider_id}`;
     await tx`insert into private.audit_logs (event_type, actor_type, order_id, outcome, metadata) values ('FULFILLMENT_UNKNOWN', 'SYSTEM', ${order.id}, 'UNKNOWN', ${tx.json({ attempt: job.attempts })})`;
   });
@@ -342,13 +342,13 @@ export async function processFulfillmentJob(jobId?: string, actor = "WORKER") {
   if (order.fulfillment_type === "MANUAL" || order.provider_code === "OWN_STORE") {
     await withTransaction(async (tx) => {
       await tx`
+        update private.orders set status = 'CHO_XU_LY_THU_CONG', updated_at = now()
+        where id = ${order.id} and status = 'DA_THANH_TOAN'
+      `;
+      await tx`
         update private.fulfillment_jobs set status = 'CANCELLED', last_error_code = 'MANUAL_ORDER',
           last_error_safe = 'Manual orders never call provider APIs', locked_at = null, locked_by = null, updated_at = now()
         where id = ${job.id}
-      `;
-      await tx`
-        update private.orders set status = 'CHO_XU_LY_THU_CONG', updated_at = now()
-        where id = ${order.id} and status = 'DA_THANH_TOAN'
       `;
       await tx`
         insert into private.audit_logs (event_type, actor_type, order_id, outcome, metadata)

@@ -41,12 +41,12 @@ export function SourceSelector({
     detailsRef.current?.removeAttribute("open");
   }
 
-  return <details className="group relative" ref={detailsRef}>
-    <summary className="flex h-10 min-w-48 cursor-pointer list-none items-center justify-between gap-3 rounded-md border border-slate-300 bg-white px-3 text-sm font-semibold text-ink hover:border-slate-400">
-      <span className="max-w-40 truncate">{selected.name}</span>
+  return <details className="group relative min-w-0" ref={detailsRef}>
+    <summary className="flex h-10 w-full cursor-pointer list-none items-center justify-between gap-3 rounded-md border border-slate-300 bg-white px-3 text-sm font-semibold text-ink hover:border-slate-400">
+      <span className="truncate">{selected.name}</span>
       <ChevronDown className="shrink-0 transition group-open:rotate-180" size={16} />
     </summary>
-    <div className="absolute right-0 top-12 z-40 w-80 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
+    <div className="absolute left-0 top-12 z-40 w-[min(320px,calc(100vw-3rem))] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
       <div className="relative border-b border-slate-200 p-2.5">
         <Search className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
         <input

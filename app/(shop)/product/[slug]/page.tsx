@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { FormattedProductDescription } from "@/components/shop/FormattedProductDescription";
-import { TrackedCheckoutLink } from "@/components/tracking/TrackedCheckoutLink";
+import { ProductPurchaseButton } from "@/components/shop/ProductPurchaseButton";
 import {
   FigmaChrome,
   GRAIN,
@@ -30,6 +30,7 @@ import {
   getStockStatusLabel,
 } from "@/lib/utils";
 import type { Product } from "@/types";
+import type { CheckoutInputMode } from "@/types/products";
 
 function inferCategory(product: Product) {
   const text = `${product.name} ${product.category ?? ""}`.toLowerCase();
@@ -95,11 +96,13 @@ function PurchaseAction({
   isContactOnly,
   isOutOfStock,
   slug,
+  checkoutInputMode,
 }: {
   disabledReason?: string;
   isContactOnly: boolean;
   isOutOfStock: boolean;
   slug: string;
+  checkoutInputMode?: CheckoutInputMode;
 }) {
   const baseClass =
     "flex w-full items-center justify-between rounded-2xl px-6 py-4 text-[15px] font-bold transition-all duration-200 ease-out";
@@ -130,9 +133,9 @@ function PurchaseAction({
   }
 
   return (
-    <TrackedCheckoutLink
+    <ProductPurchaseButton
+      checkoutInputMode={checkoutInputMode}
       className={`${baseClass} bg-[#ff5c39] text-white shadow-[0_20px_55px_rgba(255,92,57,0.24)] hover:-translate-y-0.5 hover:bg-[#ff744f]`}
-      href={`/checkout/${slug}`}
       productSlug={slug}
       source="product_page"
     >
@@ -141,7 +144,7 @@ function PurchaseAction({
         Mua ngay
       </span>
       <ArrowRight size={18} />
-    </TrackedCheckoutLink>
+    </ProductPurchaseButton>
   );
 }
 
@@ -260,6 +263,7 @@ export default async function ProductDetailPage({
                   isContactOnly={isContactOnly}
                   isOutOfStock={isOutOfStock}
                   slug={product.slug}
+                  checkoutInputMode={product.checkout_input_mode}
                 />
               </div>
             </div>
@@ -436,6 +440,7 @@ export default async function ProductDetailPage({
                       isContactOnly={isContactOnly}
                       isOutOfStock={isOutOfStock}
                       slug={product.slug}
+                      checkoutInputMode={product.checkout_input_mode}
                     />
                     <Link
                       className={cn(

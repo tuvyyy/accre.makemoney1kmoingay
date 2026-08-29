@@ -3,6 +3,8 @@ import { CheckoutForm } from "@/components/shop/CheckoutForm";
 import { MaintenanceBanner } from "@/components/shop/MaintenanceBanner";
 import { OrderSummary } from "@/components/shop/OrderSummary";
 import { getProductBySlug, getSettings } from "@/lib/db";
+import styles from "@/components/shop/checkout.module.css";
+import { VintageFrame } from "@/components/vintage/VintageFrame";
 
 export default async function CheckoutPage({
   params,
@@ -28,9 +30,10 @@ export default async function CheckoutPage({
         : undefined;
 
   return (
-    <div className="min-h-screen bg-[#0a0f1c] text-[#f4ecdc]">
+    <div className={styles.page}>
+      <VintageFrame />
       <MaintenanceBanner settings={settings} />
-      <section className="mx-auto grid max-w-7xl gap-5 px-4 py-6 sm:px-6 lg:grid-cols-[1.1fr_0.78fr] lg:py-10">
+      <section className={styles.layout}>
         <CheckoutForm disabledReason={disabledReason} product={product} />
         <OrderSummary product={product} />
       </section>

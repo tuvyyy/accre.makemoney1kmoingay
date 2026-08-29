@@ -8,8 +8,7 @@ import { isWarrantyPolicy } from "@/lib/warranty";
 import { getAdminSession } from "@/lib/auth/session";
 import { writeAuditLog } from "@/lib/security/audit";
 import { enqueueTelegramProductPublishedNotification } from "@/lib/db/telegram-notifications";
-import type { AdminProductListStatus, AdminProductView } from "@/types/products";
-import type { FulfillmentType } from "@/types/products";
+import type { AdminProductListStatus, AdminProductView, CheckoutInputMode, FulfillmentType } from "@/types/products";
 
 export const dynamic = "force-dynamic";
 
@@ -114,7 +113,7 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null) as {
     compare_at_price?: number | string | null; cost_price?: number | string; description?: string | null; is_active?: boolean;
     name?: string; sell_price?: number | string; show_on_telegram?: boolean; show_on_web?: boolean; support_level?: string | null;
-    warranty_policy?: string | null; fulfillment_mode?: FulfillmentType;
+    warranty_policy?: string | null; fulfillment_mode?: FulfillmentType; checkout_input_mode?: CheckoutInputMode;
   } | null;
   const name = body?.name?.trim() ?? "";
   const hasSellPrice = body?.sell_price !== undefined && body.sell_price !== "";
@@ -139,6 +138,10 @@ export async function POST(request: Request) {
   if (!["API", "LOCAL_INVENTORY", "MANUAL"].includes(fulfillmentMode)) {
     return NextResponse.json({ message: "Cách giao hàng không hợp lệ", ok: false }, { status: 400 });
   }
+  const checkoutInputMode = body?.checkout_input_mode ?? "NONE";
+  if (!["NONE", "EMAIL"].includes(checkoutInputMode)) {
+    return NextResponse.json({ message: "Thông tin đặt hàng không hợp lệ", ok: false }, { status: 400 });
+  }
 
   try {
     const created = await withTransaction(async (tx) => {
@@ -156,13 +159,13 @@ export async function POST(request: Request) {
       const comparePriceSupported = await supportsCompareAtPrice(tx);
       const [shopProduct] = comparePriceSupported
         ? await tx<{ id: string }[]>`
-            insert into public.shop_products (provider_product_id, slug, name, sell_price, compare_at_price, description, warranty_policy, support_level, is_active, show_on_web, show_on_telegram, fulfillment_mode)
-            values (${providerProduct.id}, ${ownProductSlug(name, externalId)}, ${name}, ${sellPrice}, ${compareAtPrice}, ${body?.description ?? null}, ${body?.warranty_policy ?? null}, ${body?.support_level ?? "STANDARD"}, ${body?.is_active !== false}, ${body?.show_on_web !== false}, ${body?.show_on_telegram === true}, ${fulfillmentMode})
+            insert into public.shop_products (provider_product_id, slug, name, sell_price, compare_at_price, description, warranty_policy, support_level, is_active, show_on_web, show_on_telegram, fulfillment_mode, checkout_input_mode)
+            values (${providerProduct.id}, ${ownProductSlug(name, externalId)}, ${name}, ${sellPrice}, ${compareAtPrice}, ${body?.description ?? null}, ${body?.warranty_policy ?? null}, ${body?.support_level ?? "STANDARD"}, ${body?.is_active !== false}, ${body?.show_on_web !== false}, ${body?.show_on_telegram === true}, ${fulfillmentMode}, ${checkoutInputMode})
             returning id
           `
         : await tx<{ id: string }[]>`
-            insert into public.shop_products (provider_product_id, slug, name, sell_price, description, warranty_policy, support_level, is_active, show_on_web, show_on_telegram, fulfillment_mode)
-            values (${providerProduct.id}, ${ownProductSlug(name, externalId)}, ${name}, ${sellPrice}, ${body?.description ?? null}, ${body?.warranty_policy ?? null}, ${body?.support_level ?? "STANDARD"}, ${body?.is_active !== false}, ${body?.show_on_web !== false}, ${body?.show_on_telegram === true}, ${fulfillmentMode})
+            insert into public.shop_products (provider_product_id, slug, name, sell_price, description, warranty_policy, support_level, is_active, show_on_web, show_on_telegram, fulfillment_mode, checkout_input_mode)
+            values (${providerProduct.id}, ${ownProductSlug(name, externalId)}, ${name}, ${sellPrice}, ${body?.description ?? null}, ${body?.warranty_policy ?? null}, ${body?.support_level ?? "STANDARD"}, ${body?.is_active !== false}, ${body?.show_on_web !== false}, ${body?.show_on_telegram === true}, ${fulfillmentMode}, ${checkoutInputMode})
             returning id
           `;
       await bumpCatalogRevision(tx);
@@ -255,6 +258,7 @@ export async function PATCH(request: Request) {
     support_level?: string | null;
     warranty_policy?: string | null;
     fulfillment_mode?: FulfillmentType | null;
+    checkout_input_mode?: CheckoutInputMode;
   };
 
   if (Array.isArray(body.product_ids) && body.product_ids.length > 0) {
@@ -406,6 +410,13 @@ export async function PATCH(request: Request) {
     shopProductPatch.fulfillment_mode = body.fulfillment_mode;
   }
 
+  if ("checkout_input_mode" in body) {
+    if (body.checkout_input_mode == null || !["NONE", "EMAIL"].includes(body.checkout_input_mode)) {
+      return NextResponse.json({ message: "Thông tin đặt hàng không hợp lệ", ok: false }, { status: 400 });
+    }
+    shopProductPatch.checkout_input_mode = body.checkout_input_mode;
+  }
+
   if (typeof body.is_active === "boolean") {
     shopProductPatch.is_active = body.is_active;
   }
@@ -425,9 +436,10 @@ export async function PATCH(request: Request) {
         name: string; sell_price: number; compare_at_price: number | null;
         warranty_policy: string | null; support_level: string | null; is_active: boolean;
         show_on_web: boolean; show_on_telegram: boolean; fulfillment_mode: FulfillmentType | null;
+        checkout_input_mode: CheckoutInputMode;
       }[]>`
         select name, sell_price, compare_at_price, warranty_policy, support_level, is_active,
-          show_on_web, show_on_telegram, fulfillment_mode
+          show_on_web, show_on_telegram, fulfillment_mode, checkout_input_mode
         from public.shop_products where id = ${productId} for update
       `;
       if (!auditBefore) throw new Error("PRODUCT_NOT_FOUND");
@@ -475,9 +487,10 @@ export async function PATCH(request: Request) {
         name: string; sell_price: number; compare_at_price: number | null;
         warranty_policy: string | null; support_level: string | null; is_active: boolean;
         show_on_web: boolean; show_on_telegram: boolean; fulfillment_mode: FulfillmentType | null;
+        checkout_input_mode: CheckoutInputMode;
       }[]>`
         select name, sell_price, compare_at_price, warranty_policy, support_level, is_active,
-          show_on_web, show_on_telegram, fulfillment_mode
+          show_on_web, show_on_telegram, fulfillment_mode, checkout_input_mode
         from public.shop_products where id = ${productId}
       `;
       const changedFields = [

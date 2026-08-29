@@ -9,9 +9,10 @@ import { encryptDeliveryData } from "@/lib/security/crypto";
 import { clientAddress, enforceRequestBodyLimit } from "@/lib/security/request";
 import { writeAuditLog } from "@/lib/security/audit";
 import { isWarrantyPolicy } from "@/lib/warranty";
-import type { FulfillmentType, Order, OrderStatus } from "@/types";
+import type { FulfillmentJobStatus, FulfillmentType, Order, OrderStatus } from "@/types";
 import { createOriginalFulfillmentRecord } from "@/lib/services/order-fulfillment-records";
 import { releaseVoucherForOrderInTransaction } from "@/lib/services/voucher-service";
+import { getManualDeliveryJobsBlock } from "@/lib/manual-delivery-safety";
 
 const CANCEL_PENDING_JOB_STATUSES = new Set<OrderStatus>([
   "DANG_XU_LY",
@@ -144,12 +145,16 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ co
       if (statusValidationError) throw new Error(statusValidationError);
 
       if (nextStatus !== order.status || sourceChangeRequested) {
-        const jobs = await tx<Array<{ id: string; status: string }>>`
+        const jobs = await tx<Array<{ id: string; status: FulfillmentJobStatus }>>`
           select id, status from private.fulfillment_jobs
           where order_id = ${order.id}
           for update
         `;
         if (jobs.some((job) => job.status === "PROCESSING")) throw new Error("FULFILLMENT_IN_PROGRESS");
+        if (nextStatus === "DA_GIAO_HANG" && order.status !== "DA_GIAO_HANG") {
+          const deliveryBlock = getManualDeliveryJobsBlock(jobs);
+          if (deliveryBlock) throw new Error(deliveryBlock.code);
+        }
         if (sourceChangeRequested && jobs.some((job) => job.status === "SUCCESS" || job.status === "UNKNOWN")) {
           throw new Error("SOURCE_REVIEW_REQUIRED");
         }
@@ -315,6 +320,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ co
       DELIVERY_REQUIRED: "Muốn chuyển sang Đã giao hàng, hãy nhập tài khoản, link hoặc nội dung đã giao cho khách.",
       DELIVERED_ORDER_FINALIZED: "Đơn đã giao chỉ có thể giữ nguyên hoặc ghi nhận Đã hoàn tiền.",
       FULFILLMENT_IN_PROGRESS: "Kho đang xử lý đơn. Chờ xử lý xong hoặc đối soát trước khi đổi trạng thái.",
+      FULFILLMENT_RECONCILIATION_REQUIRED: "Kết quả giao từ nguồn chưa rõ hoặc đã thành công; hãy đối soát trước khi giao thủ công.",
       INVALID_STATUS: "Trạng thái đơn không hợp lệ",
       NO_CHANGES: "Chưa có thông tin nào thay đổi",
       ORDER_NOT_PAID: "Đơn chưa nhận tiền nên chưa thể chuyển sang trạng thái xử lý hoặc giao hàng",

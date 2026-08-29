@@ -108,6 +108,10 @@ export async function getAdminProductsPage(input: AdminProductListQuery): Promis
       select
         sp.id, sp.provider_product_id, sp.slug, sp.name, sp.sell_price,
         sp.compare_at_price, sp.description, sp.warranty_policy, sp.support_level,
+        coalesce(
+          to_jsonb(sp)->>'checkout_input_mode',
+          case when lower(sp.name) like '%gemini%' then 'EMAIL' else 'NONE' end
+        ) as checkout_input_mode,
         sp.is_active,
         coalesce((to_jsonb(sp)->>'show_on_web')::boolean, true) as show_on_web,
         coalesce((to_jsonb(sp)->>'show_on_telegram')::boolean, false) as show_on_telegram,
@@ -181,7 +185,7 @@ export async function getAdminProductsPage(input: AdminProductListQuery): Promis
     ), paged as (
       select
         id, provider_product_id, slug, name, sell_price, compare_at_price, description,
-        warranty_policy, support_level, is_active, show_on_web, show_on_telegram, created_at, updated_at,
+        warranty_policy, support_level, checkout_input_mode, is_active, show_on_web, show_on_telegram, created_at, updated_at,
         provider_id, external_product_id, cost_price, cost_price_known, category, image_url,
         fulfillment_mode, fulfillment_type, stock_quantity, stock_known, stock_status, is_featured,
         provider_code, provider_name, provider_type, provider_is_active,

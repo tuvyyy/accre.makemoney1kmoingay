@@ -43,8 +43,22 @@ const database = postgres(databaseUrl, {
 let running = false;
 let stopped = false;
 let lastPrecheckWarningAt = 0;
+let databaseRetryAfter = 0;
 let lastPaymentReconciliationAt = 0;
 let lastProductPromotionAt = 0;
+
+function errorSummary(error) {
+  const cause = error instanceof Error && "cause" in error ? error.cause : undefined;
+  const code = typeof cause?.code === "string"
+    ? cause.code
+    : typeof error?.code === "string"
+      ? error.code
+      : error instanceof Error
+        ? error.message
+        : "UNKNOWN_ERROR";
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  return { code, message };
+}
 
 async function pendingWork() {
   const providerFilter = !providerFulfillmentEnabled
@@ -104,22 +118,28 @@ async function postWorker(endpoint) {
 
 async function tick() {
   if (running || stopped) return;
+  if (Date.now() < databaseRetryAfter) return;
   running = true;
   try {
     let pending;
     try {
       pending = await pendingWork();
     } catch (error) {
-      // The endpoint workers still claim rows transactionally. If the cheap
-      // pooler pre-check is interrupted, let those bounded workers decide.
-      pending = { fulfillment: true, notification: true, payment: true };
-      if (Date.now() - lastPrecheckWarningAt > 30_000) {
+      // Every endpoint below needs the same database. Calling all of them while
+      // the pooler is unavailable only creates a retry storm and noisy 500s.
+      const { code, message } = errorSummary(error);
+      const tenantMissing = /tenant\/user .* not found/i.test(message);
+      const retryDelayMs = tenantMissing ? 5 * 60_000 : 30_000;
+      databaseRetryAfter = Date.now() + retryDelayMs;
+      if (Date.now() - lastPrecheckWarningAt > retryDelayMs) {
         lastPrecheckWarningAt = Date.now();
-        const code = error instanceof Error && "cause" in error
-          ? error.cause?.code
-          : error instanceof Error ? error.message : "UNKNOWN_ERROR";
-        console.error(`Local worker pre-check failed; using bounded fallback${code ? ` (${code})` : ""}.`);
+        console.error(
+          tenantMissing
+            ? "Local worker paused: Supabase rejected the DATABASE_URL tenant/user. Refresh the pooler URL and runtime login."
+            : `Local worker paused for 30 seconds because the database is unavailable (${code}).`,
+        );
       }
+      return;
     }
 
     if (process.env.TELEGRAM_PRODUCT_PROMOTIONS_ENABLED !== "false"

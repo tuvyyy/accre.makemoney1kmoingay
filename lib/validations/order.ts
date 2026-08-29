@@ -30,14 +30,16 @@ export function validateCreateOrderInput(input: unknown): OrderValidationResult 
     return { ok: false, message: "Thiếu sản phẩm cần mua" };
   }
 
-  if (customer_name.length < 2 || customer_name.length > 100) {
-    return { ok: false, message: "Tên khách cần từ 2 đến 100 ký tự" };
+  // Required customer fields depend on the resolved product and are enforced
+  // server-side in createOrder. This layer still bounds untrusted input.
+  if (customer_name.length > 100) {
+    return { ok: false, message: "Tên khách không được quá 100 ký tự" };
   }
 
-  if (customer_contact.length < 5 || customer_contact.length > 100) {
+  if (customer_contact.length > 100) {
     return {
       ok: false,
-      message: "Zalo/SĐT/email cần từ 5 đến 100 ký tự",
+      message: "Thông tin liên hệ không được quá 100 ký tự",
     };
   }
 

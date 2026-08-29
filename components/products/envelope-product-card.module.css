@@ -452,13 +452,13 @@
 .coverSummary {
   position: absolute;
   z-index: 44;
-  right: 17px;
-  bottom: 13px;
-  left: 17px;
+  right: 20px;
+  bottom: 16px;
+  left: 20px;
   display: grid;
-  height: calc(clamp(47px, 3.05vw, 59px) + 56px);
+  height: 96px;
   min-width: 0;
-  grid-template-rows: 11px clamp(47px, 3.05vw, 59px) 43px;
+  grid-template-rows: 10px 44px 40px;
   row-gap: 1px;
   overflow: hidden;
   pointer-events: none;
@@ -482,17 +482,17 @@
 
 .coverSummary h3 {
   display: -webkit-box;
-  height: clamp(47px, 3.05vw, 59px);
-  max-height: clamp(47px, 3.05vw, 59px);
-  min-height: clamp(47px, 3.05vw, 59px);
+  height: 44px;
+  max-height: 44px;
+  min-height: 44px;
   margin: 0;
   overflow: hidden;
   color: #2b1d14;
   font-family: var(--font-vintage-heading), Georgia, serif;
-  font-size: clamp(22px, 1.45vw, 28px);
+  font-size: clamp(20px, 1.2vw, 22px);
   font-weight: 600;
   letter-spacing: 0;
-  line-height: 1.05;
+  line-height: 1;
   text-overflow: ellipsis;
   text-shadow: 0 1px 0 rgba(255, 242, 215, 0.42);
   -webkit-box-orient: vertical;
@@ -503,8 +503,8 @@
   display: flex;
   width: 100%;
   min-width: 0;
-  height: 43px;
-  min-height: 43px;
+  height: 40px;
+  min-height: 40px;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -523,7 +523,7 @@
 .price strong {
   color: #8b4035;
   font-family: var(--font-vintage-heading), Georgia, serif;
-  font-size: clamp(27px, 1.7vw, 34px);
+  font-size: clamp(25px, 1.55vw, 30px);
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -531,7 +531,7 @@
 
 .actionButton {
   display: inline-flex;
-  min-height: 40px;
+  min-height: 36px;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
@@ -753,12 +753,12 @@
   }
 
   .coverSummary {
-    right: 16px;
-    left: 16px;
+    right: 18px;
+    left: 18px;
   }
 
   .actionRail {
-    min-height: 43px;
+    min-height: 40px;
   }
 }
 

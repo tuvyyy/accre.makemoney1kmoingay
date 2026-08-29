@@ -27,21 +27,21 @@
   --detail-paper: #efe0c4;
   --detail-paper-light: #f5ead5;
   --detail-paper-dark: #b88958;
-  --detail-ink: #2c231b;
-  --detail-muted: #6d5c4b;
+  --detail-ink: #281d16;
+  --detail-muted: #614835;
   --detail-gold: #a78552;
   --detail-rust: #874b35;
-  --envelope-mouth-top: 130px;
+  --envelope-mouth-top: 118px;
   --envelope-side-inset: 7%;
   --envelope-radius: 22px;
   --letter-radius: 18px;
-  --top-flap-safe-top: 16px;
+  --top-flap-safe-top: 14px;
 
   position: relative;
   isolation: isolate;
-  width: min(720px, calc(100vw - 48px));
-  height: min(780px, calc(100dvh - 48px));
-  max-height: 780px;
+  width: min(720px, calc(100vw - 32px));
+  height: min(720px, calc(100dvh - 32px));
+  max-height: 720px;
   margin: auto;
   overflow: hidden;
   color: var(--detail-ink);
@@ -64,7 +64,7 @@
   position: absolute;
   top: var(--envelope-mouth-top);
   right: var(--envelope-side-inset);
-  bottom: 20px;
+  bottom: 16px;
   left: var(--envelope-side-inset);
   z-index: 1;
   overflow: hidden;
@@ -108,7 +108,7 @@
 .topFlapLayer {
   position: absolute;
   top: var(--top-flap-safe-top);
-  bottom: calc(100% - var(--envelope-mouth-top));
+  bottom: calc(100% - var(--envelope-mouth-top) - 3px);
   left: 50%;
   z-index: 2;
   width: calc(100% - var(--envelope-side-inset) - var(--envelope-side-inset));
@@ -116,13 +116,28 @@
   transform: translateX(-50%) perspective(900px) rotateX(-180deg);
   transform-origin: 50% 100%;
   transform-style: preserve-3d;
+  filter: drop-shadow(0 2px 1px rgba(73, 46, 21, 0.2));
+}
+
+.topFlapLayer::after {
+  position: absolute;
+  right: 1px;
+  bottom: 0;
+  left: 1px;
+  z-index: 2;
+  height: 3px;
+  border-radius: 0 0 14px 14px;
+  background: rgba(93, 61, 34, 0.2);
+  box-shadow: 0 1px 0 rgba(255, 232, 188, 0.2);
+  content: "";
+  pointer-events: none;
 }
 
 .topFlapPaper {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  border-radius: 0 0 var(--envelope-radius) var(--envelope-radius);
+  border-radius: 0 0 14px 14px;
   clip-path: polygon(
     0 100%,
     45.5% 8%,
@@ -133,8 +148,9 @@
     54.5% 8%,
     100% 100%
   );
-  background-color: #d4b17f;
+  background-color: #d0aa78;
   background-image: url("/envelope-textures/paper-light.webp");
+  background-blend-mode: multiply;
   background-position: center 18%;
   background-size: cover;
   backface-visibility: visible;
@@ -159,14 +175,23 @@
   transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+.letterTravelClip {
+  position: absolute;
+  inset: 0 0 16px;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+}
+
 .letterLayer {
   position: absolute;
-  top: 80px;
-  left: 12%;
-  z-index: 3;
-  width: 76%;
-  height: min(610px, calc(100% - 100px));
+  top: 68px;
+  left: 11.5%;
+  z-index: 0;
+  width: 77%;
+  height: calc(100% - 84px);
   opacity: 0;
+  pointer-events: auto;
   transform: translateY(390px);
 }
 
@@ -174,7 +199,8 @@
   position: relative;
   width: 100%;
   height: 100%;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   border: 1px solid rgba(137, 104, 63, 0.55);
   border-radius: var(--letter-radius);
   background-color: var(--detail-paper);
@@ -185,21 +211,33 @@
     0 -7px 19px rgba(0, 0, 0, 0.16),
     0 8px 22px rgba(64, 39, 17, 0.18),
     inset 0 0 26px rgba(116, 81, 42, 0.07);
+  overscroll-behavior: contain;
+  scrollbar-color: rgba(109, 75, 50, 0.48) transparent;
+  scrollbar-width: thin;
 }
 
 .letterPaper::before {
   z-index: 0;
   background: url("/envelope-textures/grain-overlay.webp") center / cover no-repeat;
   mix-blend-mode: multiply;
-  opacity: 0.055;
+  opacity: 0.025;
+}
+
+.letterPaper::after {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: rgba(248, 235, 207, 0.58);
+  content: "";
+  pointer-events: none;
 }
 
 .letterContent {
   position: relative;
   z-index: 1;
   width: 100%;
-  height: 100%;
-  padding: 23px 28px 112px;
+  min-height: 100%;
+  padding: 21px 25px 210px;
   opacity: 0;
   transform: translateY(8px);
 }
@@ -254,10 +292,10 @@
 .frontPocket {
   position: absolute;
   right: var(--envelope-side-inset);
-  bottom: 20px;
+  bottom: 16px;
   left: var(--envelope-side-inset);
   z-index: 4;
-  height: 210px;
+  height: 195px;
   overflow: hidden;
   clip-path: polygon(0 22%, 50% 48%, 100% 22%, 100% 100%, 0 100%);
   border-radius: var(--envelope-radius);
@@ -274,6 +312,7 @@
 }
 
 .frontPocket::before {
+  z-index: 0;
   background: url("/envelope-textures/grain-overlay.webp") center / cover no-repeat;
   mix-blend-mode: multiply;
   opacity: 0.13;
@@ -302,23 +341,120 @@
   transform-origin: right center;
 }
 
+.pocketSummary {
+  position: absolute;
+  top: 47%;
+  right: 24px;
+  bottom: 13px;
+  left: 24px;
+  z-index: 2;
+  display: grid;
+  min-width: 0;
+  grid-template-rows: minmax(0, 1fr) 40px;
+  gap: 5px;
+  color: var(--detail-ink);
+  pointer-events: none;
+}
+
+.pocketSummary h2 {
+  display: -webkit-box;
+  align-self: end;
+  margin: 0;
+  overflow: hidden;
+  color: #24170f;
+  font-family: var(--font-vintage-heading), Georgia, serif;
+  font-size: clamp(1.04rem, 2.4vw, 1.22rem);
+  font-weight: 650;
+  line-height: 1.04;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 0 rgba(255, 239, 207, 0.62);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.pocketActionRow {
+  display: flex;
+  min-width: 0;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(109, 75, 45, 0.38);
+}
+
+.pocketPrice small,
+.pocketPrice strong {
+  display: block;
+}
+
+.pocketPrice small {
+  color: #59402e;
+  font-family: var(--font-vintage-mono), Consolas, monospace;
+  font-size: 0.53rem;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+}
+
+.pocketPrice strong {
+  margin-top: 2px;
+  color: var(--detail-rust);
+  font-family: var(--font-vintage-heading), Georgia, serif;
+  font-size: 1.42rem;
+  font-weight: 650;
+  line-height: 0.9;
+  white-space: nowrap;
+}
+
+.pocketActionRow a,
+.pocketActionRow button,
+.pocketActionRow .unavailableAction {
+  display: inline-flex;
+  min-height: 34px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 8px 17px;
+  border: 1px solid var(--detail-rust);
+  border-radius: 5px;
+  background: var(--detail-rust);
+  color: #fff4df;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  box-shadow: 0 5px 12px rgba(76, 43, 27, 0.2);
+  pointer-events: auto;
+  transition:
+    background-color 150ms ease,
+    transform 150ms ease;
+}
+
+.pocketActionRow a:hover,
+.pocketActionRow a:focus-visible,
+.pocketActionRow button:hover:not(:disabled),
+.pocketActionRow button:focus-visible {
+  background: var(--detail-ink);
+  transform: translateY(-1px);
+}
+
 .closeLetterButton {
   position: absolute;
-  top: 91px;
-  right: 14%;
+  top: calc(var(--envelope-mouth-top) + 11px);
+  right: calc(var(--envelope-side-inset) + 3px);
   z-index: 5;
-  display: inline-flex;
-  min-height: 28px;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 7px;
-  border: 0;
-  border-bottom: 1px solid rgba(75, 56, 39, 0.36);
-  border-radius: 2px;
-  background: rgba(239, 224, 196, 0.82);
-  color: var(--detail-muted);
-  font-size: 0.62rem;
-  font-weight: 700;
+  display: grid;
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgba(99, 70, 46, 0.42);
+  border-radius: 50%;
+  background: rgba(244, 228, 198, 0.9);
+  color: var(--detail-ink);
+  box-shadow:
+    0 3px 8px rgba(61, 39, 22, 0.2),
+    inset 0 0 0 1px rgba(255, 245, 222, 0.44);
   transition:
     color 150ms ease,
     background-color 150ms ease;
@@ -326,123 +462,44 @@
 
 .closeLetterButton:hover,
 .closeLetterButton:focus-visible {
-  background: var(--detail-ink);
-  color: var(--detail-paper-light);
+  background: var(--detail-rust);
+  color: #fff4df;
 }
 
 .content {
   display: flex;
   width: 100%;
-  height: 100%;
-  min-height: 0;
+  min-height: 100%;
   flex-direction: column;
 }
 
-.caption,
 .description h3,
 .infoSection h3,
 .note strong,
-.letterFooter small,
-.metaRow {
+.letterFooter small {
   font-family: var(--font-vintage-mono), Consolas, monospace;
   letter-spacing: 0.12em;
 }
 
-.caption {
-  color: var(--detail-rust);
-  font-size: 0.58rem;
-  font-weight: 700;
-}
-
-.productHeader {
-  display: grid;
-  grid-template-columns: 46px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  margin-top: 9px;
-  padding-bottom: 13px;
-  border-bottom: 1px solid rgba(109, 92, 75, 0.36);
-}
-
-.productMark {
-  display: grid;
-  width: 46px;
-  height: 46px;
-  place-items: center;
-  border: 1px solid rgba(137, 104, 63, 0.45);
-  border-radius: 4px;
-  background: rgba(255, 250, 237, 0.62);
-}
-
-.productMark img {
-  width: 31px;
-  height: 31px;
-  object-fit: contain;
-}
-
-.productIdentity {
-  min-width: 0;
-}
-
-.productIdentity h2 {
-  display: -webkit-box;
-  margin: 0;
-  overflow: hidden;
-  font-family: var(--font-vintage-heading), Georgia, serif;
-  font-size: clamp(1.16rem, 2.4vw, 1.42rem);
-  line-height: 1.08;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.metaRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px 12px;
-  margin-top: 6px;
-  color: var(--detail-muted);
-  font-size: 0.49rem;
-  text-transform: uppercase;
-}
-
-.statusSuccess,
-.statusDanger {
-  display: inline-flex;
-  min-height: 26px;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 8px;
-  border: 1px solid currentColor;
-  border-radius: 3px;
-  font-size: 0.61rem;
-  font-weight: 750;
-  white-space: nowrap;
-}
-
-.statusSuccess {
-  color: var(--success);
-}
-
-.statusDanger {
-  color: var(--danger);
-}
-
 .description,
 .infoSection {
-  margin-top: 14px;
+  margin-top: 0;
 }
 
 .description h3,
 .infoSection h3 {
-  margin: 0 0 7px;
-  color: var(--detail-muted);
-  font-size: 0.55rem;
+  margin: 0 0 9px;
+  color: #4e3829;
+  font-size: 0.65rem;
+  font-weight: 800;
 }
 
 .descriptionContent {
   margin: 0;
-  font-size: 0.78rem;
-  line-height: 1.38;
+  color: #271b14;
+  font-size: 0.9rem;
+  font-weight: 550;
+  line-height: 1.48;
 }
 
 .descriptionContent p,
@@ -463,7 +520,7 @@
 .infoGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
+  gap: 8px;
 }
 
 .infoGrid > div {
@@ -471,15 +528,15 @@
   min-width: 0;
   align-items: flex-start;
   gap: 8px;
-  padding: 8px 9px;
-  border: 1px solid rgba(109, 92, 75, 0.23);
+  padding: 9px 10px;
+  border: 1px solid rgba(101, 71, 47, 0.29);
   border-radius: 4px;
-  background: rgba(223, 206, 176, 0.25);
+  background: rgba(250, 238, 212, 0.4);
 }
 
 .infoGrid svg {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
   flex: 0 0 auto;
   margin-top: 2px;
   color: var(--detail-rust);
@@ -493,15 +550,18 @@
 }
 
 .infoGrid small {
-  color: var(--detail-muted);
-  font-size: 0.54rem;
+  color: #5e4635;
+  font-size: 0.64rem;
+  font-weight: 650;
 }
 
 .infoGrid strong {
-  margin-top: 2px;
+  margin-top: 3px;
   overflow: hidden;
-  font-size: 0.69rem;
-  line-height: 1.25;
+  color: #261a13;
+  font-size: 0.8rem;
+  font-weight: 750;
+  line-height: 1.32;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -509,19 +569,22 @@
 .note {
   display: flex;
   align-items: flex-start;
-  gap: 9px;
-  margin-top: 11px;
-  padding: 8px 10px;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 9px 11px;
   border-left: 2px solid var(--detail-rust);
-  background: rgba(135, 75, 53, 0.075);
-  font-size: 0.66rem;
-  line-height: 1.4;
+  background: rgba(250, 238, 212, 0.54);
+  color: #2b1d15;
+  font-size: 0.76rem;
+  font-weight: 550;
+  line-height: 1.48;
 }
 
 .note strong {
   flex: 0 0 auto;
   color: var(--detail-rust);
-  font-size: 0.53rem;
+  font-size: 0.62rem;
+  font-weight: 800;
 }
 
 .letterFooter {
@@ -590,12 +653,12 @@
   }
 
   .envelopeModalStage {
-    width: calc(100vw - 40px);
+    width: calc(100vw - 32px);
   }
 
   .letterLayer {
-    left: 11%;
-    width: 78%;
+    left: 10.5%;
+    width: 79%;
   }
 }
 
@@ -610,16 +673,16 @@
   }
 
   .descriptionContent {
-    font-size: 0.72rem;
+    font-size: 0.88rem;
   }
 
   .infoGrid > div {
-    padding-block: 6px;
+    padding-block: 8px;
   }
 
   .note {
     margin-top: 8px;
-    padding-block: 6px;
+    padding-block: 8px;
   }
 }
 
@@ -629,12 +692,12 @@
   }
 
   .envelopeModalStage {
-    --envelope-mouth-top: 106px;
+    --envelope-mouth-top: 92px;
     --envelope-side-inset: 5%;
-    --top-flap-safe-top: 10px;
+    --top-flap-safe-top: 8px;
 
     width: calc(100vw - 24px);
-    height: min(88dvh, 740px);
+    height: min(86dvh, 680px);
   }
 
   .envelopeBackBody {
@@ -644,10 +707,10 @@
   }
 
   .letterLayer {
-    top: 70px;
+    top: 48px;
     left: 8%;
     width: 84%;
-    height: calc(100% - 90px);
+    height: calc(100% - 62px);
   }
 
   .letterPaper {
@@ -658,15 +721,44 @@
   }
 
   .letterContent {
-    height: auto;
     min-height: 100%;
-    padding: 18px 15px calc(104px + env(safe-area-inset-bottom));
+    padding: 17px 15px calc(175px + env(safe-area-inset-bottom));
   }
 
   .frontPocket {
     right: var(--envelope-side-inset);
     left: var(--envelope-side-inset);
-    height: 170px;
+    height: 158px;
+  }
+
+  .pocketSummary {
+    top: 45%;
+    right: 17px;
+    bottom: 10px;
+    left: 17px;
+    grid-template-rows: minmax(0, 1fr) 38px;
+    gap: 3px;
+  }
+
+  .pocketSummary h2 {
+    font-size: clamp(0.88rem, 4vw, 1.05rem);
+  }
+
+  .pocketActionRow {
+    gap: 9px;
+    padding-top: 4px;
+  }
+
+  .pocketPrice strong {
+    font-size: 1.16rem;
+  }
+
+  .pocketActionRow a,
+  .pocketActionRow button,
+  .pocketActionRow .unavailableAction {
+    min-height: 32px;
+    padding: 6px 11px;
+    font-size: 0.62rem;
   }
 
   .frontPocketLeftFold {
@@ -678,38 +770,15 @@
   }
 
   .closeLetterButton {
-    top: 80px;
-    right: 11%;
-  }
-
-  .productHeader {
-    grid-template-columns: 40px minmax(0, 1fr);
-    gap: 9px;
-  }
-
-  .productMark {
-    width: 40px;
-    height: 40px;
-  }
-
-  .productMark img {
-    width: 27px;
-    height: 27px;
-  }
-
-  .productIdentity h2 {
-    font-size: 1.02rem;
-  }
-
-  .statusSuccess,
-  .statusDanger {
-    grid-column: 2;
-    justify-self: start;
-    margin-top: -2px;
+    top: calc(var(--envelope-mouth-top) + 8px);
+    right: calc(var(--envelope-side-inset) + 2px);
+    width: 30px;
+    height: 30px;
+    min-height: 30px;
   }
 
   .descriptionContent {
-    font-size: 0.76rem;
+    font-size: 0.9rem;
   }
 
   .infoGrid {

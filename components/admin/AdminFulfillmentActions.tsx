@@ -1,19 +1,22 @@
 "use client";
 
-import { LoaderCircle, PackageCheck, RefreshCw, RotateCcw } from "lucide-react";
+import { AlertTriangle, LoaderCircle, PackageCheck, RefreshCw, RotateCcw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/Button";
 import { csrfHeader } from "@/lib/client/csrf";
-import type { FulfillmentType, OrderStatus } from "@/types";
+import { getManualDeliveryBlock } from "@/lib/manual-delivery-safety";
+import type { FulfillmentJobStatus, FulfillmentType, OrderStatus } from "@/types";
 
 export function AdminFulfillmentActions({
   fulfillmentType,
+  fulfillmentStatus,
   orderCode,
   paymentProvider,
   status,
 }: {
   fulfillmentType: FulfillmentType;
+  fulfillmentStatus?: FulfillmentJobStatus | null;
   orderCode: string;
   paymentProvider: string | null;
   status: OrderStatus;
@@ -24,12 +27,13 @@ export function AdminFulfillmentActions({
   const [savingDelivery, setSavingDelivery] = useState(false);
   const [checkingPayment, setCheckingPayment] = useState(false);
   const [isPending, startTransition] = useTransition();
-  const isDeferredApiOrder = fulfillmentType === "API"
+  const manualDeliveryBlock = getManualDeliveryBlock(fulfillmentStatus);
+  const isDeferredAutomaticOrder = (fulfillmentType === "API" || fulfillmentType === "LOCAL_INVENTORY")
     && (status === "DA_THANH_TOAN" || status === "DANG_XU_LY" || status === "CHO_XU_LY_THU_CONG" || status === "LOI_API");
-  const canDeliverManually = (fulfillmentType === "MANUAL"
+  const canDeliverManually = !manualDeliveryBlock && ((fulfillmentType === "MANUAL"
     && (status === "DA_THANH_TOAN" || status === "DANG_XU_LY" || status === "CHO_XU_LY_THU_CONG" || status === "LOI_API"))
-    || isDeferredApiOrder;
-  const canQueueAutomatically = fulfillmentType === "API"
+    || isDeferredAutomaticOrder);
+  const canQueueAutomatically = !manualDeliveryBlock && fulfillmentType === "API"
     && (status === "DA_THANH_TOAN" || status === "CHO_XU_LY_THU_CONG" || status === "LOI_API");
 
   function refreshPage() {
@@ -81,13 +85,25 @@ export function AdminFulfillmentActions({
     }
   }
 
+  const manualDelivery = <div className="grid gap-3">
+    <div><p className="font-bold text-ink">Nội dung giao cho khách</p><p className="mt-1 text-sm text-slate-600">Nhập tài khoản, mật khẩu, link kích hoạt hoặc hướng dẫn. Nội dung chỉ hiện cho khách của đơn này.</p></div>
+    <textarea
+      className="min-h-32 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-ink outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+      maxLength={10_000}
+      onChange={(event) => setDeliveryContent(event.target.value)}
+      placeholder={"Ví dụ:\nTài khoản: ...\nMật khẩu: ...\nHoặc link nhận sản phẩm: https://..."}
+      value={deliveryContent}
+    />
+    <div className="flex justify-end"><Button disabled={savingDelivery || isPending} onClick={deliverManually}>{savingDelivery ? <LoaderCircle className="animate-spin" size={16} /> : <PackageCheck size={16} />}{savingDelivery ? "Đang giao..." : "Xác nhận đã giao"}</Button></div>
+  </div>;
+
   return (
-    <div className="grid gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4">
+    <div className="grid gap-4">
       {status === "CHO_THANH_TOAN" && paymentProvider === "PAYOS" ? (
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 rounded-md border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="font-bold text-ink">Đơn đang chờ chuyển khoản</p>
-            <p className="mt-1 text-sm text-slate-600">Kiểm tra trực tiếp với payOS, không xác nhận thủ công.</p>
+            <p className="mt-1 text-sm text-slate-600">Chỉ bấm kiểm tra nếu khách báo đã thanh toán.</p>
           </div>
           <Button disabled={checkingPayment || isPending} onClick={reconcilePayment} variant="secondary">
             <RefreshCw className={checkingPayment ? "animate-spin" : ""} size={16} />
@@ -99,41 +115,30 @@ export function AdminFulfillmentActions({
       {canQueueAutomatically ? (
         <div className="flex flex-col gap-3 rounded-md border border-blue-200 bg-blue-50 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="font-bold text-blue-900">Khách đã thanh toán, đơn đang chờ admin</p>
-            <p className="mt-1 text-sm text-blue-800">Sau khi nạp ví và cập nhật số dư kho, đưa đơn trở lại hàng chờ giao tự động.</p>
+            <p className="text-xs font-bold uppercase tracking-wide text-blue-600">Khuyên dùng</p>
+            <p className="mt-1 font-bold text-blue-950">Giao tự động từ nguồn</p>
+            <p className="mt-1 text-sm text-blue-800">Dùng khi nguồn đã hoạt động và có đủ số dư.</p>
           </div>
           <Button disabled={isPending} onClick={retryFulfillment}>
             <RotateCcw size={16} />
-            Đã nạp ví, giao tự động
+            Đưa vào hàng chờ giao
           </Button>
         </div>
       ) : null}
 
-      {canDeliverManually ? (
-        <div className="grid gap-3 rounded-md border border-amber-200 bg-amber-50 p-4">
-          <div>
-            <p className="font-bold text-amber-900">Giao trực tiếp qua hệ thống</p>
-            <p className="mt-1 text-sm text-amber-800">Nhập tài khoản, mật khẩu, link kích hoạt hoặc hướng dẫn. Nội dung chỉ hiện cho khách của đơn này.</p>
-          </div>
-          <textarea
-            className="min-h-32 w-full rounded-md border border-amber-300 bg-white px-3 py-2 text-sm text-ink outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
-            maxLength={10_000}
-            onChange={(event) => setDeliveryContent(event.target.value)}
-            placeholder={"Ví dụ:\nTài khoản: ...\nMật khẩu: ...\nHoặc link nhận sản phẩm: https://..."}
-            value={deliveryContent}
-          />
-          <div className="flex justify-end">
-            <Button disabled={savingDelivery || isPending} onClick={deliverManually}>
-              {savingDelivery ? <LoaderCircle className="animate-spin" size={16} /> : <PackageCheck size={16} />}
-              {savingDelivery ? "Đang giao..." : "Xác nhận giao cho khách"}
-            </Button>
-          </div>
+      {manualDeliveryBlock ? (
+        <div className="flex gap-3 rounded-md border border-amber-300 bg-amber-50 p-4 text-amber-950">
+          <AlertTriangle className="mt-0.5 shrink-0" size={18} />
+          <div><p className="font-bold">Tạm khóa giao thủ công</p><p className="mt-1 text-sm text-amber-800">{manualDeliveryBlock.message}</p></div>
         </div>
       ) : null}
 
-      {status === "DANG_GOI_API" ? <p className="text-sm font-semibold text-blue-700">Hệ thống đang gọi API kho.</p> : null}
-      {status === "DA_GIAO_HANG" ? <p className="text-sm font-semibold text-emerald-700">Đơn đã giao hàng.</p> : null}
-      {message ? <p className="text-sm font-semibold text-slate-700">{message}</p> : null}
+      {canDeliverManually ? (fulfillmentType === "MANUAL" ? <div className="rounded-md border border-emerald-200 bg-emerald-50/40 p-4">{manualDelivery}</div> : <details className="group rounded-md border border-slate-200 bg-slate-50"><summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-semibold text-slate-600"><span className="flex-1">Hoặc giao thủ công nếu nguồn không thể xử lý</span><span className="text-xs text-slate-400 group-open:hidden">Mở</span><span className="hidden text-xs text-slate-400 group-open:inline">Đóng</span></summary><div className="border-t border-slate-200 bg-white p-4">{manualDelivery}</div></details>) : null}
+
+      {status === "DANG_GOI_API" ? <p className="rounded-md bg-blue-50 px-4 py-3 text-sm font-semibold text-blue-700">Hệ thống đang gọi API nguồn, chưa cần thao tác.</p> : null}
+      {status === "DA_GIAO_HANG" ? <p className="rounded-md bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">Đơn đã giao thành công, không còn việc cần xử lý.</p> : null}
+      {status === "DA_HUY" || status === "DA_HOAN_TIEN" ? <p className="rounded-md bg-slate-100 px-4 py-3 text-sm font-semibold text-slate-600">Đơn đã kết thúc, không thể giao thêm.</p> : null}
+      {message ? <p className="rounded-md border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700">{message}</p> : null}
     </div>
   );
 }

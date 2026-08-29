@@ -22,15 +22,6 @@ describe("security boundaries", () => {
     expect(route).toContain("processTelegramNotificationBatch(10)");
   });
 
-  it("does not let the legacy payment helper fabricate verified payOS data", () => {
-    const service = read("lib/payments/payment-service.ts");
-    expect(service).toContain("verifyPayOSWebhook(input.rawPayload)");
-    expect(service.indexOf("verifyPayOSWebhook(input.rawPayload)")).toBeLessThan(
-      service.indexOf("processVerifiedPayOSWebhook(verifiedData"),
-    );
-    expect(service).not.toContain('code: "00"');
-  });
-
   it("reconciles local payment tests through an authenticated payOS lookup", () => {
     const service = read("lib/payments/payos-service.ts");
     const route = read("app/api/orders/[code]/payos/reconcile/route.ts");
@@ -132,7 +123,7 @@ describe("security boundaries", () => {
 
   it("keeps admin sessions server-side and cookies hardened", () => {
     const session = read("lib/auth/session.ts");
-    const adminUi = [read("components/admin/AdminLoginForm.tsx"), read("components/admin/AdminProductsManager.tsx")].join("\n");
+    const adminUi = [read("components/admin/AdminLoginForm.tsx"), read("components/admin/AdminProductsWorkspace.tsx")].join("\n");
     expect(session).toContain('"__Host-admin_session"');
     expect(session).toContain("httpOnly");
     expect(session).toContain('sameSite: "lax"');

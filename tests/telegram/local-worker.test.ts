@@ -22,9 +22,11 @@ describe("local Telegram commerce worker", () => {
     expect(worker).toContain("productPromotionIntervalMs");
   });
 
-  it("falls back to bounded endpoint workers when the pooler pre-check fails", () => {
-    expect(worker).toContain("pending = { fulfillment: true, notification: true, payment: true }");
-    expect(worker).toContain("using bounded fallback");
-    expect(worker).toContain("Date.now() - lastPrecheckWarningAt > 30_000");
+  it("pauses endpoint workers when the shared database pre-check fails", () => {
+    expect(worker).toContain("const retryDelayMs = tenantMissing ? 5 * 60_000 : 30_000");
+    expect(worker).toContain("databaseRetryAfter = Date.now() + retryDelayMs");
+    expect(worker).toContain("Local worker paused");
+    expect(worker).not.toContain("pending = { fulfillment: true, notification: true, payment: true }");
+    expect(worker).toContain("Date.now() - lastPrecheckWarningAt > retryDelayMs");
   });
 });

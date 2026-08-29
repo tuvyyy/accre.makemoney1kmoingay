@@ -1,14 +1,15 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, LoaderCircle, Pencil, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, LoaderCircle, Pencil, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { getAdminOrderStatusOption, getAdminOrderStatusOptions } from "@/lib/admin-order-status";
 import { csrfHeader } from "@/lib/client/csrf";
+import { getManualDeliveryBlock } from "@/lib/manual-delivery-safety";
 import { parseMoneyInput } from "@/lib/money";
 import { formatCurrency } from "@/lib/utils";
 import { WARRANTY_OPTIONS } from "@/lib/warranty";
-import type { Order, OrderStatus, Product, Provider } from "@/types";
+import type { FulfillmentJobStatus, Order, OrderStatus, Product, Provider } from "@/types";
 
 type Draft = {
   costPrice: string;
@@ -48,7 +49,15 @@ function createDraft(order: Order): Draft {
   };
 }
 
-export function AdminOrderEditor({ order, providers }: { order: Order; providers: Provider[] }) {
+export function AdminOrderEditor({
+  fulfillmentStatus,
+  order,
+  providers,
+}: {
+  fulfillmentStatus?: FulfillmentJobStatus | null;
+  order: Order;
+  providers: Provider[];
+}) {
   const router = useRouter();
   const [availableProducts, setAvailableProducts] = useState<Product[]>([]);
   const [draft, setDraft] = useState(() => createDraft(order));
@@ -60,16 +69,22 @@ export function AdminOrderEditor({ order, providers }: { order: Order; providers
   const [reauthToken, setReauthToken] = useState("");
   const [reauthenticating, setReauthenticating] = useState(false);
   const [saving, setSaving] = useState(false);
-  const statusOptions = useMemo(() => getAdminOrderStatusOptions(order), [order]);
+  const [sourcePanelOpen, setSourcePanelOpen] = useState(false);
+  const manualDeliveryBlock = getManualDeliveryBlock(fulfillmentStatus);
+  const manualDeliveryBlocked = Boolean(manualDeliveryBlock);
+  const statusOptions = useMemo(
+    () => getAdminOrderStatusOptions(order).filter((option) => !manualDeliveryBlocked || option.value !== "DA_GIAO_HANG"),
+    [manualDeliveryBlocked, order],
+  );
   const statusInfo = getAdminOrderStatusOption(draft.status);
   const sellPrice = parseMoneyInput(draft.sellPrice) ?? 0;
   const costPrice = parseMoneyInput(draft.costPrice) ?? 0;
   const isLoss = costPrice > sellPrice;
   const countsRevenue = draft.status === "DA_GIAO_HANG" && order.payment_status !== "REFUNDED";
   const isTerminalStatus = draft.status === "DA_HUY" || draft.status === "DA_HOAN_TIEN";
-  const canChangeSource = !["DANG_GOI_API", "DA_GIAO_HANG", "DA_HUY", "DA_HOAN_TIEN"].includes(order.status);
+  const canChangeSource = !manualDeliveryBlocked && !["DANG_GOI_API", "DA_GIAO_HANG", "DA_HUY", "DA_HOAN_TIEN"].includes(order.status);
   const sourceChanged = draft.sourceProductId !== (order.shop_product_id ?? "");
-  const sourceLoading = Boolean(open && draft.sourceProviderId && loadedSourceProviderId !== draft.sourceProviderId);
+  const sourceLoading = Boolean(sourcePanelOpen && draft.sourceProviderId && loadedSourceProviderId !== draft.sourceProviderId);
 
   useEffect(() => {
     if (!open) return;
@@ -88,7 +103,7 @@ export function AdminOrderEditor({ order, providers }: { order: Order; providers
   }, [open, saving]);
 
   useEffect(() => {
-    if (!open || !draft.sourceProviderId || !canChangeSource) return;
+    if (!open || !sourcePanelOpen || !draft.sourceProviderId || !canChangeSource) return;
     const controller = new AbortController();
     const providerId = draft.sourceProviderId;
     fetch(`/api/admin/products?provider_id=${encodeURIComponent(draft.sourceProviderId)}`, {
@@ -108,7 +123,7 @@ export function AdminOrderEditor({ order, providers }: { order: Order; providers
         setMessage({ error: true, text: error instanceof Error ? error.message : "Không thể tải sản phẩm của kho" });
       });
     return () => controller.abort();
-  }, [canChangeSource, draft.sourceProviderId, open]);
+  }, [canChangeSource, draft.sourceProviderId, open, sourcePanelOpen]);
 
   function update<K extends keyof Draft>(key: K, value: Draft[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -121,6 +136,7 @@ export function AdminOrderEditor({ order, providers }: { order: Order; providers
     setNeedsReauth(false);
     setReauthPassword("");
     setReauthToken("");
+    setSourcePanelOpen(false);
     setDraft(createDraft(order));
   }
 
@@ -152,6 +168,7 @@ export function AdminOrderEditor({ order, providers }: { order: Order; providers
     setNeedsReauth(false);
     setReauthPassword("");
     setReauthToken("");
+    setSourcePanelOpen(false);
     setOpen(false);
     router.refresh();
   }
@@ -222,20 +239,15 @@ export function AdminOrderEditor({ order, providers }: { order: Order; providers
               <button aria-label="Đóng" className="grid h-9 w-9 place-items-center rounded-md text-slate-500 hover:bg-slate-100" onClick={close} type="button"><X size={18} /></button>
             </div>
             <div className="grid gap-5 p-5 sm:grid-cols-2">
-              <label className="grid gap-1.5 text-sm font-semibold text-slate-700">Khách hàng<input className="h-11 rounded-md border border-slate-300 px-3 outline-none focus:border-blue-500" onChange={(event) => update("customerName", event.target.value)} required value={draft.customerName} /></label>
-              <label className="grid gap-1.5 text-sm font-semibold text-slate-700">Liên hệ<input className="h-11 rounded-md border border-slate-300 px-3 outline-none focus:border-blue-500" onChange={(event) => update("customerContact", event.target.value)} value={draft.customerContact} /></label>
-              <label className="grid gap-1.5 text-sm font-semibold text-slate-700 sm:col-span-2">Sản phẩm<input className="h-11 rounded-md border border-slate-300 px-3 outline-none focus:border-blue-500" onChange={(event) => update("productName", event.target.value)} required value={draft.productName} /></label>
-              <label className="grid gap-1.5 text-sm font-semibold text-slate-700">Giá bán<input className="h-11 rounded-md border border-slate-300 px-3 outline-none focus:border-blue-500" inputMode="numeric" onChange={(event) => update("sellPrice", event.target.value)} required value={draft.sellPrice} /></label>
-              <label className="grid gap-1.5 text-sm font-semibold text-slate-700">Giá vốn<input className="h-11 rounded-md border border-slate-300 px-3 outline-none focus:border-blue-500" inputMode="numeric" onChange={(event) => update("costPrice", event.target.value)} required value={draft.costPrice} /></label>
-              <label className="grid gap-1.5 text-sm font-semibold text-slate-700">Bảo hành<select className="h-11 rounded-md border border-slate-300 px-3 outline-none focus:border-blue-500" onChange={(event) => update("warrantyPolicy", event.target.value)} value={draft.warrantyPolicy}><option value="">Không ghi nhận</option>{WARRANTY_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}</select></label>
-              <label className="grid gap-1.5 text-sm font-semibold text-slate-700">Trạng thái<select className="h-11 rounded-md border border-slate-300 px-3 outline-none focus:border-blue-500" onChange={(event) => update("status", event.target.value as OrderStatus)} value={draft.status}>{statusOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
-              <div className="grid gap-4 rounded-md border border-blue-200 bg-blue-50/60 p-4 sm:col-span-2"><div><p className="font-bold text-blue-950">Kho xử lý đơn</p><p className="mt-1 text-sm text-blue-800">Đổi kho phải chọn đúng sản phẩm tương ứng để hệ thống cập nhật cả mã API và giá vốn.</p></div><div className="grid gap-4 sm:grid-cols-2"><label className="grid gap-1.5 text-sm font-semibold text-slate-700">Kho xử lý<select className="h-11 rounded-md border border-blue-200 bg-white px-3 outline-none focus:border-blue-500 disabled:bg-slate-100" disabled={!canChangeSource} onChange={(event) => { const providerId = event.target.value; setLoadedSourceProviderId(""); setDraft((current) => ({ ...current, sourceProductId: providerId === (order.provider_id ?? "") ? order.shop_product_id ?? "" : "", sourceProviderId: providerId })); }} value={draft.sourceProviderId}><option value="">Chưa gắn kho</option>{providers.filter((provider) => provider.is_active).map((provider) => <option key={provider.id} value={provider.id}>{provider.name}</option>)}</select></label><label className="grid gap-1.5 text-sm font-semibold text-slate-700">Sản phẩm tại kho<select className="h-11 rounded-md border border-blue-200 bg-white px-3 outline-none focus:border-blue-500 disabled:bg-slate-100" disabled={!canChangeSource || !draft.sourceProviderId || sourceLoading} onChange={(event) => { const productId = event.target.value; const product = availableProducts.find((item) => item.id === productId); setDraft((current) => ({ ...current, costPrice: product ? String(product.cost_price) : current.costPrice, productName: product?.name ?? current.productName, sourceProductId: productId })); }} value={draft.sourceProductId}><option value="">{sourceLoading ? "Đang tải sản phẩm..." : "Chọn sản phẩm tương ứng"}</option>{availableProducts.map((product) => <option key={product.id} value={product.id}>{product.name} · vốn {formatCurrency(product.cost_price)} · {product.stock_status === "AVAILABLE" ? "còn hàng" : "hết/đang khóa"}</option>)}</select></label></div>{!canChangeSource ? <p className="text-sm font-semibold text-slate-500">Trạng thái hiện tại không cho phép đổi kho.</p> : sourceChanged ? <p className="text-sm font-semibold text-blue-800">Nguồn hàng sẽ được thay đổi khi lưu đơn.</p> : null}</div>
+              <label className="grid gap-1.5 text-sm font-semibold text-slate-700 sm:col-span-2">Trạng thái đơn<select className="h-11 rounded-md border border-slate-300 px-3 outline-none focus:border-blue-500" onChange={(event) => update("status", event.target.value as OrderStatus)} value={draft.status}>{statusOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+              {manualDeliveryBlock ? <div className="flex gap-3 rounded-md border border-amber-300 bg-amber-50 p-4 text-amber-950 sm:col-span-2"><AlertTriangle className="mt-0.5 shrink-0" size={18} /><div><p className="font-bold">Không thể đánh dấu đã giao hoặc đổi kho</p><p className="mt-1 text-sm text-amber-800">{manualDeliveryBlock.message}</p></div></div> : null}
+              <details className="group rounded-md border border-slate-200 sm:col-span-2"><summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3"><span className="min-w-0 flex-1"><strong className="block text-sm text-ink">Thông tin khách, sản phẩm và giá</strong><small className="mt-0.5 block text-xs text-slate-500">Chỉ mở khi cần sửa dữ liệu đã ghi nhận.</small></span><ChevronDown className="text-slate-400 transition group-open:rotate-180" size={16} /></summary><div className="grid gap-4 border-t border-slate-200 p-4 sm:grid-cols-2"><label className="grid gap-1.5 text-sm font-semibold text-slate-700">Khách hàng<input className="h-11 rounded-md border border-slate-300 px-3 outline-none focus:border-blue-500" onChange={(event) => update("customerName", event.target.value)} required value={draft.customerName} /></label><label className="grid gap-1.5 text-sm font-semibold text-slate-700">Liên hệ<input className="h-11 rounded-md border border-slate-300 px-3 outline-none focus:border-blue-500" onChange={(event) => update("customerContact", event.target.value)} value={draft.customerContact} /></label><label className="grid gap-1.5 text-sm font-semibold text-slate-700 sm:col-span-2">Sản phẩm<input className="h-11 rounded-md border border-slate-300 px-3 outline-none focus:border-blue-500" onChange={(event) => update("productName", event.target.value)} required value={draft.productName} /></label><label className="grid gap-1.5 text-sm font-semibold text-slate-700">Giá bán<input className="h-11 rounded-md border border-slate-300 px-3 outline-none focus:border-blue-500" inputMode="numeric" onChange={(event) => update("sellPrice", event.target.value)} required value={draft.sellPrice} /></label><label className="grid gap-1.5 text-sm font-semibold text-slate-700">Giá vốn<input className="h-11 rounded-md border border-slate-300 px-3 outline-none focus:border-blue-500" inputMode="numeric" onChange={(event) => update("costPrice", event.target.value)} required value={draft.costPrice} /></label><label className="grid gap-1.5 text-sm font-semibold text-slate-700">Bảo hành<select className="h-11 rounded-md border border-slate-300 px-3 outline-none focus:border-blue-500" onChange={(event) => update("warrantyPolicy", event.target.value)} value={draft.warrantyPolicy}><option value="">Không ghi nhận</option>{WARRANTY_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}</select></label><label className="grid gap-1.5 text-sm font-semibold text-slate-700 sm:col-span-2">Ghi chú khách<textarea className="min-h-20 rounded-md border border-slate-300 p-3 outline-none focus:border-blue-500" maxLength={500} onChange={(event) => update("customerNote", event.target.value)} value={draft.customerNote} /></label></div></details>
+              <details className="group rounded-md border border-slate-200 sm:col-span-2" onToggle={(event) => setSourcePanelOpen(event.currentTarget.open)}><summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3"><span className="min-w-0 flex-1"><strong className="block text-sm text-ink">Đổi kho xử lý</strong><small className="mt-0.5 block text-xs text-slate-500">Kho hiện tại chỉ nên đổi khi đơn chưa bắt đầu giao.</small></span><ChevronDown className="text-slate-400 transition group-open:rotate-180" size={16} /></summary><div className="grid gap-4 border-t border-slate-200 bg-blue-50/50 p-4 sm:grid-cols-2"><label className="grid gap-1.5 text-sm font-semibold text-slate-700">Kho xử lý<select className="h-11 rounded-md border border-blue-200 bg-white px-3 outline-none focus:border-blue-500 disabled:bg-slate-100" disabled={!canChangeSource} onChange={(event) => { const providerId = event.target.value; setLoadedSourceProviderId(""); setDraft((current) => ({ ...current, sourceProductId: providerId === (order.provider_id ?? "") ? order.shop_product_id ?? "" : "", sourceProviderId: providerId })); }} value={draft.sourceProviderId}><option value="">Chưa gắn kho</option>{providers.filter((provider) => provider.is_active).map((provider) => <option key={provider.id} value={provider.id}>{provider.name}</option>)}</select></label><label className="grid gap-1.5 text-sm font-semibold text-slate-700">Sản phẩm tại kho<select className="h-11 rounded-md border border-blue-200 bg-white px-3 outline-none focus:border-blue-500 disabled:bg-slate-100" disabled={!canChangeSource || !draft.sourceProviderId || sourceLoading} onChange={(event) => { const productId = event.target.value; const product = availableProducts.find((item) => item.id === productId); setDraft((current) => ({ ...current, costPrice: product ? String(product.cost_price) : current.costPrice, productName: product?.name ?? current.productName, sourceProductId: productId })); }} value={draft.sourceProductId}><option value="">{sourceLoading ? "Đang tải sản phẩm..." : "Chọn sản phẩm tương ứng"}</option>{availableProducts.map((product) => <option key={product.id} value={product.id}>{product.name} · vốn {formatCurrency(product.cost_price)} · {product.stock_status === "AVAILABLE" ? "còn hàng" : "hết/đang khóa"}</option>)}</select></label>{!canChangeSource ? <p className="text-sm font-semibold text-slate-500 sm:col-span-2">Trạng thái hiện tại không cho phép đổi kho.</p> : sourceChanged ? <p className="text-sm font-semibold text-blue-800 sm:col-span-2">Nguồn hàng sẽ được thay đổi khi lưu đơn.</p> : null}</div></details>
               <div className={`flex gap-3 rounded-md border p-4 sm:col-span-2 ${statusInfo.tone === "red" ? "border-red-200 bg-red-50 text-red-800" : statusInfo.tone === "green" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : statusInfo.tone === "blue" ? "border-blue-200 bg-blue-50 text-blue-800" : "border-amber-200 bg-amber-50 text-amber-800"}`}>
                 {statusInfo.tone === "red" ? <AlertTriangle className="mt-0.5 shrink-0" size={18} /> : <CheckCircle2 className="mt-0.5 shrink-0" size={18} />}
                 <div><p className="font-bold">{statusInfo.label}</p><p className="mt-1 text-sm">{statusInfo.description}</p></div>
               </div>
               {draft.status === "DA_GIAO_HANG" && order.status !== "DA_GIAO_HANG" ? <label className="grid gap-1.5 text-sm font-semibold text-slate-700 sm:col-span-2">Nội dung giao cho khách <span className="font-normal text-slate-400">Bắt buộc nếu đơn chưa có dữ liệu giao hàng</span><textarea className="min-h-32 rounded-md border border-emerald-300 bg-emerald-50/40 p-3 outline-none focus:border-emerald-500" maxLength={10_000} onChange={(event) => update("deliveryContent", event.target.value)} placeholder={"Tài khoản: ...\nMật khẩu: ...\n2FA hoặc link nhận hàng: ..."} value={draft.deliveryContent} /></label> : null}
-              <label className="grid gap-1.5 text-sm font-semibold text-slate-700 sm:col-span-2">Ghi chú khách<textarea className="min-h-20 rounded-md border border-slate-300 p-3 outline-none focus:border-blue-500" maxLength={500} onChange={(event) => update("customerNote", event.target.value)} value={draft.customerNote} /></label>
               <label className="grid gap-1.5 text-sm font-semibold text-slate-700 sm:col-span-2">Lý do chỉnh sửa <span className="font-normal text-slate-400">Bắt buộc, được lưu vào lịch sử</span><textarea className="min-h-20 rounded-md border border-slate-300 p-3 outline-none focus:border-blue-500" maxLength={300} minLength={3} onChange={(event) => update("reason", event.target.value)} required value={draft.reason} /></label>
               {needsReauth ? <div className="grid gap-4 rounded-md border border-amber-300 bg-amber-50 p-4 sm:col-span-2"><div><p className="font-bold text-amber-950">Xác thực lại để lưu đơn</p><p className="mt-1 text-sm text-amber-800">Thay đổi trạng thái và tài chính cần xác nhận lại danh tính admin.</p></div><div className="grid gap-4 sm:grid-cols-2"><label className="grid gap-1.5 text-sm font-semibold text-slate-700">Mật khẩu admin<input autoComplete="current-password" className="h-11 rounded-md border border-amber-300 bg-white px-3 outline-none focus:border-amber-500" onChange={(event) => setReauthPassword(event.target.value)} type="password" value={reauthPassword} /></label><label className="grid gap-1.5 text-sm font-semibold text-slate-700">Mã MFA hiện tại<input autoComplete="one-time-code" className="h-11 rounded-md border border-amber-300 bg-white px-3 font-mono outline-none focus:border-amber-500" inputMode="numeric" maxLength={6} onChange={(event) => setReauthToken(event.target.value.replace(/\D/g, ""))} value={reauthToken} /></label></div><button className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-amber-600 px-5 font-semibold text-white transition hover:bg-amber-700 disabled:opacity-60" disabled={reauthenticating} onClick={reauthenticateAndSave} type="button">{reauthenticating ? <LoaderCircle className="animate-spin" size={15} /> : <CheckCircle2 size={15} />}{reauthenticating ? "Đang xác thực và lưu..." : "Xác thực và lưu thay đổi"}</button></div> : null}
               <div className={`rounded-md border p-4 sm:col-span-2 ${isLoss || isTerminalStatus ? "border-red-200 bg-red-50" : countsRevenue ? "border-emerald-200 bg-emerald-50" : "border-amber-200 bg-amber-50"}`}>

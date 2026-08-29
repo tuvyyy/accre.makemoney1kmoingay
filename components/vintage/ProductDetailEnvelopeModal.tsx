@@ -2,22 +2,19 @@
 
 import {
   ArrowRight,
-  Check,
   Clock3,
   Headphones,
   PackageCheck,
   ShieldCheck,
   X,
 } from "lucide-react";
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { resolveProductArtwork } from "@/components/shop/ProductArtwork";
 import { FormattedProductDescription } from "@/components/shop/FormattedProductDescription";
+import { ProductPurchaseButton } from "@/components/shop/ProductPurchaseButton";
 import type { VintageProductPresentation } from "@/components/vintage/ProductCatalogueCard";
 import styles from "@/components/vintage/product-detail-envelope.module.css";
 import { formatCurrency } from "@/lib/utils";
-import { trackActivity } from "@/lib/tracking/client";
 import { displayWarrantyPolicy } from "@/lib/warranty";
 
 type ProductStatus = { label: string; unavailable: boolean };
@@ -50,21 +47,6 @@ function getDelivery(product: VintageProductPresentation) {
     : "Shop xử lý sau thanh toán";
 }
 
-function getCategoryTag(category: string) {
-  const normalized = category.toLocaleLowerCase("vi-VN");
-  if (normalized.includes("mail")) return "DIGITAL MAIL";
-  if (normalized.includes("ai")) return "AI SERVICE";
-  if (normalized.includes("design")) return "DESIGN TOOL";
-  return "DIGITAL ACCESS";
-}
-
-function getDuration(name: string) {
-  const match = name.match(
-    /(\d+(?:[.,]\d+)?)\s*(giờ|hour|hours|h|ngày|day|days|d|tháng|thang|month|months|năm|nam|year|years)\b/iu,
-  );
-  return match ? `${match[1]} ${match[2]}` : "Theo mô tả";
-}
-
 export function EnvelopeFlap() {
   return (
     <div aria-hidden="true" className={styles.topFlapLayer}>
@@ -77,33 +59,33 @@ export function EnvelopeBack() {
   return <div aria-hidden="true" className={styles.envelopeBackBody} />;
 }
 
-export function EnvelopeFrontPocket() {
+export function EnvelopeFrontPocket({ children }: { children?: ReactNode }) {
   return (
-    <div aria-hidden="true" className={styles.frontPocket}>
-      <div className={styles.frontPocketLeftFold} />
-      <div className={styles.frontPocketRightFold} />
+    <div className={styles.frontPocket}>
+      <div aria-hidden="true" className={styles.frontPocketLeftFold} />
+      <div aria-hidden="true" className={styles.frontPocketRightFold} />
+      {children}
     </div>
   );
 }
 
 export function EnvelopeLetter({ children }: { children: ReactNode }) {
   return (
-    <section className={styles.letterLayer}>
-      <div className={styles.letterPaper}>
-        <div className={styles.letterContent}>{children}</div>
-      </div>
-    </section>
+    <div className={styles.letterTravelClip}>
+      <section className={styles.letterLayer}>
+        <div className={styles.letterPaper}>
+          <div className={styles.letterContent}>{children}</div>
+        </div>
+      </section>
+    </div>
   );
 }
 
 export function ProductDetailContent({
   product,
-  status,
 }: {
   product: VintageProductPresentation;
-  status: ProductStatus;
 }) {
-  const artwork = resolveProductArtwork(product);
   const warranty =
     displayWarrantyPolicy(product.warranty_policy) || "Theo mô tả sản phẩm";
   const support =
@@ -113,29 +95,6 @@ export function ProductDetailContent({
 
   return (
     <div className={styles.content}>
-      <div className={styles.caption}>CHI TIẾT SẢN PHẨM</div>
-
-      <header className={styles.productHeader}>
-        <span className={styles.productMark}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img alt="" src={artwork.src} />
-        </span>
-        <div className={styles.productIdentity}>
-          <h2>{product.name}</h2>
-          <div className={styles.metaRow}>
-            <span>{getDuration(product.name)}</span>
-            <span>{getCategoryTag(product.displayCategory)}</span>
-            <span>#{product.id.slice(0, 8).toUpperCase()}</span>
-          </div>
-        </div>
-        <span
-          className={status.unavailable ? styles.statusDanger : styles.statusSuccess}
-        >
-          <Check aria-hidden="true" size={12} />
-          {status.label}
-        </span>
-      </header>
-
       <section className={styles.description}>
         <h3>MÔ TẢ NGẮN</h3>
         <FormattedProductDescription
@@ -171,9 +130,22 @@ export function ProductDetailContent({
         <strong>LƯU Ý</strong>
         <span>Kiểm tra đúng sản phẩm, bảo hành và phương thức giao trước khi thanh toán.</span>
       </aside>
+    </div>
+  );
+}
 
-      <footer className={styles.letterFooter}>
-        <div>
+function ProductPocketSummary({
+  product,
+  status,
+}: {
+  product: VintageProductPresentation;
+  status: ProductStatus;
+}) {
+  return (
+    <div className={styles.pocketSummary}>
+      <h2>{product.name}</h2>
+      <div className={styles.pocketActionRow}>
+        <div className={styles.pocketPrice}>
           <small>GIÁ BÁN</small>
           <strong>{formatCurrency(product.sell_price)}</strong>
         </div>
@@ -182,19 +154,16 @@ export function ProductDetailContent({
             {product.stock_status === "DISABLED" ? "Đang tạm ngưng" : "Đã hết hàng"}
           </span>
         ) : (
-          <Link
-            href={`/checkout/${product.slug}`}
-            onClick={() => trackActivity("BUY_CLICK", {
-              path: window.location.pathname,
-              productSlug: product.slug,
-              source: "product_detail",
-            })}
+          <ProductPurchaseButton
+            checkoutInputMode={product.checkout_input_mode}
+            productSlug={product.slug}
+            source="product_detail"
           >
             MUA NGAY
             <ArrowRight aria-hidden="true" size={16} />
-          </Link>
+          </ProductPurchaseButton>
         )}
-      </footer>
+      </div>
     </div>
   );
 }
@@ -203,10 +172,12 @@ export function EnvelopeShell({
   children,
   onClose,
   phase,
+  pocketContent,
 }: {
   children: ReactNode;
   onClose: () => void;
   phase: EnvelopePhase;
+  pocketContent?: ReactNode;
 }) {
   return (
     <article
@@ -220,16 +191,17 @@ export function EnvelopeShell({
         <EnvelopeBack />
         <EnvelopeFlap />
         {children}
-        <EnvelopeFrontPocket />
+        <EnvelopeFrontPocket>{pocketContent}</EnvelopeFrontPocket>
       </div>
       <button
+        aria-label="Đóng chi tiết sản phẩm"
         autoFocus
         className={styles.closeLetterButton}
         onClick={onClose}
+        title="Đóng"
         type="button"
       >
-        Đóng
-        <X aria-hidden="true" size={14} />
+        <X aria-hidden="true" size={17} />
       </button>
     </article>
   );
@@ -323,9 +295,10 @@ export function ProductDetailEnvelopeModal({
         <EnvelopeShell
           onClose={requestClose}
           phase={phase}
+          pocketContent={<ProductPocketSummary product={product} status={status} />}
         >
           <EnvelopeLetter>
-            <ProductDetailContent product={product} status={status} />
+            <ProductDetailContent product={product} />
           </EnvelopeLetter>
         </EnvelopeShell>
       </div>

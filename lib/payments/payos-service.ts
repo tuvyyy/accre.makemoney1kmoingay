@@ -211,12 +211,16 @@ export async function reconcilePayOSPaymentForOrder(orderCode: string) {
 export async function reconcilePendingTelegramPayOSPayments(limit = 5) {
   const boundedLimit = Math.max(1, Math.min(limit, 10));
   const orders = await database()<Array<{ order_code: string }>>`
-    select distinct target_order.order_code
+    select target_order.order_code
     from private.orders target_order
-    join private.telegram_order_links telegram_link on telegram_link.order_id = target_order.id
     where target_order.status = 'CHO_THANH_TOAN'
       and target_order.payment_status = 'PENDING'
       and target_order.payos_order_code is not null
+      and exists (
+        select 1
+        from private.telegram_order_links telegram_link
+        where telegram_link.order_id = target_order.id
+      )
       and (
         target_order.created_at >= now() - interval '2 hours'
         or target_order.payment_expires_at <= now()

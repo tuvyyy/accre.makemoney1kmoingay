@@ -24,6 +24,7 @@ type PublicShopProductRow = {
   stock_quantity?: number | string | null; stock_known?: boolean;
   warranty_policy: string | null; is_active: boolean;
   show_on_web: boolean; show_on_telegram: boolean;
+  checkout_input_mode?: string;
   is_featured: boolean;
   created_at: string; updated_at: string;
 };
@@ -51,6 +52,17 @@ function toNumber(value: unknown) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+function resolveCheckoutInputMode(value: unknown, productName: string) {
+  if (value === "EMAIL") return "EMAIL" as const;
+  if (value === "NONE") return "NONE" as const;
+
+  // Keep existing Gemini upgrades safe until migration 051 has been applied.
+  // Once the column exists, the explicit admin selection always wins.
+  return productName.toLocaleLowerCase("vi").includes("gemini")
+    ? "EMAIL" as const
+    : "NONE" as const;
+}
+
 function logDbFallback(context: string, error: unknown) {
   if (process.env.NODE_ENV === "development") console.warn(`[db fallback] ${context}`, error instanceof Error ? error.message : error);
 }
@@ -66,6 +78,7 @@ function normalizePublicProduct(row: PublicShopProductRow): Product {
     stock_known: row.stock_known === true,
     warranty_policy: row.warranty_policy, is_active: row.is_active,
     show_on_web: row.show_on_web, show_on_telegram: row.show_on_telegram,
+    checkout_input_mode: resolveCheckoutInputMode(row.checkout_input_mode, row.name),
     is_featured: row.is_featured,
     created_at: row.created_at, updated_at: row.updated_at,
   } as Product;
@@ -119,6 +132,7 @@ export function toPublicProductResponse(product: Product) {
     image_url: product.image_url, category: product.category,
     stock_status: product.stock_status, support_level: product.support_level,
     warranty_policy: product.warranty_policy, is_active: product.is_active,
+    checkout_input_mode: resolveCheckoutInputMode(product.checkout_input_mode, product.name),
     created_at: product.created_at, updated_at: product.updated_at,
     is_featured: product.is_featured === true,
   };
@@ -270,6 +284,10 @@ async function getActiveProductsForChannel(channel: ProductSalesChannel): Promis
           else false
         end as stock_known,
         sp.support_level, sp.warranty_policy, sp.is_active,
+        coalesce(
+          to_jsonb(sp)->>'checkout_input_mode',
+          case when lower(sp.name) like '%gemini%' then 'EMAIL' else 'NONE' end
+        ) as checkout_input_mode,
         coalesce((to_jsonb(sp)->>'show_on_web')::boolean, true) as show_on_web,
         coalesce((to_jsonb(sp)->>'show_on_telegram')::boolean, false) as show_on_telegram
       from public.shop_products sp
@@ -858,6 +876,19 @@ export async function createOrder(
     if (!product) {
       throw new Error("Sản phẩm vừa hết hàng hoặc đã ngừng bán. Vui lòng quay lại chọn sản phẩm khác.");
     }
+    const checkoutInputMode = resolveCheckoutInputMode(product.checkout_input_mode, product.name);
+    const submittedName = input.customer_name.trim();
+    const submittedContact = input.customer_contact.trim().toLowerCase();
+    if (checkoutInputMode === "EMAIL") {
+      if (submittedName.length < 2 || submittedName.length > 100) {
+        throw new Error("Vui lòng nhập tên người nhận.");
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(submittedContact)) {
+        throw new Error("Email nhận hàng chưa hợp lệ.");
+      }
+    }
+    const orderCustomerName = submittedName || "Khách lẻ";
+    const orderCustomerContact = submittedContact || "Không lưu";
     const listPrice = Math.round(toNumber(product.sell_price));
     if (!Number.isSafeInteger(listPrice) || listPrice < 0) {
       throw new Error("Giá sản phẩm hiện tại không hợp lệ.");
@@ -869,7 +900,7 @@ export async function createOrder(
           customerId: customerId ?? null,
           identityHash: customerId
             ? null
-            : voucherIdentityHash(tracking?.visitorId ?? input.customer_contact),
+            : voucherIdentityHash(tracking?.visitorId ?? orderCustomerContact),
         })
       : null;
     if (voucherResult && (!voucherResult.valid || !voucherResult.voucher || !voucherResult.reservation)) {
@@ -894,7 +925,7 @@ export async function createOrder(
                 payment_content, status, fulfillment_type
               ) values (
                 ${orderCode}, ${customerId ?? null}, ${tracking.visitorId}, ${tracking.sessionId},
-                ${input.customer_name}, ${input.customer_contact}, ${input.customer_note ?? null},
+                ${orderCustomerName}, ${orderCustomerContact}, ${input.customer_note ?? null},
                 ${product.id}, ${product.provider_product?.id ?? null}, ${product.provider_id}, ${product.external_product_id},
                 ${product.name}, ${listPrice}, ${discountAmount}, ${voucherId},
                 ${voucherCode}, ${finalAmount}, ${toNumber(product.cost_price)}, ${product.warranty_policy},
@@ -909,7 +940,7 @@ export async function createOrder(
                 voucher_code_snapshot, sell_price, cost_price, warranty_policy_snapshot,
                 payment_content, status, fulfillment_type
               ) values (
-                ${orderCode}, ${customerId ?? null}, ${input.customer_name}, ${input.customer_contact}, ${input.customer_note ?? null},
+                ${orderCode}, ${customerId ?? null}, ${orderCustomerName}, ${orderCustomerContact}, ${input.customer_note ?? null},
                 ${product.id}, ${product.provider_product?.id ?? null}, ${product.provider_id}, ${product.external_product_id},
                 ${product.name}, ${listPrice}, ${discountAmount}, ${voucherId},
                 ${voucherCode}, ${finalAmount}, ${toNumber(product.cost_price)}, ${product.warranty_policy},

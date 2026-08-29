@@ -5,9 +5,10 @@ import { getOrderByCode } from "@/lib/db/orders";
 import { writeAuditLog } from "@/lib/security/audit";
 import { withTransaction } from "@/lib/database";
 import { encryptDeliveryData } from "@/lib/security/crypto";
-import type { Order } from "@/types";
+import type { FulfillmentJobStatus, Order } from "@/types";
 import { enforceRequestBodyLimit } from "@/lib/security/request";
 import { createOriginalFulfillmentRecord } from "@/lib/services/order-fulfillment-records";
+import { getManualDeliveryJobsBlock } from "@/lib/manual-delivery-safety";
 
 export async function POST(request: Request, { params }: { params: Promise<{ code: string }> }) {
   const authError = await requireAdminApi(request, { mutation: true, reauth: true });
@@ -44,6 +45,14 @@ export async function PUT(request: Request, { params }: { params: Promise<{ code
       if (order.status === "DA_GIAO_HANG") throw new Error("ORDER_ALREADY_DELIVERED");
       if (order.status !== "CHO_XU_LY_THU_CONG" && order.status !== "DA_THANH_TOAN" && order.status !== "DANG_XU_LY" && order.status !== "LOI_API") throw new Error("ORDER_NOT_PAID");
 
+      const jobs = await tx<Array<{ id: string; status: FulfillmentJobStatus }>>`
+        select id, status from private.fulfillment_jobs
+        where order_id = ${order.id}
+        for update
+      `;
+      const deliveryBlock = getManualDeliveryJobsBlock(jobs);
+      if (deliveryBlock) throw new Error(deliveryBlock.code);
+
       const encrypted = encryptDeliveryData({ type: "MANUAL_DELIVERY", content });
       await tx`
         update private.orders set status = 'DA_GIAO_HANG',
@@ -55,7 +64,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ code
       await tx`
         update private.fulfillment_jobs set status = 'CANCELLED', last_error_code = 'MANUAL_ORDER',
           last_error_safe = 'Manual order delivered by admin', locked_at = null, locked_by = null, updated_at = now()
-        where order_id = ${order.id} and status in ('PENDING', 'PROCESSING', 'FAILED_SAFE', 'UNKNOWN')
+        where order_id = ${order.id} and status in ('PENDING', 'FAILED_SAFE')
       `;
       await createOriginalFulfillmentRecord(tx, {
         orderId: order.id,
@@ -75,10 +84,14 @@ export async function PUT(request: Request, { params }: { params: Promise<{ code
     return NextResponse.json({ ok: true, message: "Đã giao hàng thủ công cho khách" });
   } catch (error) {
     const code = error instanceof Error ? error.message : "DELIVERY_FAILED";
-    const status = code === "ORDER_NOT_FOUND" ? 404 : code === "ORDER_NOT_PAID" ? 409 : 400;
+    const status = code === "ORDER_NOT_FOUND" ? 404
+      : code === "ORDER_NOT_PAID" || code === "FULFILLMENT_IN_PROGRESS" || code === "FULFILLMENT_RECONCILIATION_REQUIRED" ? 409
+      : 400;
     const message = code === "ORDER_ALREADY_DELIVERED" ? "Đơn đã được giao"
       : code === "MANUAL_ORDER_REQUIRED" ? "Đơn này chưa ở trạng thái cho phép giao thủ công"
       : code === "ORDER_NOT_PAID" ? "Đơn chưa được thanh toán"
+      : code === "FULFILLMENT_IN_PROGRESS" ? "Nguồn đang xử lý đơn. Chưa thể giao thủ công để tránh giao trùng."
+      : code === "FULFILLMENT_RECONCILIATION_REQUIRED" ? "Kết quả giao từ nguồn chưa rõ hoặc đã thành công. Hãy đối soát trước khi giao thủ công."
       : code === "ORDER_NOT_FOUND" ? "Không tìm thấy đơn"
       : "Không thể giao hàng thủ công";
     return NextResponse.json({ ok: false, message }, { status });
