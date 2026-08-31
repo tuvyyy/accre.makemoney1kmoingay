@@ -50,20 +50,17 @@ export function AdminProductsWorkspace({
   initialProvider = "ALL",
   initialQuery = "",
   initialStatus = "ACTIVE",
-  initialView = "SHOP",
   providers,
 }: {
   initialData: AdminProductListResult;
   initialProvider?: string;
   initialQuery?: string;
   initialStatus?: AdminProductListStatus;
-  initialView?: AdminProductView;
   providers: Provider[];
 }) {
-  const firstSource = providers.find((provider) => provider.code !== "OWN_STORE")?.code ?? "ALL";
+  const view: AdminProductView = "SHOP";
   const normalizedInitialProvider = initialProvider;
   const [data, setData] = useState(initialData);
-  const [view, setView] = useState<AdminProductView>(initialView);
   const [provider, setProvider] = useState(normalizedInitialProvider);
   const [status, setStatus] = useState<AdminProductListStatus>(initialStatus);
   const [queryInput, setQueryInput] = useState(initialQuery);
@@ -80,7 +77,7 @@ export function AdminProductsWorkspace({
   const [balanceLoading, setBalanceLoading] = useState(normalizedInitialProvider !== "ALL" && normalizedInitialProvider !== "OWN_STORE");
   const [allBalances, setAllBalances] = useState<ProviderBalance[] | null>(null);
   const [showAllBalances, setShowAllBalances] = useState(false);
-  const initialKey = useRef(listKey(initialView, normalizedInitialProvider, initialStatus, initialQuery, initialData.page));
+  const initialKey = useRef(listKey(view, normalizedInitialProvider, initialStatus, initialQuery, initialData.page));
   const currentKey = listKey(view, provider, status, query, page);
 
   const notify = useCallback((tone: "success" | "error", text: string) => {
@@ -149,13 +146,12 @@ export function AdminProductsWorkspace({
 
   useEffect(() => {
     const params = new URLSearchParams();
-    if (view === "SOURCE") params.set("view", "source");
     if (provider !== "ALL") params.set("provider", provider);
-    if (status !== "ACTIVE" && !(view === "SOURCE" && status === "ALL")) params.set("status", status.toLowerCase());
+    if (status !== "ACTIVE") params.set("status", status.toLowerCase());
     if (query) params.set("q", query);
     if (page > 1) params.set("page", String(page));
     window.history.replaceState(null, "", `/admin/products${params.size ? `?${params}` : ""}`);
-  }, [page, provider, query, status, view]);
+  }, [page, provider, query, status]);
 
   useEffect(() => {
     if (provider === "ALL" || provider === "OWN_STORE") return;
@@ -177,17 +173,6 @@ export function AdminProductsWorkspace({
       .finally(() => { if (!controller.signal.aborted) setBalanceLoading(false); });
     return () => controller.abort();
   }, [provider]);
-
-  function changeView(next: AdminProductView) {
-    const nextProvider = next === "SOURCE" && (provider === "ALL" || provider === "OWN_STORE") ? firstSource : provider;
-    setView(next);
-    setProvider(nextProvider);
-    if (nextProvider === "ALL" || nextProvider === "OWN_STORE") setBalance(null);
-    setBalanceLoading(nextProvider !== "ALL" && nextProvider !== "OWN_STORE");
-    setStatus(next === "SOURCE" ? "ALL" : "ACTIVE");
-    setPage(1);
-    setSelectedIds(new Set());
-  }
 
   function changeProvider(next: string) {
     setProvider(next);
@@ -314,7 +299,7 @@ export function AdminProductsWorkspace({
     }
   }
 
-  const selectable = data.items.filter((item) => view === "SHOP" || !item.is_active);
+  const selectable = data.items;
   const allBalanceViews = allBalances ? providers.map((source) => {
     const item = allBalances.find((candidate) => candidate.code === source.code);
     return item ? {
@@ -334,12 +319,12 @@ export function AdminProductsWorkspace({
 
   return <div className="space-y-4">
     {toast ? <div className={cn("fixed right-5 top-5 z-[160] flex max-w-sm items-center gap-3 rounded-md px-4 py-3 text-sm font-semibold text-white shadow-2xl", toast.tone === "success" ? "bg-emerald-600" : "bg-red-600")}>{toast.tone === "success" ? <Check size={17} /> : <AlertTriangle size={17} />}{toast.text}</div> : null}
-    <ProductsToolbar allBalances={allBalanceViews} balanceLabel={balanceText(balance, false)} balanceLabels={balanceLabels} balanceLoading={balanceLoading} counts={data.counts} onCloseBalances={() => setShowAllBalances(false)} onCreate={() => setEditor({ mode: "CREATE" })} onOpenBalances={() => void openAllBalances()} onProvider={changeProvider} onQuery={setQueryInput} onStatus={(next) => { setStatus(next); setPage(1); setSelectedIds(new Set()); }} onSync={() => void syncProvider()} onView={changeView} provider={provider} providers={providers} query={queryInput} revalidating={revalidating} showAllBalances={showAllBalances} status={status} syncing={syncing === provider} view={view} />
+    <ProductsToolbar allBalances={allBalanceViews} balanceLabel={balanceText(balance, false)} balanceLabels={balanceLabels} balanceLoading={balanceLoading} counts={data.counts} onCloseBalances={() => setShowAllBalances(false)} onCreate={() => setEditor({ mode: "CREATE" })} onOpenBalances={() => void openAllBalances()} onProvider={changeProvider} onQuery={setQueryInput} onStatus={(next) => { setStatus(next); setPage(1); setSelectedIds(new Set()); }} onSync={() => void syncProvider()} provider={provider} providers={providers} query={queryInput} revalidating={revalidating} showAllBalances={showAllBalances} status={status} syncing={syncing === provider} />
 
-    {selectedIds.size ? <section className="sticky top-3 z-20 flex flex-wrap items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-3 shadow-lg shadow-slate-900/5"><strong className="mr-2 text-sm text-ink">Đã chọn {selectedIds.size} sản phẩm</strong>{view === "SOURCE" ? <Button className="h-9" disabled={busyIds.size > 0} onClick={() => void bulkVisibility(Array.from(selectedIds), true)}>Thêm vào shop</Button> : <><Button className="h-9" disabled={busyIds.size > 0} onClick={() => void bulkVisibility(Array.from(selectedIds), true)}>Hiện trên shop</Button><Button className="h-9" disabled={busyIds.size > 0} onClick={() => void bulkVisibility(Array.from(selectedIds), false)} variant="secondary">Ẩn khỏi shop</Button></>}<button className="ml-auto h-9 px-2 text-sm font-semibold text-slate-500 hover:text-ink" onClick={() => setSelectedIds(new Set())} type="button">Bỏ chọn</button></section> : null}
+    {selectedIds.size ? <section className="sticky top-3 z-20 flex flex-wrap items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-3 shadow-lg shadow-slate-900/5"><strong className="mr-2 text-sm text-ink">Đã chọn {selectedIds.size} sản phẩm</strong><Button className="h-9" disabled={busyIds.size > 0} onClick={() => void bulkVisibility(Array.from(selectedIds), true)}>Hiện trên shop</Button><Button className="h-9" disabled={busyIds.size > 0} onClick={() => void bulkVisibility(Array.from(selectedIds), false)} variant="secondary">Ẩn khỏi shop</Button><button className="ml-auto h-9 px-2 text-sm font-semibold text-slate-500 hover:text-ink" onClick={() => setSelectedIds(new Set())} type="button">Bỏ chọn</button></section> : null}
 
     <ProductsTable busyIds={busyIds} data={data} onAdd={(item) => void patchProduct(item, { is_active: true }, `Đã thêm ${item.name} vào shop`).then((ok) => { if (ok) setEditor({ mode: "EDIT", product: { ...item, is_active: true }, tab: "SHOP" }); })} onDelete={(item) => void deleteProduct(item)} onEdit={(item, tab = "SHOP") => setEditor({ mode: "EDIT", product: item, tab })} onFeatured={(item) => void patchProduct(item, { is_featured: !item.is_featured }, item.is_featured ? "Đã bỏ bán chạy" : "Đã đánh dấu bán chạy")} onPage={setPage} onSelect={(item, selected) => setSelectedIds((current) => { const next = new Set(current); if (selected) next.add(item.id); else next.delete(item.id); return next; })} onSelectAll={(selected) => setSelectedIds(selected ? new Set(selectable.map((item) => item.id)) : new Set())} onSync={(code) => void syncProvider(code)} onVisibility={(item) => void patchProduct(item, { is_active: !item.is_active }, item.is_active ? "Đã ẩn sản phẩm" : "Đã đưa sản phẩm lên bán")} selectedIds={selectedIds} view={view} />
 
-    {editor ? <ProductEditorDrawer initialTab={editor.mode === "EDIT" ? editor.tab : "SHOP"} mode={editor.mode} notify={notify} onClose={() => setEditor(null)} onSaved={(productResult, created) => { setEditor(null); invalidateAdminProductListCache(); if (productResult && !created) { setData((current) => ({ ...current, items: current.items.map((item) => item.id === productResult.id ? productResult : item) })); void loadCurrent(true); return; } if (created) { setView("SHOP"); setProvider("OWN_STORE"); setStatus("ACTIVE"); setPage(1); } }} product={editor.mode === "EDIT" ? editor.product : null} providers={providers} /> : null}
+    {editor ? <ProductEditorDrawer initialTab={editor.mode === "EDIT" ? editor.tab : "SHOP"} mode={editor.mode} notify={notify} onClose={() => setEditor(null)} onSaved={(productResult, created) => { setEditor(null); invalidateAdminProductListCache(); if (productResult && !created) { setData((current) => ({ ...current, items: current.items.map((item) => item.id === productResult.id ? productResult : item) })); void loadCurrent(true); return; } if (created) { setProvider("OWN_STORE"); setStatus("ACTIVE"); setPage(1); } }} product={editor.mode === "EDIT" ? editor.product : null} providers={providers} /> : null}
   </div>;
 }

@@ -65,9 +65,9 @@ describe("manual delivery race protection", () => {
   });
 
   it("applies the same guard to the generic order editor API and admin UI", () => {
-    expect(orderUpdateRoute).toContain("getManualDeliveryJobsBlock(jobs)");
+    expect(orderUpdateRoute).toContain("getManualDeliveryJobsBlock(lockedJobs)");
     expect(orderUpdateRoute).toContain('nextStatus === "DA_GIAO_HANG"');
-    expect(fulfillmentActions).toContain("getManualDeliveryBlock(fulfillmentStatus)");
-    expect(orderEditor).toContain("option.value !== \"DA_GIAO_HANG\"");
+    expect(fulfillmentActions).toContain("getManualDeliveryBlock(activeFulfillmentStatus)");
+    expect(orderEditor).toContain("option.value === order.status");
   });
 });

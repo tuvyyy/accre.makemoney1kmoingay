@@ -7,6 +7,7 @@ import { enforceSameOrigin } from "@/lib/security/request";
 import { isDevAdminAuthBypassEnabled } from "@/lib/auth/dev-admin-bypass";
 import { hasCustomerApprovalSchema } from "@/lib/auth/customer-approval-schema";
 import { privacyHash } from "@/lib/security/audit";
+import { normalizeAdminRole, type AdminRole } from "@/lib/auth/rbac";
 
 export const ADMIN_SESSION_COOKIE = process.env.NODE_ENV === "production" ? "__Host-admin_session" : "admin_session";
 export const CUSTOMER_SESSION_COOKIE = process.env.NODE_ENV === "production" ? "__Host-customer_session" : "customer_session";
@@ -85,7 +86,7 @@ export type AdminSession = {
   sessionId: string;
   adminId: string;
   email: string;
-  role: string;
+  role: AdminRole;
   mfaVerified: boolean;
   reauthRequired: boolean;
 };
@@ -96,7 +97,7 @@ export async function getAdminSession(): Promise<AdminSession | null> {
       sessionId: "dev-bypass",
       adminId: "dev-bypass",
       email: "local-development@accre.local",
-      role: "ADMIN",
+      role: "OWNER",
       mfaVerified: true,
       reauthRequired: false,
     };
@@ -136,7 +137,7 @@ export async function getAdminSession(): Promise<AdminSession | null> {
     sessionId: row.session_id,
     adminId: row.admin_id,
     email: row.email,
-    role: row.role,
+    role: normalizeAdminRole(row.role),
     mfaVerified: row.mfa_verified,
     reauthRequired: row.reauth_required,
   } : null;

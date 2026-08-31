@@ -24,7 +24,7 @@ function scheduleTelegramNotificationWorker() {
 }
 
 export async function GET(request: Request) {
-  const authError = await requireAdminApi(request);
+  const authError = await requireAdminApi(request, { permission: "catalog.read" });
 
   if (authError) {
     return authError;
@@ -107,7 +107,7 @@ function ownProductSlug(name: string, suffix: string) {
 }
 
 export async function POST(request: Request) {
-  const authError = await requireAdminApi(request, { mutation: true });
+  const authError = await requireAdminApi(request, { permission: "catalog.write", mutation: true });
   if (authError) return authError;
   const session = await getAdminSession();
   const body = await request.json().catch(() => null) as {
@@ -189,7 +189,7 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const authError = await requireAdminApi(request, { mutation: true });
+  const authError = await requireAdminApi(request, { permission: "catalog.write", mutation: true });
   if (authError) return authError;
   const session = await getAdminSession();
   const body = await request.json().catch(() => null) as { product_id?: string } | null;
@@ -231,7 +231,7 @@ export async function DELETE(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const authError = await requireAdminApi(request, { mutation: true });
+  const authError = await requireAdminApi(request, { permission: "catalog.write", mutation: true });
 
   if (authError) {
     return authError;

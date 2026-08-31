@@ -19,7 +19,11 @@ describe("local Telegram commerce worker", () => {
     expect(worker).toContain("/api/cron/process-fulfillment-jobs");
     expect(worker).toContain("/api/cron/telegram-notifications");
     expect(worker).toContain("/api/cron/telegram-product-promotions");
+    expect(worker).toContain("/api/cron/expire-order-holds");
+    expect(worker).toContain("/api/cron/admin-alerts");
+    expect(worker).toContain("expirationIntervalMs = 5_000");
     expect(worker).toContain("productPromotionIntervalMs");
+    expect(worker).toContain("adminAlertIntervalMs = 30_000");
   });
 
   it("pauses endpoint workers when the shared database pre-check fails", () => {

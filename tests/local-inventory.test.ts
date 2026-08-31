@@ -128,7 +128,7 @@ describe("local inventory database and fulfillment invariants", () => {
   it("protects admin inventory routes and never decrypts inventory lists", () => {
     expect(adminInventoryRoute).toContain("requireAdminApi(request");
     expect(adminInventoryRoute).toContain("enforceRequestBodyLimit");
-    expect(adminInventoryItemRoute).toContain("requireAdminApi(request, { mutation: true })");
+    expect(adminInventoryItemRoute).toContain('requireAdminApi(request, { permission: "catalog.write", mutation: true })');
     const listQuery = productInventoryService.slice(
       productInventoryService.indexOf("export async function getProductInventoryPage"),
       productInventoryService.indexOf("export async function importProductInventory"),

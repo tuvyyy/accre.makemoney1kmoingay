@@ -1,10 +1,11 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { requireCronSecret } from "@/lib/api-auth";
 import {
   getNextPendingFulfillmentJobs,
   processFulfillmentJob,
   recoverStaleFulfillmentLocks,
 } from "@/lib/services/fulfillment-job-service";
+import { runAdminAlertCycle } from "@/lib/services/admin-alert-service";
 
 export async function POST(request: Request) {
   const authError = requireCronSecret(request);
@@ -23,6 +24,19 @@ export async function POST(request: Request) {
       result: await processFulfillmentJob(job.id, "CRON"),
     });
   }
+
+  // Notify the operator immediately after a failed or ambiguous fulfillment
+  // attempt without extending the fulfillment worker response time. The
+  // dedicated cron route remains the safety net for other events.
+  after(async () => {
+    try {
+      await runAdminAlertCycle(25);
+    } catch (error) {
+      console.error("Post-fulfillment admin alert kick failed", {
+        error: error instanceof Error ? error.message.slice(0, 160) : "UNKNOWN_ERROR",
+      });
+    }
+  });
 
   return NextResponse.json({
     ok: true,

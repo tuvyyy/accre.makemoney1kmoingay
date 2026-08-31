@@ -7,10 +7,12 @@ import { CopyButton } from "@/components/shop/CopyButton";
 import { getVisitorDetail } from "@/lib/tracking/admin-analytics";
 import { hasTrackingSchema } from "@/lib/tracking/schema";
 import { formatCurrency, maskContact } from "@/lib/utils";
+import { requireAdminPagePermission } from "@/lib/auth/admin-page";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminVisitorDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireAdminPagePermission("audit.read");
   const { id } = await params;
   if (!await hasTrackingSchema()) notFound();
   const data = await getVisitorDetail(id);

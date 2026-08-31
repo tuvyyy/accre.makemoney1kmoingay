@@ -127,7 +127,7 @@ export async function bootstrapAdmin({ print = true } = {}) {
       [admin] = await sql.begin(async (tx) => {
         const [saved] = await tx`
           insert into private.admin_users (email, password_hash, role, is_active, mfa_enabled, password_changed_at, session_version)
-          values (${email}, ${passwordHash}, 'ADMIN', true, false, now(), 1)
+          values (${email}, ${passwordHash}, 'OWNER', true, false, now(), 1)
           on conflict (email) do update set password_hash = excluded.password_hash,
             password_changed_at = now(), session_version = private.admin_users.session_version + 1, updated_at = now()
           returning id, email, mfa_enabled

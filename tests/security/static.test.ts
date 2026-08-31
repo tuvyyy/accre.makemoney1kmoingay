@@ -34,7 +34,7 @@ describe("security boundaries", () => {
 
   it("lets admins check payOS without manually declaring an order paid", () => {
     const route = read("app/api/admin/orders/[code]/reconcile-payment/route.ts");
-    expect(route).toContain("requireAdminApi(request, { mutation: true })");
+    expect(route).toContain('requireAdminApi(request, { permission: "finance.write", mutation: true })');
     expect(route).toContain("requireEmergencyServerSecret(request)");
     expect(route).toContain("reconcilePayOSPaymentForOrder(code)");
     expect(route).not.toMatch(/update\s+private\.orders/i);
@@ -42,7 +42,7 @@ describe("security boundaries", () => {
 
   it("protects manually entered admin orders and records an audit trail", () => {
     const route = read("app/api/admin/orders/route.ts");
-    expect(route).toContain("requireAdminApi(request, { mutation: true })");
+    expect(route).toContain('requireAdminApi(request, { permission: "orders.write", mutation: true })');
     expect(route).toContain("enforceRequestBodyLimit");
     expect(route).toContain("ADMIN_MANUAL_ORDER_CREATED");
     expect(route).toContain("insert into private.audit_logs");

@@ -2,6 +2,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { getAdminProviders } from "@/lib/db/providers";
 import type { Provider } from "@/types/providers";
+import { requireAdminPagePermission } from "@/lib/auth/admin-page";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,7 @@ function hasConfiguredApi(provider: Provider) {
 }
 
 export default async function AdminProvidersPage() {
+  await requireAdminPagePermission("providers.read");
   const providers = (await getAdminProviders()).filter(hasConfiguredApi);
 
   return (

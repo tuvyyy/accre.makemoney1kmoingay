@@ -41,7 +41,7 @@ export function PaymentCountdown({
     <div className="flex items-center justify-between gap-3 rounded-full border border-[#f4ecdc]/12 bg-[#f4ecdc]/10 px-3 py-1.5 text-[#f4ecdc]">
       <div className="flex items-center gap-2 text-xs font-semibold text-[#f4ecdc]/70">
         <Clock3 size={14} />
-        Giữ đơn 3 phút
+        Giữ hàng đến khi hết giờ
       </div>
       <span className="rounded-full bg-[#0a0f1c] px-2.5 py-1 font-mono text-xs font-bold text-[#ff5c39]">
         {formatRemaining(remaining)}

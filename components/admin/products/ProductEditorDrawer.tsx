@@ -135,8 +135,8 @@ export function ProductEditorDrawer({
 
   return <>
     <button aria-label="Đóng trình chỉnh sửa" className="fixed inset-0 z-[90] bg-slate-950/45" onClick={close} type="button" />
-    <aside aria-modal="true" className="fixed inset-y-0 right-0 z-[100] flex w-full flex-col border-l border-slate-200 bg-white shadow-2xl sm:w-[min(760px,94vw)]" role="dialog">
-      <header className="shrink-0 border-b border-slate-200 px-5 py-4 sm:px-6">
+    <aside aria-modal="true" className="fixed inset-y-0 right-0 z-[100] flex h-[100dvh] w-full max-w-[1120px] flex-col overscroll-contain border-l border-slate-200 bg-white shadow-2xl sm:w-[calc(100vw-1.5rem)] lg:w-[min(1120px,calc(100vw-3rem))]" role="dialog">
+      <header className="shrink-0 border-b border-slate-200 px-4 py-3 sm:px-5">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-emerald-700">{mode === "CREATE" ? "Sản phẩm mới" : "Chỉnh sửa sản phẩm"}</p>
@@ -145,14 +145,14 @@ export function ProductEditorDrawer({
           <button aria-label="Đóng" className="grid h-9 w-9 shrink-0 place-items-center rounded-md text-slate-500 hover:bg-slate-100" onClick={close} type="button"><X size={18} /></button>
         </div>
       </header>
-      {linkedSource ? <div className="flex shrink-0 gap-1 border-b border-slate-200 bg-slate-50 px-5 pt-2 sm:px-6">
+      {linkedSource ? <div className="flex shrink-0 gap-1 border-b border-slate-200 bg-slate-50 px-4 pt-1 sm:px-5">
         <button className={cn("h-9 border-b-2 px-3 text-sm font-bold", tab === "SHOP" ? "border-emerald-600 text-ink" : "border-transparent text-slate-400 hover:text-slate-700")} onClick={() => setTab("SHOP")} type="button">Thông tin bán</button>
         <button className={cn("h-9 border-b-2 px-3 text-sm font-bold", tab === "SOURCE" ? "border-emerald-600 text-ink" : "border-transparent text-slate-400 hover:text-slate-700")} onClick={() => setTab("SOURCE")} type="button">Dữ liệu nguồn</button>
       </div> : null}
       <div className="min-h-0 flex-1 overflow-y-auto bg-slate-50/50">
-        {linkedSource && tab === "SOURCE" ? <section className="mx-auto w-full max-w-2xl px-5 py-5 sm:px-6">{displayProduct ? <SourceProductPanel loading={detailLoading} product={displayProduct} provider={provider} /> : null}</section> : <section className="mx-auto w-full max-w-2xl px-5 py-5 sm:px-6"><ShopProductPanel draft={draft} onChange={setDraft} onManageInventory={() => setInventoryOpen(true)} product={product} /></section>}
+        {linkedSource && tab === "SOURCE" ? <section className="mx-auto w-full max-w-5xl px-4 py-4 sm:px-5">{displayProduct ? <SourceProductPanel loading={detailLoading} product={displayProduct} provider={provider} /> : null}</section> : <section className="mx-auto w-full max-w-none px-3 py-3 sm:px-5 sm:py-4"><ShopProductPanel draft={draft} onChange={setDraft} onManageInventory={() => setInventoryOpen(true)} product={product} /></section>}
       </div>
-      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white px-5 py-3 sm:px-6">
+      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white px-4 py-2.5 sm:px-5">
         <p className="text-xs text-slate-400">{dirty ? "Có thay đổi chưa lưu" : "Chưa có thay đổi"}</p>
         <div className="flex gap-2"><Button className="h-10" disabled={busy} onClick={close} variant="secondary">Hủy</Button><Button className="h-10" disabled={busy || !dirty} onClick={() => void save()}>{busy ? <LoaderCircle className="animate-spin" size={16} /> : <Check size={16} />}{busy ? "Đang lưu…" : mode === "CREATE" ? "Tạo sản phẩm" : "Lưu thay đổi"}</Button></div>
       </footer>

@@ -46,7 +46,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> },
 ) {
   const blocked = enforceRequestBodyLimit(request, 8 * 1024)
-    ?? await requireAdminApi(request, { mutation: true });
+    ?? await requireAdminApi(request, { permission: "marketing.write", mutation: true });
   if (blocked) return blocked;
 
   const { id } = await context.params;

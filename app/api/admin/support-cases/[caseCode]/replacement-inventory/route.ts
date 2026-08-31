@@ -4,7 +4,7 @@ import { getLocalInventoryReplacementOptions } from "@/lib/services/support-case
 import { supportCaseErrorResponse } from "@/lib/support-case-http";
 
 export async function GET(request: Request, { params }: { params: Promise<{ caseCode: string }> }) {
-  const authError = await requireAdminApi(request);
+  const authError = await requireAdminApi(request, { permission: "support.read" });
   if (authError) return authError;
   const { caseCode } = await params;
   try {

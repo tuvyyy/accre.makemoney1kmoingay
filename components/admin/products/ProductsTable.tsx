@@ -52,7 +52,7 @@ export function ProductsTable({
             <th className="w-40 px-3">{sourceView ? "Giá vốn" : "Giá và lợi nhuận"}</th>
             <th className="w-28 px-3">Tồn kho</th>
             <th className="w-28 px-3">{sourceView ? "Trong shop" : "Trạng thái"}</th>
-            <th className="w-40 px-3 text-right">Thao tác</th>
+            <th className="w-28 px-3 text-right">Thao tác</th>
           </tr></thead>
           <tbody>{data.items.map((product) => <ProductRow key={product.id} {...rowProps(product)} />)}</tbody>
         </table>

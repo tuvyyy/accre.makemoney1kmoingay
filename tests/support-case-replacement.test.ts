@@ -84,7 +84,7 @@ describe("Phase 2 replacement persistence", () => {
 
 describe("Phase 2 authorization and privacy", () => {
   it("requires admin mutation auth, CSRF and recent reauthentication for replacement", () => {
-    expect(replacementRoute).toContain("requireAdminApi(request, { mutation: true, reauth: true })");
+    expect(replacementRoute).toContain('requireAdminApi(request, { permission: "support.write", mutation: true, reauth: true })');
     expect(replacementRoute).toContain("getAdminSession");
     expect(replacementRoute).toContain("enforceRequestBodyLimit");
   });

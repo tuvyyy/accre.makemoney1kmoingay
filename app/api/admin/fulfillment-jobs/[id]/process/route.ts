@@ -8,7 +8,7 @@ export async function POST(
 ) {
   const emergencyError = requireEmergencyServerSecret(request);
   if (emergencyError) {
-    const authError = await requireAdminApi(request, { mutation: true, reauth: true });
+    const authError = await requireAdminApi(request, { permission: "fulfillment.write", mutation: true, reauth: true });
     if (authError) return authError;
   }
 

@@ -48,7 +48,7 @@ async function context(request: Request) {
 }
 
 export async function GET(request: Request, route: { params: Promise<{ id: string; itemId: string }> }) {
-  const blocked = await requireAdminApi(request);
+  const blocked = await requireAdminApi(request, { permission: "catalog.read" });
   if (blocked) return blocked;
   const { id, itemId } = await route.params;
   if (!validIds(id, itemId)) {
@@ -63,7 +63,7 @@ export async function GET(request: Request, route: { params: Promise<{ id: strin
 
 export async function PATCH(request: Request, route: { params: Promise<{ id: string; itemId: string }> }) {
   const blocked = enforceRequestBodyLimit(request, 8 * 1024)
-    ?? await requireAdminApi(request, { mutation: true });
+    ?? await requireAdminApi(request, { permission: "catalog.write", mutation: true });
   if (blocked) return blocked;
   const { id, itemId } = await route.params;
   if (!validIds(id, itemId)) {
@@ -78,7 +78,7 @@ export async function PATCH(request: Request, route: { params: Promise<{ id: str
     return NextResponse.json({ ok: false, message: "Thao tác không hợp lệ" }, { status: 400 });
   }
   if (action === "UPDATE") {
-    const reauth = await requireAdminApi(request, { mutation: true, reauth: true });
+    const reauth = await requireAdminApi(request, { permission: "catalog.write", mutation: true, reauth: true });
     if (reauth) return reauth;
     if (typeof body?.content !== "string" || !body.content.trim()) {
       return NextResponse.json({ ok: false, message: "Chưa nhập dữ liệu tài khoản mới" }, { status: 400 });
@@ -100,7 +100,7 @@ export async function PATCH(request: Request, route: { params: Promise<{ id: str
 }
 
 export async function DELETE(request: Request, route: { params: Promise<{ id: string; itemId: string }> }) {
-  const blocked = await requireAdminApi(request, { mutation: true, reauth: true });
+  const blocked = await requireAdminApi(request, { permission: "catalog.write", mutation: true, reauth: true });
   if (blocked) return blocked;
   const { id, itemId } = await route.params;
   if (!validIds(id, itemId)) {

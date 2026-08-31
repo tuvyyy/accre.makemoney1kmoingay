@@ -35,7 +35,7 @@ function dateParam(value: string | null) {
 }
 
 export async function GET(request: Request) {
-  const authError = await requireAdminApi(request);
+  const authError = await requireAdminApi(request, { permission: "support.read" });
   if (authError) return authError;
   const query = new URL(request.url).searchParams;
   const status = query.get("status");

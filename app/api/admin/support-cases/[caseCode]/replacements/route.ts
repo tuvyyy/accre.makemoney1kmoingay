@@ -13,7 +13,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 
 export async function POST(request: Request, { params }: { params: Promise<{ caseCode: string }> }) {
   const authError = enforceRequestBodyLimit(request, 4 * 1024)
-    ?? await requireAdminApi(request, { mutation: true, reauth: true });
+    ?? await requireAdminApi(request, { permission: "support.write", mutation: true, reauth: true });
   if (authError) return authError;
   const session = await getAdminSession();
   if (!session) return NextResponse.json({ ok: false, message: "Authentication required" }, { status: 401 });

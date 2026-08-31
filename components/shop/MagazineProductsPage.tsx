@@ -117,11 +117,13 @@ function toDisplayProduct(product: Product): VintageProductPresentation {
 export function MagazineProductsPage({
   banner,
   customer,
+  initialProductSlug,
   products,
   support,
 }: {
   banner?: ReactNode;
   customer: { email: string | null; name: string | null } | null;
+  initialProductSlug?: string;
   products: Product[];
   support: PaymentSettings;
 }) {
@@ -132,9 +134,20 @@ export function MagazineProductsPage({
   const [category, setCategory] = useState(DEFAULT_CATEGORY);
   const [orderCode, setOrderCode] = useState("");
   const [showScrollTop, setShowScrollTop] = useState(false);
-  const [selectedProduct, setSelectedProduct] = useState<VintageProductPresentation | null>(null);
+  const [selectedProduct, setSelectedProduct] = useState<VintageProductPresentation | null>(() => {
+    const initialProduct = initialProductSlug
+      ? products.find((product) => product.slug === initialProductSlug)
+      : null;
+    return initialProduct ? toDisplayProduct(initialProduct) : null;
+  });
   const [sort, setSort] = useState("default");
-  const closeProductDetail = useCallback(() => setSelectedProduct(null), []);
+  const closeProductDetail = useCallback(() => {
+    setSelectedProduct(null);
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("product")) return;
+    url.searchParams.delete("product");
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash || "#products"}`);
+  }, []);
   const openProductDetail = useCallback((product: VintageProductPresentation) => {
     trackActivity("PRODUCT_VIEW", {
       path: window.location.pathname,

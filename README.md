@@ -307,6 +307,37 @@ PROVIDER_FULFILLMENT_ENABLED=false
 Chỉ bật sau bài test end-to-end giá trị nhỏ với đúng một payment event, một job,
 một lần gọi kho và một delivery đã mã hóa.
 
+## Cảnh báo chủ động cho admin
+
+Worker phát hiện và gửi bốn nhóm sự cố: đơn cần xử lý, giao hàng thất bại hoặc
+không rõ kết quả, thanh toán đến sau khi đơn hết hạn và sản phẩm sắp hết kho.
+Telegram và email hoạt động độc lập; cùng một sự cố được gom bằng khóa chống lặp
+trước khi xếp hàng gửi.
+
+```text
+POST /api/cron/admin-alerts
+Authorization: Bearer <CRON_SECRET>
+```
+
+Nên gọi endpoint mỗi phút. Worker fulfillment và webhook payOS cũng kích hoạt
+một lượt cảnh báo ngay sau các thay đổi quan trọng. Cấu hình tối thiểu một kênh:
+
+```env
+ADMIN_ALERTS_ENABLED=true
+ADMIN_LOW_STOCK_THRESHOLD=3
+
+# Telegram riêng của admin
+ADMIN_ALERT_TELEGRAM_CHAT_ID=
+
+# Email qua Resend
+ADMIN_ALERT_EMAIL_TO=
+ADMIN_ALERT_EMAIL_FROM=Shop Alerts <alerts@example.com>
+RESEND_API_KEY=
+```
+
+Không dùng `TELEGRAM_CHANNEL_ID` làm nơi nhận cảnh báo vận hành vì đó có thể là
+kênh công khai dành cho khách hàng.
+
 ## Routes quan trọng
 
 ### Customer

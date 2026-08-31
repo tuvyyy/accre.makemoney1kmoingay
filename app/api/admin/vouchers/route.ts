@@ -15,7 +15,7 @@ const STATUSES = new Set<AdminVoucherStatus | "ALL">([
 ]);
 
 export async function GET(request: Request) {
-  const authError = await requireAdminApi(request);
+  const authError = await requireAdminApi(request, { permission: "marketing.read" });
   if (authError) return authError;
 
   const params = new URL(request.url).searchParams;
@@ -42,7 +42,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const blocked = enforceRequestBodyLimit(request, 8 * 1024)
-    ?? await requireAdminApi(request, { mutation: true });
+    ?? await requireAdminApi(request, { permission: "marketing.write", mutation: true });
   if (blocked) return blocked;
 
   const validation = validateAdminVoucherInput(await request.json().catch(() => null));

@@ -6,19 +6,39 @@ import { enforceRequestBodyLimit } from "@/lib/security/request";
 import { confirmPaymentAndCreateFulfillmentJob } from "@/lib/services/payment-processing-service";
 import { processFulfillmentJob } from "@/lib/services/fulfillment-job-service";
 import { processTelegramNotificationBatch } from "@/lib/telegram/notifications";
+import { runAdminAlertCycle } from "@/lib/services/admin-alert-service";
 
 function schedulePostPaymentWork(result: Awaited<ReturnType<typeof confirmPaymentAndCreateFulfillmentJob>>) {
-  if (!result.ok || result.status !== "MATCHED") return;
+  if (!result.ok || !["MATCHED", "PAYMENT_REVIEW"].includes(result.status)) return;
 
   after(async () => {
-    try {
-      if (result.fulfillmentJob?.id) {
+    if (result.status === "MATCHED" && result.fulfillmentJob?.id) {
+      try {
         await processFulfillmentJob(result.fulfillmentJob.id, "PAYOS_WEBHOOK_KICK");
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "UNKNOWN_ERROR";
+        console.error("payOS fulfillment queue kick failed", {
+          orderCode: result.orderCode,
+          error: message.slice(0, 160),
+        });
       }
-      await processTelegramNotificationBatch(10);
+    }
+    if (result.status === "MATCHED") {
+      try {
+        await processTelegramNotificationBatch(10);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "UNKNOWN_ERROR";
+        console.error("payOS Telegram queue kick failed", {
+          orderCode: result.orderCode,
+          error: message.slice(0, 160),
+        });
+      }
+    }
+    try {
+      await runAdminAlertCycle(25);
     } catch (error) {
       const message = error instanceof Error ? error.message : "UNKNOWN_ERROR";
-      console.error("payOS post-commit queue kick failed", {
+      console.error("payOS admin alert queue kick failed", {
         orderCode: result.orderCode,
         error: message.slice(0, 160),
       });

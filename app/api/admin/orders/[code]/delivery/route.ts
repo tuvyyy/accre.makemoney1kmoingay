@@ -9,9 +9,10 @@ import type { FulfillmentJobStatus, Order } from "@/types";
 import { enforceRequestBodyLimit } from "@/lib/security/request";
 import { createOriginalFulfillmentRecord } from "@/lib/services/order-fulfillment-records";
 import { getManualDeliveryJobsBlock } from "@/lib/manual-delivery-safety";
+import { releaseLocalInventoryForOrder } from "@/lib/services/order-inventory-reservation";
 
 export async function POST(request: Request, { params }: { params: Promise<{ code: string }> }) {
-  const authError = await requireAdminApi(request, { mutation: true, reauth: true });
+  const authError = await requireAdminApi(request, { permission: "orders.write", mutation: true, reauth: true });
   if (authError) return authError;
   const session = await getAdminSession();
   const { code } = await params;
@@ -22,7 +23,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
 }
 
 export async function PUT(request: Request, { params }: { params: Promise<{ code: string }> }) {
-  const authError = enforceRequestBodyLimit(request, 16 * 1024) ?? await requireAdminApi(request, { mutation: true });
+  const authError = enforceRequestBodyLimit(request, 16 * 1024)
+    ?? await requireAdminApi(request, { permission: "orders.write", mutation: true });
   if (authError) return authError;
   const session = await getAdminSession();
   const { code } = await params;
@@ -52,6 +54,13 @@ export async function PUT(request: Request, { params }: { params: Promise<{ code
       `;
       const deliveryBlock = getManualDeliveryJobsBlock(jobs);
       if (deliveryBlock) throw new Error(deliveryBlock.code);
+
+      await releaseLocalInventoryForOrder(tx, {
+        actorType: "ADMIN",
+        orderCode: order.order_code,
+        orderId: order.id,
+        reason: "ADMIN_MANUAL_DELIVERY",
+      });
 
       const encrypted = encryptDeliveryData({ type: "MANUAL_DELIVERY", content });
       await tx`

@@ -109,9 +109,9 @@ describe("admin voucher behavior and security", () => {
   });
 
   it("uses admin auth, CSRF, strict validation and safe duplicate responses", () => {
-    expect(listRoute).toContain("requireAdminApi(request)");
-    expect(listRoute).toContain('requireAdminApi(request, { mutation: true })');
-    expect(editRoute).toContain('requireAdminApi(request, { mutation: true })');
+    expect(listRoute).toContain('requireAdminApi(request, { permission: "marketing.read" })');
+    expect(listRoute).toContain('requireAdminApi(request, { permission: "marketing.write", mutation: true })');
+    expect(editRoute).toContain('requireAdminApi(request, { permission: "marketing.write", mutation: true })');
     expect(listRoute).toContain("validateAdminVoucherInput");
     expect(editRoute).toContain("validateAdminVoucherInput");
     expect(listRoute).toContain('error.code === "23505"');

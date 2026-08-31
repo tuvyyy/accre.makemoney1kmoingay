@@ -6,7 +6,7 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ code: string }> },
 ) {
-  const authError = await requireAdminApi(request, { mutation: true, reauth: true });
+  const authError = await requireAdminApi(request, { permission: "fulfillment.write", mutation: true, reauth: true });
 
   if (authError) {
     return authError;

@@ -5,7 +5,12 @@ import { getCustomerSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 
-export default async function ShopHomePage() {
+export default async function ShopHomePage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ product?: string }>;
+}) {
+  const params = await searchParams;
   const [products, settings, support, customer] = await Promise.all([
     getActiveProducts(),
     getSettings(),
@@ -17,6 +22,7 @@ export default async function ShopHomePage() {
     <MagazineProductsPage
       banner={<MaintenanceBanner settings={settings} />}
       customer={customer ? { email: customer.email, name: customer.name } : null}
+      initialProductSlug={params?.product?.slice(0, 180)}
       products={products}
       support={support}
     />

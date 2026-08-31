@@ -11,6 +11,7 @@ import {
   statusLabels,
   statusTones,
 } from "@/lib/support-cases/display";
+import { requireAdminPagePermission } from "@/lib/auth/admin-page";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +32,7 @@ export default async function AdminSupportPage({
 }: {
   searchParams: Promise<Params>;
 }) {
+  await requireAdminPagePermission("support.read");
   const raw = await searchParams;
   const params = new URLSearchParams();
   Object.entries(raw).forEach(([key, value]) => {

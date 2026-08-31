@@ -2,6 +2,7 @@ import { CircleAlert, CircleCheck, CircleMinus, WalletCards } from "lucide-react
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { getProviderBalances, type ProviderBalance } from "@/lib/services/provider-balances";
+import { requireAdminPagePermission } from "@/lib/auth/admin-page";
 
 export const dynamic = "force-dynamic";
 
@@ -67,6 +68,7 @@ function statusMeta(status: ProviderBalance["status"]) {
 }
 
 export default async function AdminBalancesPage() {
+  await requireAdminPagePermission("providers.read");
   const balances = await getProviderBalances();
 
   return (

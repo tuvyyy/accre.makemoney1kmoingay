@@ -78,11 +78,11 @@ function ProductActions(props: ProductRowProps) {
   const code = productProviderCode(product);
   const closeMenu = () => menuRef.current?.removeAttribute("open");
   return <div className="flex items-center justify-end gap-1.5">
-    <button className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" disabled={busy} onClick={() => onEdit(product)} type="button"><Pencil size={13} /> Chỉnh sửa</button>
+    <button className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" disabled={busy} onClick={() => onEdit(product)} type="button"><Pencil size={13} /> Edit</button>
     <details className="relative" ref={menuRef}>
       <summary aria-label="Thao tác khác" className="grid h-8 w-8 cursor-pointer list-none place-items-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50"><MoreHorizontal size={16} /></summary>
       <div className="absolute right-0 top-10 z-30 w-52 rounded-md border border-slate-200 bg-white p-1.5 text-left shadow-xl">
-        <a className="flex items-center gap-2.5 rounded px-2.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50" href={`/product/${encodeURIComponent(product.slug)}`} rel="noreferrer" target="_blank"><ExternalLink size={14} /> Xem trên shop</a>
+        <a className="flex items-center gap-2.5 rounded px-2.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50" href={`/?product=${encodeURIComponent(product.slug)}#products`} rel="noreferrer" target="_blank"><ExternalLink size={14} /> Xem trên shop</a>
         <MenuItem icon={product.is_active ? <EyeOff size={14} /> : <Eye size={14} />} onClick={() => { closeMenu(); onVisibility(product); }}>{product.is_active ? "Ẩn khỏi shop" : "Hiện trên shop"}</MenuItem>
         <MenuItem icon={<Flame size={14} />} onClick={() => { closeMenu(); onFeatured(product); }}>{product.is_featured ? "Bỏ bán chạy" : "Đánh dấu bán chạy"}</MenuItem>
         {code !== "OWN_STORE" ? <>

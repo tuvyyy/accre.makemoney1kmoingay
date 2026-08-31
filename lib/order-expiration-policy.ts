@@ -1,0 +1,1 @@
+export const ORDER_PAYMENT_HOLD_TTL_SECONDS = 180;

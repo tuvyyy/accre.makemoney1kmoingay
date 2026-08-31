@@ -16,7 +16,7 @@ const STATUS_OPTIONS: Record<OrderStatus, AdminOrderStatusOption> = {
   LOI_API: { description: "Đơn gặp lỗi kho/API và cần kiểm tra hoặc thử giao lại.", label: "Đơn lỗi", tone: "red", value: "LOI_API" },
   DA_GIAO_HANG: { description: "Đã giao nội dung cho khách; đơn được tính vào doanh thu.", label: "Đã giao hàng", tone: "green", value: "DA_GIAO_HANG" },
   DA_HUY: { description: "Chỉ dùng cho đơn chưa nhận tiền; đơn không tính doanh thu.", label: "Đã hủy", tone: "slate", value: "DA_HUY" },
-  DA_HOAN_TIEN: { description: "Chỉ chọn sau khi đã chuyển tiền lại cho khách; đơn bị loại khỏi doanh thu.", label: "Đã hoàn tiền", tone: "red", value: "DA_HOAN_TIEN" },
+  DA_HOAN_TIEN: { description: "Đã có bản ghi hoàn tiền; đơn bị loại khỏi doanh thu.", label: "Đã hoàn tiền", tone: "red", value: "DA_HOAN_TIEN" },
 };
 
 const PAID_WORKFLOW_STATUSES: OrderStatus[] = [
@@ -25,7 +25,6 @@ const PAID_WORKFLOW_STATUSES: OrderStatus[] = [
   "CHO_XU_LY_THU_CONG",
   "LOI_API",
   "DA_GIAO_HANG",
-  "DA_HOAN_TIEN",
 ];
 
 export function hasReceivedOrderPayment(
@@ -43,16 +42,18 @@ export function getAdminOrderStatusOption(status: OrderStatus) {
 }
 
 export function getAdminOrderStatusOptions(
-  order: Pick<Order, "paid_amount" | "paid_at" | "payment_status" | "status">,
+  order: Pick<Order, "paid_amount" | "paid_at" | "payment_status" | "status"> & Pick<Partial<Order>, "payment_review_required">,
 ) {
-  if (order.status === "DA_HUY" || order.status === "DA_HOAN_TIEN") {
+  if (order.payment_review_required) return [STATUS_OPTIONS[order.status]];
+  if (order.status === "DA_HUY") {
+    return [STATUS_OPTIONS.DA_HUY];
+  }
+  if (order.status === "DA_HOAN_TIEN") {
     return [STATUS_OPTIONS[order.status]];
   }
 
   if (order.status === "DA_GIAO_HANG") {
-    return hasReceivedOrderPayment(order)
-      ? [STATUS_OPTIONS.DA_GIAO_HANG, STATUS_OPTIONS.DA_HOAN_TIEN]
-      : [STATUS_OPTIONS.DA_GIAO_HANG];
+    return [STATUS_OPTIONS.DA_GIAO_HANG];
   }
 
   const statuses: OrderStatus[] = hasReceivedOrderPayment(order)
@@ -64,20 +65,25 @@ export function getAdminOrderStatusOptions(
 }
 
 export function validateAdminOrderStatusChange(
-  order: Pick<Order, "paid_amount" | "paid_at" | "payment_status" | "status">,
+  order: Pick<Order, "paid_amount" | "paid_at" | "payment_status" | "status"> & Pick<Partial<Order>, "payment_review_required">,
   nextStatus: OrderStatus,
   options: { hasDelivery: boolean },
 ) {
   if (!STATUS_OPTIONS[nextStatus]) return "INVALID_STATUS";
   if (nextStatus === order.status) return null;
-  if (order.status === "DA_HUY" || order.status === "DA_HOAN_TIEN") return "ORDER_FINALIZED";
-  if (order.status === "DA_GIAO_HANG" && nextStatus !== "DA_HOAN_TIEN") return "DELIVERED_ORDER_FINALIZED";
+  if (order.payment_review_required) return "PAYMENT_REVIEW_MUST_USE_QUEUE";
+  if (nextStatus === "DA_HOAN_TIEN") return "REFUND_MUST_USE_WORKFLOW";
+  if (order.status === "DA_HUY") {
+    return "ORDER_FINALIZED";
+  }
+  if (order.status === "DA_HOAN_TIEN") return "ORDER_FINALIZED";
+  if (order.status === "DA_GIAO_HANG") return "DELIVERED_ORDER_FINALIZED";
   if (nextStatus === "DANG_GOI_API") return "STATUS_RESERVED";
 
   const hasReceivedMoney = hasReceivedOrderPayment(order);
   if (hasReceivedMoney && (nextStatus === "CHO_THANH_TOAN" || nextStatus === "DA_HUY")) return "PAID_ORDER_MUST_REFUND";
   if (!hasReceivedMoney && nextStatus !== "CHO_THANH_TOAN" && nextStatus !== "DA_HUY") {
-    return nextStatus === "DA_HOAN_TIEN" ? "UNPAID_ORDER_CANNOT_REFUND" : "ORDER_NOT_PAID";
+    return "ORDER_NOT_PAID";
   }
   if (nextStatus === "DA_GIAO_HANG" && !options.hasDelivery) return "DELIVERY_REQUIRED";
   return null;

@@ -15,6 +15,7 @@ import {
   type AnalyticsSearchParams,
 } from "@/lib/support-analytics/params";
 import { formatCurrency } from "@/lib/utils";
+import { requireAdminPagePermission } from "@/lib/auth/admin-page";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +26,7 @@ export default async function ProductSourceComparisonPage({
   params: Promise<{ shopProductId: string }>;
   searchParams: Promise<AnalyticsSearchParams>;
 }) {
+  await requireAdminPagePermission("support.read");
   const [{ shopProductId }, raw] = await Promise.all([params, searchParams]);
   const { filters } = resolveAnalyticsParams(raw, { shopProductId });
   if (!filters.shopProductId) notFound();

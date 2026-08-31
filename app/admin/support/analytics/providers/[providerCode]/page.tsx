@@ -19,6 +19,7 @@ import {
   type AnalyticsSearchParams,
 } from "@/lib/support-analytics/params";
 import { formatCurrency } from "@/lib/utils";
+import { requireAdminPagePermission } from "@/lib/auth/admin-page";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +48,7 @@ export default async function ProviderWarrantyAnalyticsPage({
   params: Promise<{ providerCode: string }>;
   searchParams: Promise<AnalyticsSearchParams>;
 }) {
+  await requireAdminPagePermission("support.read");
   const [{ providerCode }, raw, providers] = await Promise.all([
     params,
     searchParams,

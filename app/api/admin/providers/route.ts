@@ -26,7 +26,7 @@ const SYNC_SCRIPTS: Record<string, string> = {
 };
 
 export async function GET(request: Request) {
-  const authError = await requireAdminApi(request);
+  const authError = await requireAdminApi(request, { permission: "providers.read" });
 
   if (authError) {
     return authError;
@@ -138,7 +138,7 @@ function startProviderSync({
 }
 
 export async function POST(request: Request) {
-  const authError = await requireAdminApi(request, { mutation: true });
+  const authError = await requireAdminApi(request, { permission: "providers.write", mutation: true });
   if (authError) return authError;
   const session = await getAdminSession();
   const body = await request.json().catch(() => null) as { provider_code?: string } | null;

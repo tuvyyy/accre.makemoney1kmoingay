@@ -8,7 +8,7 @@ import { supportCaseErrorResponse } from "@/lib/support-case-http";
 import { parseAdminSupportCommand } from "@/lib/validations/support-case";
 
 export async function GET(request: Request, { params }: { params: Promise<{ caseCode: string }> }) {
-  const authError = await requireAdminApi(request);
+  const authError = await requireAdminApi(request, { permission: "support.read" });
   if (authError) return authError;
   const { caseCode } = await params;
   const detail = await getAdminSupportCaseDetail(caseCode);
@@ -19,7 +19,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ case
 
 export async function POST(request: Request, { params }: { params: Promise<{ caseCode: string }> }) {
   const authError = enforceRequestBodyLimit(request, 8 * 1024)
-    ?? await requireAdminApi(request, { mutation: true });
+    ?? await requireAdminApi(request, { permission: "support.write", mutation: true });
   if (authError) return authError;
   const session = await getAdminSession();
   if (!session) return NextResponse.json({ ok: false }, { status: 401 });

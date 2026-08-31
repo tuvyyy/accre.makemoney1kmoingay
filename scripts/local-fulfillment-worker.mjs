@@ -20,10 +20,14 @@ if (!databaseUrl) {
 }
 
 const fulfillmentEndpoint = `http://127.0.0.1:${port}/api/cron/process-fulfillment-jobs`;
+const expirationEndpoint = `http://127.0.0.1:${port}/api/cron/expire-order-holds`;
 const notificationEndpoint = `http://127.0.0.1:${port}/api/cron/telegram-notifications`;
+const adminAlertEndpoint = `http://127.0.0.1:${port}/api/cron/admin-alerts`;
 const paymentReconciliationEndpoint = `http://127.0.0.1:${port}/api/cron/reconcile-telegram-payments`;
 const productPromotionEndpoint = `http://127.0.0.1:${port}/api/cron/telegram-product-promotions`;
 const paymentReconciliationIntervalMs = 5_000;
+const expirationIntervalMs = 5_000;
+const adminAlertIntervalMs = 30_000;
 // Polling is intentionally more frequent than the public promotion cadence.
 // The cron route assigns deterministic half-hour/hour slots and the database
 // dedupe key guarantees the requested 2 -> 1 -> 2 notifications per three hours.
@@ -45,6 +49,8 @@ let stopped = false;
 let lastPrecheckWarningAt = 0;
 let databaseRetryAfter = 0;
 let lastPaymentReconciliationAt = 0;
+let lastExpirationAt = 0;
+let lastAdminAlertAt = 0;
 let lastProductPromotionAt = 0;
 
 function errorSummary(error) {
@@ -97,11 +103,19 @@ async function pendingWork() {
             or target_order.payment_expires_at <= now()
           )
       ) as payment
+      , exists (
+        select 1 from private.orders target_order
+        where target_order.status = 'CHO_THANH_TOAN'
+          and target_order.payment_status = 'PENDING'
+          and target_order.payment_expires_at is not null
+          and target_order.payment_expires_at <= now()
+      ) as expiration
   `;
   return {
     fulfillment: row?.fulfillment === true,
     notification: row?.notification === true,
     payment: row?.payment === true,
+    expiration: row?.expiration === true,
   };
 }
 
@@ -156,6 +170,20 @@ async function tick() {
       }
     }
 
+    if (process.env.ADMIN_ALERTS_ENABLED !== "false"
+      && Date.now() - lastAdminAlertAt >= adminAlertIntervalMs) {
+      lastAdminAlertAt = Date.now();
+      try {
+        const payload = await postWorker(adminAlertEndpoint);
+        if (Number(payload.eventsCreated) > 0 || Number(payload.sent) > 0) {
+          console.log(`Admin alerts created ${Number(payload.eventsCreated) || 0} event(s) and sent ${Number(payload.sent) || 0} delivery item(s).`);
+        }
+      } catch (error) {
+        const code = error instanceof Error ? error.message : "UNKNOWN_ERROR";
+        if (code !== "ECONNREFUSED") console.error(`Admin alert worker failed (${code}).`);
+      }
+    }
+
     if (pending.payment && Date.now() - lastPaymentReconciliationAt >= paymentReconciliationIntervalMs) {
       lastPaymentReconciliationAt = Date.now();
       try {
@@ -167,6 +195,19 @@ async function tick() {
       } catch (error) {
         const code = error instanceof Error ? error.message : "UNKNOWN_ERROR";
         if (code !== "ECONNREFUSED") console.error(`Telegram payment reconciliation failed (${code}).`);
+      }
+    }
+    if (pending.expiration && Date.now() - lastExpirationAt >= expirationIntervalMs) {
+      lastExpirationAt = Date.now();
+      try {
+        const payload = await postWorker(expirationEndpoint);
+        if (Number(payload.expired) > 0) {
+          console.log(`Released ${payload.expired} expired order hold(s).`);
+        }
+        if (Number(payload.matched) > 0) pending.fulfillment = true;
+      } catch (error) {
+        const code = error instanceof Error ? error.message : "UNKNOWN_ERROR";
+        if (code !== "ECONNREFUSED") console.error(`Order hold expiration failed (${code}).`);
       }
     }
     if (pending.fulfillment) {

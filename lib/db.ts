@@ -3,6 +3,7 @@ import { cache } from "react";
 import { fallbackProducts, fallbackProviders, fallbackSettings } from "@/lib/constants";
 import { database, hasDatabaseConfig, withDatabaseReadRetry, withTransaction } from "@/lib/database";
 import { generateOrderCode } from "@/lib/order";
+import { ORDER_PAYMENT_HOLD_TTL_SECONDS } from "@/lib/order-expiration-policy";
 import { decryptDeliveryData, hashToken, randomToken } from "@/lib/security/crypto";
 import { maskContact } from "@/lib/utils";
 import type { CreateOrderInput } from "@/lib/validations/order";
@@ -16,6 +17,7 @@ import {
   voucherIdentityHash,
   VoucherOrderError,
 } from "@/lib/services/voucher-service";
+import { reserveLocalInventoryForOrder } from "@/lib/services/order-inventory-reservation";
 
 type PublicShopProductRow = {
   id: string; name: string; slug: string; description: string | null;
@@ -174,6 +176,8 @@ export function toPublicOrder(order: Order, includeDelivery = false): PublicOrde
     payos_checkout_url: order.payos_checkout_url ?? null,
     payos_qr_code: order.payos_qr_code ?? null,
     payment_expires_at: order.payment_expires_at ?? null,
+    payment_review_required: Boolean(order.payment_review_required),
+    payment_review_reason: order.payment_review_reason ?? null,
     paid_amount: order.paid_amount ?? null,
     paid_at: order.paid_at ?? null,
     delivery_data: includeDelivery && order.status === "DA_GIAO_HANG" ? order.delivery_data : null,
@@ -709,6 +713,7 @@ export async function getAdminOrderSummary() {
     select count(*)::int as total,
       count(*) filter (
         where status in ('DA_THANH_TOAN', 'DANG_XU_LY', 'DANG_GOI_API', 'LOI_API', 'CHO_XU_LY_THU_CONG')
+          or payment_review_required = true
       )::int as attention,
       max(created_at)::text as latest_created_at,
       max(updated_at)::text as latest_updated_at
@@ -922,14 +927,15 @@ export async function createOrder(
                 shop_product_id, provider_product_id, provider_id, external_product_id,
                 product_name, list_price_snapshot, discount_amount, voucher_id,
                 voucher_code_snapshot, sell_price, cost_price, warranty_policy_snapshot,
-                payment_content, status, fulfillment_type
+                payment_content, payment_expires_at, status, fulfillment_type
               ) values (
                 ${orderCode}, ${customerId ?? null}, ${tracking.visitorId}, ${tracking.sessionId},
                 ${orderCustomerName}, ${orderCustomerContact}, ${input.customer_note ?? null},
                 ${product.id}, ${product.provider_product?.id ?? null}, ${product.provider_id}, ${product.external_product_id},
                 ${product.name}, ${listPrice}, ${discountAmount}, ${voucherId},
                 ${voucherCode}, ${finalAmount}, ${toNumber(product.cost_price)}, ${product.warranty_policy},
-                ${orderCode}, 'CHO_THANH_TOAN', ${product.fulfillment_type}
+                ${orderCode}, now() + (${ORDER_PAYMENT_HOLD_TTL_SECONDS} * interval '1 second'),
+                'CHO_THANH_TOAN', ${product.fulfillment_type}
               ) returning *
             `
           : await tx<EncryptedOrderRow[]>`
@@ -938,15 +944,24 @@ export async function createOrder(
                 shop_product_id, provider_product_id, provider_id, external_product_id,
                 product_name, list_price_snapshot, discount_amount, voucher_id,
                 voucher_code_snapshot, sell_price, cost_price, warranty_policy_snapshot,
-                payment_content, status, fulfillment_type
+                payment_content, payment_expires_at, status, fulfillment_type
               ) values (
                 ${orderCode}, ${customerId ?? null}, ${orderCustomerName}, ${orderCustomerContact}, ${input.customer_note ?? null},
                 ${product.id}, ${product.provider_product?.id ?? null}, ${product.provider_id}, ${product.external_product_id},
                 ${product.name}, ${listPrice}, ${discountAmount}, ${voucherId},
                 ${voucherCode}, ${finalAmount}, ${toNumber(product.cost_price)}, ${product.warranty_policy},
-                ${orderCode}, 'CHO_THANH_TOAN', ${product.fulfillment_type}
+                ${orderCode}, now() + (${ORDER_PAYMENT_HOLD_TTL_SECONDS} * interval '1 second'),
+                'CHO_THANH_TOAN', ${product.fulfillment_type}
               ) returning *
             `;
+        if (product.fulfillment_type === "LOCAL_INVENTORY") {
+          await reserveLocalInventoryForOrder(tx, {
+            actorType: "SYSTEM",
+            orderCode: order.order_code,
+            orderId: order.id,
+            shopProductId: product.id,
+          });
+        }
         if (reservationId) {
           const linked = await linkVoucherReservation(tx, reservationId, order.id);
           if (!linked) throw new Error("VOUCHER_RESERVATION_LINK_FAILED");

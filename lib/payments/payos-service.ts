@@ -1,7 +1,9 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import type { CreatePaymentLinkResponse, Webhook, WebhookData } from "@payos/node";
 import { database, withTransaction } from "@/lib/database";
 import { env } from "@/lib/env";
+import { ORDER_PAYMENT_HOLD_TTL_SECONDS } from "@/lib/order-expiration-policy";
 import { getPayOSClient } from "@/lib/payments/payos-client";
 import { getProviderFulfillmentBlock, type ProviderFulfillmentState } from "@/lib/services/provider-fulfillment-readiness";
 import type { FulfillmentJob, Order } from "@/types";
@@ -11,8 +13,10 @@ import {
   redeemVoucherForOrderInTransaction,
   releaseVoucherForOrderInTransaction,
 } from "@/lib/services/voucher-service";
+import { expireUnpaidOrder } from "@/lib/services/order-expiration-service";
+import { releaseLocalInventoryForOrder } from "@/lib/services/order-inventory-reservation";
 
-export const PAYOS_PAYMENT_TTL_SECONDS = 180;
+export const PAYOS_PAYMENT_TTL_SECONDS = ORDER_PAYMENT_HOLD_TTL_SECONDS;
 
 export type PublicPayOSPaymentInfo = {
   checkoutUrl: string; qrCode: string | null; orderCode: number;
@@ -49,6 +53,10 @@ export async function createPayOSPaymentForOrder(orderCode: string): Promise<Pub
   const existing = paymentInfoFromOrder(order);
   if (existing) return existing;
   if (order.status !== "CHO_THANH_TOAN") throw new Error("Order is not awaiting payment");
+  if (paymentDeadlinePassed(order)) {
+    await expireUnpaidOrder(order.order_code, { reason: "Checkout expired before PayOS link creation" });
+    throw new Error("Payment window expired");
+  }
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const payosOrderCode = generatePayOSOrderCode();
@@ -69,7 +77,7 @@ export async function createPayOSPaymentForOrder(orderCode: string): Promise<Pub
           payos_qr_code = ${paymentLink.qrCode ?? null}, payos_payment_link_id = ${paymentLink.paymentLinkId ?? null},
           payos_bank_code = ${paymentLink.bin ?? null}, payos_account_number = ${paymentLink.accountNumber ?? null},
           payos_account_name = ${paymentLink.accountName ?? null}, payos_description = ${paymentLink.description ?? shortDescription(order)},
-          payment_expires_at = now() + (${PAYOS_PAYMENT_TTL_SECONDS} * interval '1 second'),
+          payment_expires_at = coalesce(payment_expires_at, now() + (${PAYOS_PAYMENT_TTL_SECONDS} * interval '1 second')),
           updated_at = now()
         where id = ${order.id} and status = 'CHO_THANH_TOAN' and payos_order_code is null
         returning *
@@ -78,6 +86,15 @@ export async function createPayOSPaymentForOrder(orderCode: string): Promise<Pub
         const [current] = await database()<Order[]>`select * from private.orders where id = ${order.id}`;
         const concurrent = current && paymentInfoFromOrder(current);
         if (concurrent) return concurrent;
+        try {
+          await getPayOSClient().paymentRequests.cancel(
+            payosOrderCode,
+            "Đơn đã hết hạn trước khi liên kết thanh toán được lưu",
+          );
+        } catch {
+          // The link was never exposed to the customer. Keep the original
+          // order state authoritative even if best-effort cleanup is delayed.
+        }
         throw new Error("Order changed while creating payment link");
       }
       return {
@@ -105,52 +122,7 @@ function paymentDeadlinePassed(order: Order) {
 }
 
 async function markExpiredPayOSOrder(orderCode: string) {
-  return withTransaction(async (tx) => {
-    const [order] = await tx<Order[]>`
-      select * from private.orders where order_code = ${orderCode} for update
-    `;
-    if (!order) throw new Error("Order not found");
-    if (order.status !== "CHO_THANH_TOAN" || order.payment_status === "PAID") {
-      return { ok: true, status: order.status, message: "Order is no longer awaiting payment" };
-    }
-    if (!paymentDeadlinePassed(order)) {
-      return { ok: true, status: "PENDING", message: "Payment link is still active" };
-    }
-
-    await tx`
-      update private.orders
-      set status = 'DA_HUY', payment_status = 'CANCELLED', updated_at = now()
-      where id = ${order.id}
-    `;
-    if (order.voucher_id) {
-      const voucherTransition = await releaseVoucherForOrderInTransaction(tx, order.id);
-      if (!voucherTransition?.ok) {
-        throw new Error(`VOUCHER_RELEASE_FAILED:${voucherTransition?.errorCode ?? "RESERVATION_NOT_FOUND"}`);
-      }
-    }
-    await tx`
-      insert into private.order_events (
-        order_id, order_code, action, old_status, new_status, note, actor, metadata
-      ) values (
-        ${order.id}, ${order.order_code}, 'PAYMENT_LINK_EXPIRED', 'CHO_THANH_TOAN',
-        'DA_HUY', 'PayOS QR expired after 3 minutes without payment', 'SYSTEM',
-        ${tx.json({ paymentProvider: "PAYOS", ttlSeconds: PAYOS_PAYMENT_TTL_SECONDS })}
-      )
-    `;
-    await writeAuditLog({
-      eventType: "PAYMENT_LINK_EXPIRED",
-      actorType: "SYSTEM",
-      orderId: order.id,
-      outcome: "SUCCESS",
-      visitorId: order.visitor_id,
-      visitorSessionId: order.visitor_session_id,
-      entityType: "ORDER",
-      entityId: order.id,
-      metadata: { provider: "PAYOS", ttlSeconds: PAYOS_PAYMENT_TTL_SECONDS },
-      sql: tx,
-    });
-    return { ok: true, status: "EXPIRED", message: "Payment link expired and order was cancelled" };
-  });
+  return expireUnpaidOrder(orderCode, { reason: "PayOS QR expired after 3 minutes without payment" });
 }
 
 export async function reconcilePayOSPaymentForOrder(orderCode: string) {
@@ -158,7 +130,13 @@ export async function reconcilePayOSPaymentForOrder(orderCode: string) {
     select * from private.orders where order_code = ${orderCode} limit 1
   `;
   if (!order) throw new Error("Order not found");
-  if (order.status !== "CHO_THANH_TOAN") return { ok: true, status: order.status, message: "Order is no longer awaiting payment" };
+  if (order.payment_review_required) {
+    return { ok: true, status: "PAYMENT_REVIEW", message: "An abnormal payment is awaiting admin review and a recorded refund" };
+  }
+  const canReconcileCancelledOrder = order.status === "DA_HUY" && order.payment_status === "CANCELLED";
+  if (order.status !== "CHO_THANH_TOAN" && !canReconcileCancelledOrder) {
+    return { ok: true, status: order.status, message: "Order is no longer awaiting payment" };
+  }
   if (!order.payos_order_code) return { ok: true, status: "PENDING", message: "Payment link is not ready" };
 
   let payment = await getPayOSClient().paymentRequests.get(order.payos_order_code);
@@ -258,20 +236,113 @@ export async function reconcilePendingTelegramPayOSPayments(limit = 5) {
   };
 }
 
+function webhookTransactionId(verifiedData: WebhookData) {
+  return verifiedData.reference?.trim()
+    || `payos:${verifiedData.paymentLinkId || verifiedData.orderCode}:${verifiedData.orderCode}`;
+}
+
+function webhookPayloadHash(rawPayload: unknown) {
+  let serialized = "";
+  try {
+    serialized = JSON.stringify(rawPayload);
+  } catch {
+    serialized = "UNSERIALIZABLE_VERIFIED_PAYLOAD";
+  }
+  return createHash("sha256").update(serialized).digest("hex");
+}
+
 export async function processVerifiedPayOSWebhook(verifiedData: WebhookData, rawPayload: unknown) {
-  return withTransaction(async (tx) => {
-    const [duplicate] = await tx<{ id: string }[]>`
-      select id from private.payment_events
-      where provider_code = 'PAYOS' and (transaction_id = ${verifiedData.reference} or payos_order_code = ${verifiedData.orderCode})
-        and status = 'MATCHED' limit 1
+  const transactionId = webhookTransactionId(verifiedData);
+  const sql = database();
+  const [receipt] = await sql<{ id: string }[]>`
+    insert into private.payment_webhook_receipts (
+      provider_code, transaction_id, provider_order_code, payload_hash, raw_payload
+    ) values (
+      'PAYOS', ${transactionId}, ${verifiedData.orderCode},
+      ${webhookPayloadHash(rawPayload)}, ${sql.json(rawPayload as never)}
+    ) returning id
+  `;
+  if (!receipt) throw new Error("PAYMENT_WEBHOOK_RECEIPT_CREATE_FAILED");
+
+  try {
+    return await withTransaction(async (tx) => {
+      const finishReceipt = async (outcome: string, paymentEventId?: string | null, orderId?: string | null) => {
+        await tx`
+          update private.payment_webhook_receipts set outcome = ${outcome},
+            payment_event_id = ${paymentEventId ?? null}, matched_order_id = ${orderId ?? null},
+            processed_at = now()
+          where id = ${receipt.id}
+        `;
+      };
+
+    const [sameTransaction] = await tx<Array<{
+      amount: number | string;
+      id: string;
+      matched_order_id: string | null;
+      payos_order_code: number | string | null;
+      status: string;
+    }>>`
+      select id, amount, matched_order_id, payos_order_code, status
+      from private.payment_events
+      where provider_code = 'PAYOS' and transaction_id = ${transactionId}
+      limit 1
     `;
-    if (duplicate) {
+    const rejectedEventToPromote = verifiedData.code === "00"
+      && sameTransaction?.status === "PAYMENT_REJECTED"
+      && Number(sameTransaction.payos_order_code) === Number(verifiedData.orderCode)
+      ? sameTransaction
+      : null;
+    if (sameTransaction && !rejectedEventToPromote) {
+      const sameOutcomeClass = (sameTransaction.status === "PAYMENT_REJECTED") === (verifiedData.code !== "00");
+      const exactDuplicate = sameOutcomeClass
+        && Number(sameTransaction.payos_order_code) === Number(verifiedData.orderCode)
+        && Math.round(toNumber(sameTransaction.amount)) === Math.round(toNumber(verifiedData.amount));
+      await finishReceipt(exactDuplicate ? "DUPLICATE" : "DUPLICATE_CONFLICT", sameTransaction.id, sameTransaction.matched_order_id);
       await writeAuditLog({
-        eventType: "PAYMENT_DUPLICATE", actorType: "SYSTEM", outcome: "DUPLICATE",
-        metadata: { transactionId: verifiedData.reference, payosOrderCode: verifiedData.orderCode }, sql: tx,
+        eventType: exactDuplicate ? "PAYMENT_DUPLICATE" : "PAYMENT_DUPLICATE_CONFLICT",
+        actorType: "SYSTEM", outcome: exactDuplicate ? "DUPLICATE" : "MISMATCH",
+        orderId: sameTransaction.matched_order_id,
+        metadata: { transactionId, payosOrderCode: verifiedData.orderCode }, sql: tx,
       });
-      return { ok: true, status: "DUPLICATE", message: "Duplicate payOS webhook skipped" };
+      return { ok: true, status: "DUPLICATE", message: "Duplicate payOS transaction skipped" };
     }
+
+    const recordConfirmedMoneyEvent = async (input: {
+      errorMessage?: string | null;
+      matchedOrderId?: string | null;
+      orderCode?: string | null;
+      reviewReason?: "UNMATCHED_ORDER" | "AMOUNT_MISMATCH" | "LATE_AFTER_CANCELLATION" | "MULTIPLE_PAYMENT" | null;
+      status: "UNMATCHED" | "MULTIPLE_PAYMENT" | "AMOUNT_MISMATCH" | "LATE_PAYMENT" | "MATCHED";
+    }) => {
+      const reviewStatus = input.reviewReason ? "PENDING" : "NOT_REQUIRED";
+      if (rejectedEventToPromote) {
+        const [promoted] = await tx<{ id: string }[]>`
+          update private.payment_events set
+            order_code = ${input.orderCode ?? null}, payos_order_code = ${verifiedData.orderCode},
+            amount = ${verifiedData.amount}, description = ${verifiedData.description},
+            raw_payload = ${tx.json(rawPayload as never)}, matched_order_id = ${input.matchedOrderId ?? null},
+            status = ${input.status}, error_message = ${input.errorMessage ?? null},
+            review_status = ${reviewStatus}, review_reason = ${input.reviewReason ?? null},
+            review_resolution = null, review_note = null, refund_reference = null,
+            reviewed_at = null, reviewed_by = null
+          where id = ${rejectedEventToPromote.id} and status = 'PAYMENT_REJECTED'
+          returning id
+        `;
+        return promoted;
+      }
+      const [created] = await tx<{ id: string }[]>`
+        insert into private.payment_events (
+          provider_code, transaction_id, order_code, payos_order_code, amount, description,
+          raw_payload, matched_order_id, status, error_message, review_status, review_reason
+        ) values (
+          'PAYOS', ${transactionId}, ${input.orderCode ?? null}, ${verifiedData.orderCode},
+          ${verifiedData.amount}, ${verifiedData.description}, ${tx.json(rawPayload as never)},
+          ${input.matchedOrderId ?? null}, ${input.status}, ${input.errorMessage ?? null},
+          ${reviewStatus}, ${input.reviewReason ?? null}
+        ) on conflict do nothing returning id
+      `;
+      return created;
+    };
 
     const [order] = await tx<(Order & ProviderFulfillmentState)[]>`
       select o.*, p.code as provider_code,
@@ -286,65 +357,191 @@ export async function processVerifiedPayOSWebhook(verifiedData: WebhookData, raw
       where o.payos_order_code = ${verifiedData.orderCode}
       for update of o
     `;
+
     if (!order) {
-      await tx`
-        insert into private.payment_events (provider_code, transaction_id, payos_order_code, amount, description, raw_payload, status, error_message)
-        values ('PAYOS', ${verifiedData.reference}, ${verifiedData.orderCode}, ${verifiedData.amount}, ${verifiedData.description}, ${tx.json(rawPayload as never)}, 'UNMATCHED', 'No matching order')
-        on conflict do nothing
-      `;
+      const successfulMoney = verifiedData.code === "00";
+      const paymentEvent = successfulMoney
+        ? await recordConfirmedMoneyEvent({
+          errorMessage: "No matching order",
+          reviewReason: "UNMATCHED_ORDER",
+          status: "UNMATCHED",
+        })
+        : (await tx<{ id: string }[]>`
+          insert into private.payment_events (
+            provider_code, transaction_id, payos_order_code, amount, description, raw_payload,
+            status, error_message
+          ) values (
+            'PAYOS', ${transactionId}, ${verifiedData.orderCode}, ${verifiedData.amount},
+            ${verifiedData.description}, ${tx.json(rawPayload as never)},
+            'PAYMENT_REJECTED', 'No matching order'
+          ) on conflict do nothing returning id
+        `)[0];
+      if (!paymentEvent) {
+        await finishReceipt("DUPLICATE");
+        return { ok: true, status: "DUPLICATE", message: "Duplicate transaction skipped" };
+      }
+      await finishReceipt(successfulMoney ? "UNMATCHED_REVIEW" : "PAYMENT_REJECTED", paymentEvent.id);
       await writeAuditLog({
-        eventType: "PAYMENT_UNMATCHED", actorType: "SYSTEM", outcome: "MISMATCH",
-        metadata: { payosOrderCode: verifiedData.orderCode }, sql: tx,
+        eventType: successfulMoney ? "PAYMENT_UNMATCHED" : "PAYMENT_PAYMENT_REJECTED",
+        actorType: "SYSTEM", outcome: successfulMoney ? "MISMATCH" : "FAILURE",
+        entityType: "PAYMENT", entityId: paymentEvent.id,
+        metadata: { payosOrderCode: verifiedData.orderCode, transactionId }, sql: tx,
       });
-      return { ok: true, status: "UNMATCHED", message: "No matching order" };
+      return {
+        ok: true,
+        status: successfulMoney ? "PAYMENT_REVIEW" : "PAYMENT_REJECTED",
+        message: successfulMoney ? "Money received without a matching order; refund review required" : "Payment was rejected",
+      };
     }
 
-    if (verifiedData.code !== "00" || Math.round(toNumber(verifiedData.amount)) !== Math.round(toNumber(order.sell_price))) {
-      const status = verifiedData.code === "00" ? "AMOUNT_MISMATCH" : "PAYMENT_REJECTED";
-      await tx`
-        insert into private.payment_events (provider_code, transaction_id, order_code, payos_order_code, amount, description, raw_payload, matched_order_id, status, error_message)
-        values ('PAYOS', ${verifiedData.reference}, ${order.order_code}, ${verifiedData.orderCode}, ${verifiedData.amount}, ${verifiedData.description}, ${tx.json(rawPayload as never)}, ${order.id}, ${status}, 'Payment did not satisfy order')
-        on conflict do nothing
+    if (verifiedData.code !== "00") {
+      const [paymentEvent] = await tx<{ id: string }[]>`
+        insert into private.payment_events (
+          provider_code, transaction_id, order_code, payos_order_code, amount, description,
+          raw_payload, matched_order_id, status, error_message
+        ) values (
+          'PAYOS', ${transactionId}, ${order.order_code}, ${verifiedData.orderCode},
+          ${verifiedData.amount}, ${verifiedData.description}, ${tx.json(rawPayload as never)},
+          ${order.id}, 'PAYMENT_REJECTED', 'PayOS did not confirm money received'
+        ) on conflict do nothing returning id
       `;
-      await writeAuditLog({
-        eventType: `PAYMENT_${status}`, actorType: "SYSTEM", orderId: order.id,
-        outcome: "MISMATCH", visitorId: order.visitor_id, visitorSessionId: order.visitor_session_id,
-        entityType: "ORDER", entityId: order.id,
-        metadata: { payosOrderCode: verifiedData.orderCode }, sql: tx,
+      await finishReceipt("PAYMENT_REJECTED", paymentEvent?.id, order.id);
+      return { ok: true, status: "PAYMENT_REJECTED", orderCode: order.order_code, message: "Payment was rejected" };
+    }
+
+    const [existingMoney] = await tx<{ id: string }[]>`
+      select id from private.payment_events
+      where provider_code = 'PAYOS' and payos_order_code = ${verifiedData.orderCode}
+        and status in ('MATCHED', 'LATE_PAYMENT', 'AMOUNT_MISMATCH', 'MULTIPLE_PAYMENT')
+      order by created_at limit 1
+    `;
+    if (existingMoney) {
+      const paymentEvent = await recordConfirmedMoneyEvent({
+        errorMessage: "A second distinct transaction paid the same PayOS order",
+        matchedOrderId: order.id,
+        orderCode: order.order_code,
+        reviewReason: "MULTIPLE_PAYMENT",
+        status: "MULTIPLE_PAYMENT",
       });
-      return { ok: true, status, orderCode: order.order_code, message: "Payment did not satisfy order" };
+      if (!paymentEvent) {
+        await finishReceipt("DUPLICATE", existingMoney.id, order.id);
+        return { ok: true, status: "DUPLICATE", orderCode: order.order_code, message: "Duplicate transaction skipped" };
+      }
+      await tx`
+        update private.orders set payment_review_required = true,
+          payment_review_reason = coalesce(payment_review_reason, 'MULTIPLE_PAYMENT'), updated_at = now()
+        where id = ${order.id}
+      `;
+      await finishReceipt("MULTIPLE_PAYMENT_REVIEW", paymentEvent.id, order.id);
+      await writeAuditLog({
+        eventType: "MULTIPLE_PAYMENT_REVIEW_REQUIRED", actorType: "SYSTEM", orderId: order.id,
+        outcome: "MISMATCH", entityType: "PAYMENT", entityId: paymentEvent.id,
+        metadata: { transactionId, payosOrderCode: verifiedData.orderCode, amount: verifiedData.amount }, sql: tx,
+      });
+      return { ok: true, status: "PAYMENT_REVIEW", orderCode: order.order_code, message: "Additional payment requires refund review" };
+    }
+
+    const amountMatches = Math.round(toNumber(verifiedData.amount)) === Math.round(toNumber(order.sell_price));
+    if (!amountMatches) {
+      const reviewNote = "PayOS confirmed money received, but the amount does not match the order. Do not fulfill; refund review is required.";
+      const paymentEvent = await recordConfirmedMoneyEvent({
+        errorMessage: "Paid amount does not match the order",
+        matchedOrderId: order.id,
+        orderCode: order.order_code,
+        reviewReason: "AMOUNT_MISMATCH",
+        status: "AMOUNT_MISMATCH",
+      });
+      if (!paymentEvent) {
+        await finishReceipt("DUPLICATE", null, order.id);
+        return { ok: true, status: "DUPLICATE", orderCode: order.order_code, message: "Duplicate transaction skipped" };
+      }
+      await tx`
+        update private.orders set status = case when status = 'CHO_THANH_TOAN' then 'DA_HUY' else status end,
+          payment_provider = 'PAYOS', payment_status = 'PAID', payment_review_required = true,
+          payment_review_reason = 'AMOUNT_MISMATCH', paid_amount = ${verifiedData.amount}, paid_at = now(),
+          payos_payment_link_id = ${verifiedData.paymentLinkId || order.payos_payment_link_id},
+          note = ${reviewNote}, updated_at = now()
+        where id = ${order.id}
+      `;
+      if (order.status === "CHO_THANH_TOAN") {
+        if (order.voucher_id) {
+          const voucherTransition = await releaseVoucherForOrderInTransaction(tx, order.id);
+          if (!voucherTransition?.ok) throw new Error(`VOUCHER_RELEASE_FAILED:${voucherTransition?.errorCode ?? "RESERVATION_NOT_FOUND"}`);
+        }
+        await releaseLocalInventoryForOrder(tx, {
+          actorType: "SYSTEM", orderCode: order.order_code, orderId: order.id,
+          reason: "PAYMENT_AMOUNT_MISMATCH",
+        });
+      }
+      await tx`
+        insert into private.order_events (order_id, order_code, action, old_status, new_status, note, actor, metadata)
+        values (${order.id}, ${order.order_code}, 'PAYMENT_REVIEW_REQUIRED', ${order.status},
+          ${order.status === "CHO_THANH_TOAN" ? "DA_HUY" : order.status}, ${reviewNote}, 'PAYOS',
+          ${tx.json({ transactionId, reason: "AMOUNT_MISMATCH", expected: order.sell_price, received: verifiedData.amount })})
+      `;
+      await finishReceipt("AMOUNT_MISMATCH_REVIEW", paymentEvent.id, order.id);
+      await writeAuditLog({
+        eventType: "PAYMENT_AMOUNT_MISMATCH", actorType: "SYSTEM", orderId: order.id,
+        outcome: "MISMATCH", entityType: "PAYMENT", entityId: paymentEvent.id,
+        metadata: { transactionId, expected: order.sell_price, received: verifiedData.amount }, sql: tx,
+      });
+      return { ok: true, status: "PAYMENT_REVIEW", orderCode: order.order_code, message: "Amount mismatch requires refund review" };
     }
 
     if (order.status !== "CHO_THANH_TOAN") {
-      await writeAuditLog({
-        eventType: "PAYMENT_DUPLICATE", actorType: "SYSTEM", orderId: order.id,
-        outcome: "DUPLICATE", visitorId: order.visitor_id, visitorSessionId: order.visitor_session_id,
-        entityType: "ORDER", entityId: order.id,
-        metadata: { reason: "ORDER_ALREADY_PROCESSED", orderStatus: order.status }, sql: tx,
+      const reviewReason = ["DA_HUY", "DA_HOAN_TIEN"].includes(order.status)
+        || order.payment_status === "CANCELLED" || order.payment_status === "REFUNDED"
+        ? "LATE_AFTER_CANCELLATION"
+        : "MULTIPLE_PAYMENT";
+      const eventStatus = reviewReason === "LATE_AFTER_CANCELLATION" ? "LATE_PAYMENT" : "MULTIPLE_PAYMENT";
+      const reviewNote = reviewReason === "LATE_AFTER_CANCELLATION"
+        ? "Money arrived after the order was cancelled or refunded. Do not fulfill; refund review is required."
+        : "Money arrived for an order that was already being processed. Review and refund the additional payment.";
+      const paymentEvent = await recordConfirmedMoneyEvent({
+        matchedOrderId: order.id,
+        orderCode: order.order_code,
+        reviewReason,
+        status: eventStatus,
       });
-      return { ok: true, status: "DUPLICATE", orderCode: order.order_code, message: "Order already processed" };
+      if (!paymentEvent) {
+        await finishReceipt("DUPLICATE", null, order.id);
+        return { ok: true, status: "DUPLICATE", orderCode: order.order_code, message: "Duplicate transaction skipped" };
+      }
+      await tx`
+        update private.orders set payment_provider = 'PAYOS', payment_status = 'PAID',
+          payment_review_required = true, payment_review_reason = ${reviewReason},
+          paid_amount = ${verifiedData.amount}, paid_at = now(),
+          payos_payment_link_id = ${verifiedData.paymentLinkId || order.payos_payment_link_id},
+          note = ${reviewNote}, updated_at = now()
+        where id = ${order.id}
+      `;
+      await tx`
+        insert into private.order_events (order_id, order_code, action, old_status, new_status, note, actor, metadata)
+        values (${order.id}, ${order.order_code}, 'PAYMENT_REVIEW_REQUIRED', ${order.status}, ${order.status},
+          ${reviewNote}, 'PAYOS', ${tx.json({ transactionId, reason: reviewReason, amount: verifiedData.amount })})
+      `;
+      await finishReceipt(`${eventStatus}_REVIEW`, paymentEvent.id, order.id);
+      await writeAuditLog({
+        eventType: `${eventStatus}_REVIEW_REQUIRED`, actorType: "SYSTEM", orderId: order.id,
+        outcome: "MISMATCH", entityType: "PAYMENT", entityId: paymentEvent.id,
+        metadata: { transactionId, amount: verifiedData.amount, previousStatus: order.status }, sql: tx,
+      });
+      return { ok: true, status: "PAYMENT_REVIEW", orderCode: order.order_code, message: "Payment requires admin refund review" };
     }
 
-    const [paymentEvent] = await tx<{ id: string }[]>`
-      insert into private.payment_events (provider_code, transaction_id, order_code, payos_order_code, amount, description, raw_payload, matched_order_id, status)
-      values ('PAYOS', ${verifiedData.reference}, ${order.order_code}, ${verifiedData.orderCode}, ${verifiedData.amount}, ${verifiedData.description}, ${tx.json(rawPayload as never)}, ${order.id}, 'MATCHED')
-      on conflict do nothing returning id
-    `;
+    const paymentEvent = await recordConfirmedMoneyEvent({
+      matchedOrderId: order.id,
+      orderCode: order.order_code,
+      status: "MATCHED",
+    });
     if (!paymentEvent) {
-      await writeAuditLog({
-        eventType: "PAYMENT_DUPLICATE", actorType: "SYSTEM", orderId: order.id,
-        outcome: "DUPLICATE", visitorId: order.visitor_id, visitorSessionId: order.visitor_session_id,
-        entityType: "ORDER", entityId: order.id,
-        metadata: { reason: "PAYMENT_EVENT_CONFLICT" }, sql: tx,
-      });
+      await finishReceipt("DUPLICATE", null, order.id);
       return { ok: true, status: "DUPLICATE", orderCode: order.order_code, message: "Duplicate transaction skipped" };
     }
 
     const isLocalInventory = order.fulfillment_type === "LOCAL_INVENTORY";
     const isManualFulfillment = !isLocalInventory
       && (order.fulfillment_type === "MANUAL" || order.provider_code === "OWN_STORE");
-    // A cached LOW flag must not block a newly topped-up wallet. The provider
-    // purchase is idempotent and returns the current balance authoritatively.
     const fulfillmentBlock = isManualFulfillment || isLocalInventory
       ? null
       : getProviderFulfillmentBlock(order, { ignoreWalletLow: true });
@@ -352,42 +549,37 @@ export async function processVerifiedPayOSWebhook(verifiedData: WebhookData, raw
     const paidStatus = requiresAdmin ? "CHO_XU_LY_THU_CONG" : "DA_THANH_TOAN";
     await tx`
       update private.orders set status = ${paidStatus}, payment_provider = 'PAYOS', payment_status = 'PAID',
-        paid_amount = ${verifiedData.amount}, paid_at = now(), payos_payment_link_id = ${verifiedData.paymentLinkId || order.payos_payment_link_id},
+        payment_review_required = false, payment_review_reason = null,
+        paid_amount = ${verifiedData.amount}, paid_at = now(),
+        payos_payment_link_id = ${verifiedData.paymentLinkId || order.payos_payment_link_id},
         note = ${fulfillmentBlock?.message ?? order.note}, updated_at = now()
       where id = ${order.id}
     `;
     if (order.voucher_id) {
       const voucherTransition = await redeemVoucherForOrderInTransaction(tx, order.id);
-      if (!voucherTransition?.ok) {
-        throw new Error(`VOUCHER_REDEEM_FAILED:${voucherTransition?.errorCode ?? "RESERVATION_NOT_FOUND"}`);
-      }
+      if (!voucherTransition?.ok) throw new Error(`VOUCHER_REDEEM_FAILED:${voucherTransition?.errorCode ?? "RESERVATION_NOT_FOUND"}`);
     }
     await tx`
       insert into private.order_events (order_id, order_code, action, old_status, new_status, actor, metadata)
-      values (${order.id}, ${order.order_code}, 'PAYMENT_CONFIRMED', 'CHO_THANH_TOAN', ${paidStatus}, 'PAYOS', ${tx.json({ transactionId: verifiedData.reference, amount: verifiedData.amount, fulfillmentType: order.fulfillment_type, deferredReason: fulfillmentBlock?.code ?? null })})
+      values (${order.id}, ${order.order_code}, 'PAYMENT_CONFIRMED', 'CHO_THANH_TOAN', ${paidStatus}, 'PAYOS',
+        ${tx.json({ transactionId, amount: verifiedData.amount, fulfillmentType: order.fulfillment_type, deferredReason: fulfillmentBlock?.code ?? null })})
     `;
     if (order.visitor_id && order.visitor_session_id) {
       await writeActivityEvent({
-        context: {
-          visitorId: order.visitor_id,
-          sessionId: order.visitor_session_id,
-          customerId: order.customer_id,
-        },
-        eventType: "PAYMENT_SUCCESS",
-        path: `/order/${order.order_code}/payment`,
-        shopProductId: order.shop_product_id,
-        orderId: order.id,
-        metadata: { provider: "PAYOS" },
+        context: { visitorId: order.visitor_id, sessionId: order.visitor_session_id, customerId: order.customer_id },
+        eventType: "PAYMENT_SUCCESS", path: `/order/${order.order_code}/payment`,
+        shopProductId: order.shop_product_id, orderId: order.id, metadata: { provider: "PAYOS" },
       }, tx);
     }
+    await finishReceipt("MATCHED", paymentEvent.id, order.id);
     await writeAuditLog({
       eventType: "PAYMENT_MATCHED", actorType: "SYSTEM", orderId: order.id,
       outcome: "SUCCESS", visitorId: order.visitor_id, visitorSessionId: order.visitor_session_id,
       entityType: "ORDER", entityId: order.id,
-      metadata: { transactionId: verifiedData.reference, amount: verifiedData.amount }, sql: tx,
+      metadata: { transactionId, amount: verifiedData.amount }, sql: tx,
     });
     if (requiresAdmin) {
-      await tx`insert into private.audit_logs (event_type, actor_type, order_id, outcome, metadata) values ('MANUAL_FULFILLMENT_QUEUED', 'SYSTEM', ${order.id}, 'SUCCESS', ${tx.json({ transactionId: verifiedData.reference, reason: fulfillmentBlock?.code ?? "MANUAL_ORDER" })})`;
+      await tx`insert into private.audit_logs (event_type, actor_type, order_id, outcome, metadata) values ('MANUAL_FULFILLMENT_QUEUED', 'SYSTEM', ${order.id}, 'SUCCESS', ${tx.json({ transactionId, reason: fulfillmentBlock?.code ?? "MANUAL_ORDER" })})`;
       return { ok: true, status: "MATCHED", orderCode: order.order_code, message: "Payment confirmed; order queued for admin delivery" };
     }
     const providerCode = isLocalInventory ? "LOCAL_INVENTORY" : order.provider_code ?? "";
@@ -402,6 +594,18 @@ export async function processVerifiedPayOSWebhook(verifiedData: WebhookData, raw
       outcome: "SUCCESS", entityType: "FULFILLMENT_JOB", entityId: job.id,
       metadata: { providerCode, attempts: 0 }, sql: tx,
     });
-    return { ok: true, status: "MATCHED", orderCode: order.order_code, fulfillmentJob: job, message: "Payment and outbox committed" };
-  });
+      return { ok: true, status: "MATCHED", orderCode: order.order_code, fulfillmentJob: job, message: "Payment and outbox committed" };
+    });
+  } catch (error) {
+    try {
+      await database()`
+        update private.payment_webhook_receipts
+        set outcome = 'PROCESSING_FAILED', processed_at = now()
+        where id = ${receipt.id} and processed_at is null
+      `;
+    } catch {
+      console.error("Could not finalize failed payOS webhook receipt", { receiptId: receipt.id });
+    }
+    throw error;
+  }
 }

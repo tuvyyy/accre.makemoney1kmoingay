@@ -6,7 +6,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 export async function GET(request: Request) {
-  const authError = await requireAdminApi(request);
+  const authError = await requireAdminApi(request, { permission: "orders.read" });
   if (authError) return authError;
 
   const encoder = new TextEncoder();

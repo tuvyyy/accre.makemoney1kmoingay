@@ -1,6 +1,7 @@
 import { AdminVouchersWorkspace } from "@/components/admin/vouchers/AdminVouchersWorkspace";
 import { getAdminVouchersPage } from "@/lib/db/vouchers";
 import type { AdminVoucherStatus } from "@/types";
+import { requireAdminPagePermission } from "@/lib/auth/admin-page";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +14,7 @@ export default async function AdminVouchersPage({
 }: {
   searchParams?: Promise<{ page?: string; q?: string; status?: string }>;
 }) {
+  await requireAdminPagePermission("marketing.read");
   const params = await searchParams;
   const requestedStatus = (params?.status?.toUpperCase() ?? "RUNNING") as AdminVoucherStatus | "ALL";
   const status = STATUSES.has(requestedStatus) ? requestedStatus : "RUNNING";

@@ -135,7 +135,7 @@ describe("support case privacy and database guarantees", () => {
     expect(routes).toContain("requireCsrf(request, \"customer\")");
     expect(routes).toContain("requirePreauthCsrf(request)");
     expect(routes).toContain("getOrderAuthorization");
-    expect(routes).toContain("requireAdminApi(request, { mutation: true })");
+    expect(routes).toContain('requireAdminApi(request, { permission: "support.write", mutation: true })');
     expect(routes).toContain("consumeRateLimit");
     expect(routes).toContain("page_size");
   });

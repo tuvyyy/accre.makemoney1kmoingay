@@ -17,10 +17,13 @@ import Link from "next/link";
 import { AdminDeliveryReveal } from "@/components/admin/AdminDeliveryReveal";
 import { AdminFulfillmentActions } from "@/components/admin/AdminFulfillmentActions";
 import { AdminOrderEditor } from "@/components/admin/AdminOrderEditor";
+import { AdminOrderRefundAction } from "@/components/admin/AdminOrderRefundAction";
+import { AdminOrderTimeline } from "@/components/admin/AdminOrderTimeline";
 import { CopyButton } from "@/components/shop/CopyButton";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { countsTowardRevenue } from "@/lib/revenue";
+import { buildAdminOrderTimeline, type AdminOrderLifecycleData } from "@/lib/admin-order-timeline";
 import {
   formatCurrency,
   formatDateTime,
@@ -28,7 +31,7 @@ import {
   getOrderStatusLabel,
   getOrderStatusTone,
 } from "@/lib/utils";
-import type { FulfillmentJob, Order, PaymentEvent, Provider } from "@/types";
+import type { FulfillmentJob, Order, OrderRefundRecord, PaymentEvent, Provider } from "@/types";
 
 function deliveryContent(order: Order) {
   const content = order.delivery_data?.content;
@@ -55,6 +58,14 @@ function jobTone(status: string) {
 }
 
 function nextStep(order: Order) {
+  if (order.payment_review_required) {
+    const label = order.payment_review_reason === "AMOUNT_MISMATCH"
+      ? "Thanh toán sai số tiền"
+      : order.payment_review_reason === "MULTIPLE_PAYMENT"
+        ? "Khách thanh toán nhiều lần"
+        : "Tiền đến sau khi đơn kết thúc";
+    return { description: "Không giao thêm hàng. Mở trang Thanh toán, kiểm tra giao dịch và chỉ nhập mã hoàn sau khi đã chuyển hoàn thực tế.", label, tone: "red" as const };
+  }
   switch (order.status) {
     case "CHO_THANH_TOAN": return { description: "Chưa giao hàng. Kiểm tra lại giao dịch nếu khách báo đã chuyển khoản.", label: "Chờ khách thanh toán", tone: "amber" as const };
     case "DA_THANH_TOAN": return { description: "Thanh toán đã ghi nhận. Kiểm tra đúng sản phẩm và tiến hành giao hàng.", label: "Cần giao hàng", tone: "blue" as const };
@@ -77,27 +88,30 @@ function CheckItem({ done, label }: { done: boolean; label: string }) {
 }
 
 export function AdminOrderDetail({
-  fulfillmentJobs = [], order, paymentEvents = [], providerName, providers,
+  fulfillmentJobs = [], lifecycle, order, paymentEvents = [], providerName, providers, refunds = [],
 }: {
   fulfillmentJobs?: FulfillmentJob[];
+  lifecycle: AdminOrderLifecycleData;
   order: Order;
   paymentEvents?: PaymentEvent[];
   providerName: string;
   providers: Provider[];
+  refunds?: OrderRefundRecord[];
 }) {
   const deliveredContent = deliveryContent(order);
   const revenueEligible = countsTowardRevenue(order);
   const latestJob = fulfillmentJobs[0];
-  const step = nextStep(order);
-  const needsAction = ["DA_THANH_TOAN", "DANG_XU_LY", "LOI_API", "CHO_XU_LY_THU_CONG"].includes(order.status);
-  const finalTimelineLabel = order.status === "DA_HOAN_TIEN" ? "Đã hoàn tiền" : order.status === "DA_HUY" ? "Đã hủy" : "Đã giao hàng";
-  const finalTimelineDone = order.status === "DA_GIAO_HANG" || order.status === "DA_HUY" || order.status === "DA_HOAN_TIEN";
-  const timeline = [
-    { done: true, label: "Tạo đơn", time: order.created_at },
-    { done: Boolean(order.paid_at), label: "Thanh toán", time: order.paid_at },
-    { done: fulfillmentJobs.length > 0 || order.fulfillment_type === "MANUAL", label: "Bắt đầu xử lý", time: latestJob?.created_at ?? null },
-    { done: finalTimelineDone, label: finalTimelineLabel, time: finalTimelineDone ? order.updated_at : null },
-  ];
+  const refund = refunds[0];
+  const canRefund = !order.payment_review_required
+    && order.status !== "DA_HOAN_TIEN"
+    && order.payment_status !== "REFUNDED"
+    && Boolean(order.paid_at)
+    && ["PAID", "MATCHED"].includes(order.payment_status ?? "");
+  const step = latestJob?.status === "UNKNOWN"
+    ? { description: "Không thử lại và không giao thủ công. Tra đơn tại nguồn rồi xác nhận một trong hai kết quả bên dưới.", label: "Cần đối soát kết quả từ nguồn", tone: "red" as const }
+    : nextStep(order);
+  const needsAction = order.payment_review_required || ["DA_THANH_TOAN", "DANG_XU_LY", "LOI_API", "CHO_XU_LY_THU_CONG"].includes(order.status);
+  const timeline = buildAdminOrderTimeline({ lifecycle, latestJob, order, refund });
   const stepTone = {
     amber: "border-amber-200 bg-amber-50 text-amber-950",
     blue: "border-blue-200 bg-blue-50 text-blue-950",
@@ -120,11 +134,13 @@ export function AdminOrderDetail({
       </div>
     </section>
 
+    <AdminOrderTimeline steps={timeline} />
+
     <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(290px,0.65fr)]">
       <main className="space-y-4">
-        <Card className={needsAction ? "border-blue-200 p-0" : "p-0"}>
-          <div className="flex items-center gap-2 border-b border-slate-200 px-5 py-4"><PackageCheck className="text-blue-600" size={18} /><div><h2 className="font-bold text-ink">Kiểm tra và giao hàng</h2><p className="mt-0.5 text-xs text-slate-500">Chỉ các thao tác phù hợp trạng thái hiện tại được hiển thị.</p></div></div>
-          <div className="p-4 sm:p-5"><AdminFulfillmentActions fulfillmentStatus={latestJob?.status ?? null} fulfillmentType={order.fulfillment_type} orderCode={order.order_code} paymentProvider={order.payment_provider} status={order.status} /></div>
+        <Card className={needsAction ? "border-blue-200 p-0" : "p-0"} id="order-actions">
+          <div className="flex items-center gap-2 border-b border-slate-200 px-5 py-4"><PackageCheck className="text-blue-600" size={18} /><div><h2 className="font-bold text-ink">{order.payment_review_required ? "Đối soát và hoàn tiền" : "Kiểm tra và giao hàng"}</h2><p className="mt-0.5 text-xs text-slate-500">Chỉ các thao tác phù hợp trạng thái hiện tại được hiển thị.</p></div></div>
+          <div className="p-4 sm:p-5"><AdminFulfillmentActions fulfillmentJob={latestJob ?? null} fulfillmentStatus={latestJob?.status ?? null} fulfillmentType={order.fulfillment_type} orderCode={order.order_code} paymentProvider={order.payment_provider} paymentReviewRequired={order.payment_review_required} status={order.status} /></div>
         </Card>
 
         {order.status === "DA_GIAO_HANG" && deliveredContent ? <Card><div className="flex items-start justify-between gap-3"><div><h2 className="font-bold text-ink">Nội dung đã giao</h2><p className="mt-1 text-sm text-slate-500">Thông tin khách đang nhìn thấy.</p></div><CopyButton label="Copy hàng" value={deliveredContent} /></div><pre className="mt-4 max-h-72 overflow-auto whitespace-pre-wrap rounded-md bg-emerald-50 p-4 text-sm leading-6 text-emerald-950">{deliveredContent}</pre></Card> : null}
@@ -146,8 +162,7 @@ export function AdminOrderDetail({
       </main>
 
       <aside className="space-y-4 xl:sticky xl:top-4">
-        <Card><div className="mb-4 flex items-center gap-2"><UserRound className="text-violet-600" size={18} /><h2 className="font-bold text-ink">Thao tác đơn</h2></div><div className="grid gap-2"><AdminOrderEditor fulfillmentStatus={latestJob?.status ?? null} order={order} providers={providers} />{order.payment_provider !== "ADMIN_MANUAL" ? <Link className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50" href={`/order/${order.order_code}`} target="_blank">Mở trang của khách <ExternalLink size={14} /></Link> : null}<AdminDeliveryReveal delivered={order.status === "DA_GIAO_HANG"} orderCode={order.order_code} /></div></Card>
-        <Card><div className="mb-4 flex items-center gap-2"><Clock3 className="text-blue-600" size={18} /><h2 className="font-bold text-ink">Tiến trình</h2></div><div>{timeline.map((item, index) => <div className="relative flex gap-3 pb-5 last:pb-0" key={item.label}>{index < timeline.length - 1 ? <span className={`absolute left-[9px] top-5 h-full w-px ${item.done ? "bg-emerald-300" : "bg-slate-200"}`} /> : null}<span className={`relative z-10 mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full ${item.done ? "bg-emerald-500 text-white" : "bg-slate-200 text-slate-400"}`}>{item.done ? <CheckCircle2 size={13} /> : <span className="h-1.5 w-1.5 rounded-full bg-current" />}</span><div><p className={`text-sm font-semibold ${item.done ? "text-ink" : "text-slate-400"}`}>{item.label}</p><p className="mt-0.5 text-xs text-slate-400">{item.time ? formatDateTime(item.time) : "Đang chờ"}</p></div></div>)}</div></Card>
+        <Card><div className="mb-4 flex items-center gap-2"><UserRound className="text-violet-600" size={18} /><h2 className="font-bold text-ink">Thao tác đơn</h2></div><div className="grid gap-2"><AdminOrderEditor fulfillmentStatus={latestJob?.status ?? null} order={order} providers={providers} />{canRefund ? <AdminOrderRefundAction amount={Number(order.paid_amount ?? order.sell_price)} orderCode={order.order_code} /> : null}{order.payment_provider !== "ADMIN_MANUAL" ? <Link className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50" href={`/order/${order.order_code}`} target="_blank">Mở trang của khách <ExternalLink size={14} /></Link> : null}<AdminDeliveryReveal delivered={order.status === "DA_GIAO_HANG"} orderCode={order.order_code} /></div>{refund ? <div className="mt-4 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm"><p className="font-bold text-emerald-900">Đã hoàn {formatCurrency(refund.amount)}</p><p className="mt-1 break-all font-mono text-xs text-emerald-800">{refund.external_reference}</p><p className="mt-1 text-xs text-emerald-700">{formatDateTime(refund.recorded_at)}</p></div> : null}</Card>
         <details className="group rounded-lg border border-slate-200 bg-white"><summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-4"><CircleDollarSign className="text-emerald-600" size={18} /><strong className="flex-1 text-sm text-ink">Tài chính đơn hàng</strong><ChevronDown className="text-slate-400 transition group-open:rotate-180" size={16} /></summary><div className="grid gap-2 border-t border-slate-200 p-4"><DataCell label="Giá bán" value={formatCurrency(order.sell_price)} /><DataCell label="Giá vốn" value={formatCurrency(order.cost_price)} /><DataCell label="Lợi nhuận ghi nhận" value={<span className={revenueEligible ? "text-emerald-700" : "text-slate-500"}>{formatCurrency(revenueEligible ? order.profit : 0)}</span>} />{order.discount_amount > 0 ? <DataCell label={`Voucher ${order.voucher_code_snapshot ?? ""}`.trim()} value={`-${formatCurrency(order.discount_amount)}`} /> : null}</div></details>
       </aside>
     </div>

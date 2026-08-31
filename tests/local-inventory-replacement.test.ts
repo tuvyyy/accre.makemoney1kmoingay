@@ -69,10 +69,10 @@ describe("local inventory replacement persistence", () => {
 
 describe("local inventory replacement authorization and privacy", () => {
   it("keeps admin mutation auth, CSRF and recent reauthentication", () => {
-    expect(route).toContain("requireAdminApi(request, { mutation: true, reauth: true })");
+    expect(route).toContain('requireAdminApi(request, { permission: "support.write", mutation: true, reauth: true })');
     expect(route).toContain("getAdminSession");
     expect(route).toContain("enforceRequestBodyLimit");
-    expect(optionsRoute).toContain("requireAdminApi(request)");
+    expect(optionsRoute).toContain('requireAdminApi(request, { permission: "support.read" })');
   });
 
   it("returns only masked inventory hints to the admin browser", () => {

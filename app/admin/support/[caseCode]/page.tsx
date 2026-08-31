@@ -16,6 +16,7 @@ import {
 } from "@/lib/support-cases/display";
 import { formatCurrency } from "@/lib/utils";
 import type { AdminSupportCaseDetail } from "@/types";
+import { requireAdminPagePermission } from "@/lib/auth/admin-page";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,7 @@ function fulfillmentLabel(history: AdminSupportCaseDetail["fulfillment_history"]
 }
 
 export default async function AdminSupportDetailPage({ params }: { params: Promise<{ caseCode: string }> }) {
+  await requireAdminPagePermission("support.read");
   const { caseCode } = await params;
   const detail = await getAdminSupportCaseDetail(caseCode);
   if (!detail) notFound();

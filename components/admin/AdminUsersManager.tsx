@@ -42,10 +42,16 @@ function formatCustomerDate(value: string) {
     : new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" }).format(date);
 }
 
-export function AdminUsersManager({ initialCustomers }: { initialCustomers: AdminCustomer[] }) {
+export function AdminUsersManager({
+  initialCustomers,
+  initialQuery = "",
+}: {
+  initialCustomers: AdminCustomer[];
+  initialQuery?: string;
+}) {
   const [customers, setCustomers] = useState(initialCustomers);
   const [filter, setFilter] = useState<Filter>("ALL");
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
 

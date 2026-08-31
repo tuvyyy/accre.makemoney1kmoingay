@@ -59,9 +59,8 @@ describe("voucher checkout boundary", () => {
 describe("voucher payment lifecycle", () => {
   it("uses final order sell_price for PayOS creation and matching", () => {
     expect(payos).toContain("Math.round(toNumber(order.sell_price))");
-    expect(payos).toMatch(
-      /verifiedData\.amount\)\) !== Math\.round\(toNumber\(order\.sell_price\)\)/,
-    );
+    expect(payos).toContain("const amountMatches = Math.round(toNumber(verifiedData.amount)) === Math.round(toNumber(order.sell_price))");
+    expect(payos).toContain("if (!amountMatches)");
     expect(payos).not.toContain("calculateVoucherDiscount");
   });
 

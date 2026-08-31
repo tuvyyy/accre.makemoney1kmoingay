@@ -14,14 +14,14 @@ type UserAction = "APPROVE" | "REJECT" | "SUSPEND" | "REACTIVATE";
 const actions = new Set<UserAction>(["APPROVE", "REJECT", "SUSPEND", "REACTIVATE"]);
 
 export async function GET(request: Request) {
-  const unauthorized = await requireAdminApi(request);
+  const unauthorized = await requireAdminApi(request, { permission: "customers.read" });
   if (unauthorized) return unauthorized;
   return NextResponse.json({ ok: true, data: await getAdminCustomers() });
 }
 
 export async function PATCH(request: Request) {
   const blocked = enforceRequestBodyLimit(request, 8 * 1024)
-    ?? await requireAdminApi(request, { mutation: true });
+    ?? await requireAdminApi(request, { permission: "customers.write", mutation: true });
   if (blocked) return blocked;
 
   const body = await request.json().catch(() => null) as {

@@ -442,6 +442,7 @@ function PaymentSidePanel({
 
 function StatusSidePanel({ order, settings }: { order: PublicOrder; settings: PaymentSettings }) {
   const waitingForAdmin = order.status === "CHO_XU_LY_THU_CONG";
+  const paymentReview = order.payment_review_required === true;
   const supportHref = settings.support_zalo_url || settings.support_zalo_qr_image;
   return (
     <aside className="rounded-[34px] border border-[#f4ecdc]/12 bg-[#0d1424]/70 p-6 shadow-[0_34px_120px_rgba(0,0,0,0.20)]">
@@ -449,10 +450,12 @@ function StatusSidePanel({ order, settings }: { order: PublicOrder; settings: Pa
         Đơn đang xử lý
       </div>
       <h2 className="text-3xl font-normal leading-none text-[#f4ecdc]" style={{ fontFamily: SERIF }}>
-        {getOrderStatusLabel(order.status)}
+        {paymentReview ? "Thanh toán cần đối soát" : getOrderStatusLabel(order.status)}
       </h2>
       <p className="mt-4 text-base leading-7 text-[#f4ecdc]/72">
-        {waitingForAdmin
+        {paymentReview
+          ? "Shop đã ghi nhận giao dịch cần kiểm tra và đang xử lý hoàn lại khoản tiền bất thường. Đơn này sẽ không được giao thêm hàng."
+          : waitingForAdmin
           ? "Thanh toán đã được xác nhận. Admin đang chuẩn bị tài khoản; thông tin nhận hàng sẽ tự hiện trên trang này khi giao xong."
           : "Đơn đang cần shop kiểm tra. Trang này sẽ tự cập nhật khi có thay đổi."}
       </p>
@@ -464,10 +467,10 @@ function StatusSidePanel({ order, settings }: { order: PublicOrder; settings: Pa
           {order.order_code}
         </div>
       </div>
-      {waitingForAdmin ? (
+      {waitingForAdmin || paymentReview ? (
         <div className="mt-5 rounded-2xl border border-amber-300/25 bg-amber-300/10 p-4">
           <p className="text-sm font-semibold leading-6 text-amber-100">
-            Cần nhận gấp? Liên hệ admin và gửi kèm mã đơn ở trên.
+            {paymentReview ? "Nếu cần kiểm tra tiến độ hoàn tiền, hãy liên hệ admin và gửi kèm mã đơn ở trên." : "Cần nhận gấp? Liên hệ admin và gửi kèm mã đơn ở trên."}
           </p>
           {supportHref ? (
             <a

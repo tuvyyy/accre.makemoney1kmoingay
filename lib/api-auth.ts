@@ -3,16 +3,28 @@ import { getAdminSession, requireCsrf } from "@/lib/auth/session";
 import { env } from "@/lib/env";
 import { safeEqual } from "@/lib/security/crypto";
 import { isDevAdminAuthBypassEnabled } from "@/lib/auth/dev-admin-bypass";
+import { hasAdminPermission, type AdminPermission } from "@/lib/auth/rbac";
 
 function unauthorized(message = "Authentication required") {
   return NextResponse.json({ ok: false, message }, { status: 401 });
 }
 
-export async function requireAdminApi(request: Request, options: { mutation?: boolean; reauth?: boolean } = {}) {
+export async function requireAdminApi(request: Request, options: {
+  permission: AdminPermission;
+  mutation?: boolean;
+  reauth?: boolean;
+}) {
   if (isDevAdminAuthBypassEnabled()) return null;
 
   const session = await getAdminSession();
   if (!session || !session.mfaVerified) return unauthorized();
+  if (!hasAdminPermission(session.role, options.permission)) {
+    return NextResponse.json({
+      code: "FORBIDDEN",
+      ok: false,
+      message: "Bạn không có quyền thực hiện thao tác này.",
+    }, { status: 403 });
+  }
   if (options.mutation) {
     const csrfError = await requireCsrf(request, "admin");
     if (csrfError) return csrfError;

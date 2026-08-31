@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { getAdminFulfillmentJobs } from "@/lib/db/orders";
 import { formatDateTime, getFulfillmentJobStatusLabel } from "@/lib/utils";
+import { requireAdminPagePermission } from "@/lib/auth/admin-page";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,7 @@ function tone(status: string) {
 }
 
 export default async function AdminFulfillmentJobsPage() {
+  await requireAdminPagePermission("fulfillment.read");
   const jobs = await getAdminFulfillmentJobs();
 
   return (

@@ -43,6 +43,6 @@ describe("admin voucher route access control", () => {
       body: "{}",
     }));
     expect(response.status).toBe(403);
-    expect(mocks.requireAdminApi).toHaveBeenCalledWith(expect.any(Request), { mutation: true });
+    expect(mocks.requireAdminApi).toHaveBeenCalledWith(expect.any(Request), { permission: "marketing.write", mutation: true });
   });
 });

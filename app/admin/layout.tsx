@@ -5,6 +5,8 @@ import { getAdminSession } from "@/lib/auth/session";
 import { AdminThemeProvider } from "@/components/admin/AdminTheme";
 import { isDevAdminAuthBypassEnabled } from "@/lib/auth/dev-admin-bypass";
 import { getSupportAttentionCount } from "@/lib/db/support-cases";
+import { hasAdminPermission } from "@/lib/auth/rbac";
+import { AdminGlobalSearch } from "@/components/admin/AdminGlobalSearch";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const session = await getAdminSession();
@@ -13,18 +15,26 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   if (!session.mfaVerified) redirect("/admin-login?step=mfa");
 
   const [orderSummary, customerSummary, supportAttention] = await Promise.all([
-    getAdminOrderSummary(),
-    getAdminCustomerSummary(),
-    getSupportAttentionCount().catch(() => 0),
+    hasAdminPermission(session.role, "orders.read")
+      ? getAdminOrderSummary()
+      : Promise.resolve({ total: 0, attention: 0, latestCreatedAt: null, latestUpdatedAt: null }),
+    hasAdminPermission(session.role, "customers.read")
+      ? getAdminCustomerSummary()
+      : Promise.resolve({ total: 0, pending: 0 }),
+    hasAdminPermission(session.role, "support.read")
+      ? getSupportAttentionCount().catch(() => 0)
+      : Promise.resolve(0),
   ]);
 
   return (
     <AdminThemeProvider>
       <div className="min-h-screen bg-cloud lg:flex">
         <AdminSidebar
+          email={session.email}
           initialOrderSummary={orderSummary}
           initialCustomerSummary={customerSummary}
           initialSupportAttention={supportAttention}
+          role={session.role}
         />
         <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8">
           {isDevAdminAuthBypassEnabled() ? (
@@ -32,6 +42,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
               Đăng nhập admin đang được tạm tắt trên máy local. Production vẫn bắt buộc xác thực.
             </div>
           ) : null}
+          <div className="sticky top-[65px] z-40 -mx-4 -mt-2 mb-5 flex justify-end border-b border-slate-200 bg-cloud/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-8 lg:-mt-6 lg:px-8">
+            <AdminGlobalSearch />
+          </div>
           {children}
         </main>
       </div>

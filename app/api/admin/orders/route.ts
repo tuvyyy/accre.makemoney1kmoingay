@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdminApi } from "@/lib/api-auth";
-import { getAdminOrders, getOrderByCode } from "@/lib/db/orders";
+import { normalizeAdminOrderListQuery } from "@/lib/admin-order-list";
+import { getAdminOrdersPage, getOrderByCode } from "@/lib/db/orders";
 import { getAdminSession } from "@/lib/auth/session";
 import { withTransaction } from "@/lib/database";
 import { parseMoneyInput } from "@/lib/money";
@@ -13,11 +14,13 @@ import type { OrderStatus } from "@/types";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const authError = await requireAdminApi(request);
+  const authError = await requireAdminApi(request, { permission: "orders.read" });
   if (authError) return authError;
 
+  const url = new URL(request.url);
+  const query = normalizeAdminOrderListQuery(Object.fromEntries(url.searchParams.entries()));
   return NextResponse.json(
-    { data: await getAdminOrders(), ok: true },
+    { data: await getAdminOrdersPage(query), ok: true },
     { headers: { "Cache-Control": "no-store, max-age=0" } },
   );
 }
@@ -25,7 +28,8 @@ export async function GET(request: Request) {
 const MANUAL_STATUSES = new Set<OrderStatus>(["CHO_XU_LY_THU_CONG", "DA_GIAO_HANG"]);
 
 export async function POST(request: Request) {
-  const authError = enforceRequestBodyLimit(request, 16 * 1024) ?? await requireAdminApi(request, { mutation: true });
+  const authError = enforceRequestBodyLimit(request, 16 * 1024)
+    ?? await requireAdminApi(request, { permission: "orders.write", mutation: true });
   if (authError) return authError;
   const session = await getAdminSession();
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;

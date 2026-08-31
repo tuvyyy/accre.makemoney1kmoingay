@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { validateAdminOrderStatusChange } from "@/lib/admin-order-status";
 import { requireAdminApi } from "@/lib/api-auth";
@@ -13,6 +14,10 @@ import type { FulfillmentJobStatus, FulfillmentType, Order, OrderStatus } from "
 import { createOriginalFulfillmentRecord } from "@/lib/services/order-fulfillment-records";
 import { releaseVoucherForOrderInTransaction } from "@/lib/services/voucher-service";
 import { getManualDeliveryJobsBlock } from "@/lib/manual-delivery-safety";
+import {
+  releaseLocalInventoryForOrder,
+  reserveLocalInventoryForOrder,
+} from "@/lib/services/order-inventory-reservation";
 
 const CANCEL_PENDING_JOB_STATUSES = new Set<OrderStatus>([
   "DANG_XU_LY",
@@ -35,6 +40,14 @@ type OrderSource = {
   shop_product_id: string;
 };
 
+type LockedFulfillmentJob = {
+  id: string;
+  metadata: Record<string, unknown> | null;
+  provider_order_id: string | null;
+  request_started_at: string | null;
+  status: FulfillmentJobStatus;
+};
+
 type UpdateBody = {
   cost_price?: unknown;
   customer_contact?: unknown;
@@ -52,7 +65,7 @@ type UpdateBody = {
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ code: string }> }) {
   const authError = enforceRequestBodyLimit(request, 16 * 1024)
-    ?? await requireAdminApi(request, { mutation: true, reauth: true });
+    ?? await requireAdminApi(request, { permission: "orders.write", mutation: true, reauth: true });
   if (authError) return authError;
 
   const session = await getAdminSession();
@@ -102,6 +115,12 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ co
       if (!order) throw new Error("ORDER_NOT_FOUND");
 
       const sourceChangeRequested = Boolean(sourceShopProductId && sourceShopProductId !== order.shop_product_id);
+      if (sourceChangeRequested && ["DANG_GOI_API", "DA_GIAO_HANG", "DA_HUY", "DA_HOAN_TIEN"].includes(order.status)) {
+        throw new Error("SOURCE_ORDER_FINALIZED");
+      }
+      if (sourceChangeRequested && requestedStatus && requestedStatus !== order.status) {
+        throw new Error("SOURCE_STATUS_CHANGE_CONFLICT");
+      }
       if (order.status === "DA_GIAO_HANG" && sourceChangeRequested) throw new Error("DELIVERED_SOURCE_IMMUTABLE");
       if (order.status === "DA_GIAO_HANG" && warrantyPolicy !== order.warranty_policy_snapshot) {
         throw new Error("DELIVERED_WARRANTY_IMMUTABLE");
@@ -124,10 +143,15 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ co
           join private.provider_products pp on pp.id = sp.provider_product_id
           join private.providers p on p.id = pp.provider_id
           where sp.id = ${sourceShopProductId}
+            and sp.is_active = true
             and (
-              sp.fulfillment_mode = 'LOCAL_INVENTORY'
+              (sp.fulfillment_mode = 'LOCAL_INVENTORY' and exists (
+                select 1 from private.product_inventory_items inventory
+                where inventory.shop_product_id = sp.id and inventory.status = 'AVAILABLE'
+              ))
               or (
-                pp.is_active = true and pp.archived_at is null
+                sp.fulfillment_mode is distinct from 'LOCAL_INVENTORY'
+                and pp.is_active = true and pp.archived_at is null
                 and p.is_active = true and p.archived_at is null
                 and (not (pp.raw_data ? 'stock') or coalesce((pp.raw_data->>'stock')::numeric, 0) > 0)
               )
@@ -138,25 +162,68 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ co
         if (sourceProviderId && nextSource.provider_id !== sourceProviderId) throw new Error("SOURCE_PROVIDER_MISMATCH");
       }
 
-      const nextStatus = requestedStatus ?? order.status;
+      const orderIsPaid = order.payment_status === "PAID" && Boolean(order.paid_at);
+      const paymentHoldExpired = order.payment_expires_at
+        ? new Date(order.payment_expires_at).getTime() <= Date.now()
+        : false;
+      if (sourceChangeRequested && !orderIsPaid && paymentHoldExpired) {
+        throw new Error("SOURCE_PAYMENT_HOLD_EXPIRED");
+      }
+      const nextStatus = sourceChangeRequested && nextSource
+        ? orderIsPaid
+          ? nextSource.fulfillment_type === "MANUAL" ? "CHO_XU_LY_THU_CONG" : "DA_THANH_TOAN"
+          : "CHO_THANH_TOAN"
+        : requestedStatus ?? order.status;
       const statusValidationError = validateAdminOrderStatusChange(order, nextStatus, {
         hasDelivery: Boolean(order.delivery_ciphertext || deliveryContent),
       });
       if (statusValidationError) throw new Error(statusValidationError);
 
+      let lockedJobs: LockedFulfillmentJob[] = [];
       if (nextStatus !== order.status || sourceChangeRequested) {
-        const jobs = await tx<Array<{ id: string; status: FulfillmentJobStatus }>>`
-          select id, status from private.fulfillment_jobs
+        lockedJobs = await tx<LockedFulfillmentJob[]>`
+          select id, status, provider_order_id, request_started_at, metadata
+          from private.fulfillment_jobs
           where order_id = ${order.id}
           for update
         `;
-        if (jobs.some((job) => job.status === "PROCESSING")) throw new Error("FULFILLMENT_IN_PROGRESS");
+        if (lockedJobs.some((job) => job.status === "PROCESSING")) throw new Error("FULFILLMENT_IN_PROGRESS");
+        if (nextStatus !== order.status) {
+          const statusChangeBlock = getManualDeliveryJobsBlock(lockedJobs);
+          if (statusChangeBlock) throw new Error(statusChangeBlock.code);
+        }
         if (nextStatus === "DA_GIAO_HANG" && order.status !== "DA_GIAO_HANG") {
-          const deliveryBlock = getManualDeliveryJobsBlock(jobs);
+          const deliveryBlock = getManualDeliveryJobsBlock(lockedJobs);
           if (deliveryBlock) throw new Error(deliveryBlock.code);
         }
-        if (sourceChangeRequested && jobs.some((job) => job.status === "SUCCESS" || job.status === "UNKNOWN")) {
+        const sourceHasSideEffects = lockedJobs.some((job) =>
+          job.status === "SUCCESS"
+          || job.status === "UNKNOWN"
+          || (job.status === "PENDING" && Boolean(job.provider_order_id || job.request_started_at || job.metadata?.providerCheckpoint)),
+        );
+        if (sourceChangeRequested && sourceHasSideEffects) {
           throw new Error("SOURCE_REVIEW_REQUIRED");
+        }
+      }
+
+      let releasedInventoryItemId: string | null = null;
+      let reservedInventoryItemId: string | null = null;
+      if (sourceChangeRequested && nextSource) {
+        const released = await releaseLocalInventoryForOrder(tx, {
+          actorType: "ADMIN",
+          orderCode: order.order_code,
+          orderId: order.id,
+          reason: "ADMIN_SOURCE_CHANGED",
+        });
+        releasedInventoryItemId = released?.id ?? null;
+        if (nextSource.fulfillment_type === "LOCAL_INVENTORY") {
+          const reserved = await reserveLocalInventoryForOrder(tx, {
+            actorType: "ADMIN",
+            orderCode: order.order_code,
+            orderId: order.id,
+            shopProductId: nextSource.shop_product_id,
+          });
+          reservedInventoryItemId = reserved.id;
         }
       }
 
@@ -183,6 +250,9 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ co
       if (changedFields.length === 0) throw new Error("NO_CHANGES");
 
       const nextPaymentStatus = nextStatus === "DA_HOAN_TIEN" ? "REFUNDED" : order.payment_status;
+      const nextPaymentReviewRequired = Boolean(
+        order.payment_review_required && nextStatus !== "DA_HOAN_TIEN",
+      );
       await tx`
         update private.orders set
           customer_name = ${customerName}, customer_contact = ${customerContact},
@@ -194,7 +264,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ co
           external_product_id = ${nextSource?.external_product_id ?? order.external_product_id},
           fulfillment_type = ${nextSource?.fulfillment_type ?? order.fulfillment_type},
           warranty_policy_snapshot = ${warrantyPolicy}, status = ${nextStatus},
-          payment_status = ${nextPaymentStatus}, updated_at = now()
+          payment_status = ${nextPaymentStatus}, payment_review_required = ${nextPaymentReviewRequired}, updated_at = now()
         where id = ${order.id}
       `;
 
@@ -205,22 +275,48 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ co
         }
       }
 
+      if (!sourceChangeRequested
+        && nextStatus !== order.status
+        && (nextStatus === "DA_HUY" || nextStatus === "DA_HOAN_TIEN" || nextStatus === "DA_GIAO_HANG")) {
+        await releaseLocalInventoryForOrder(tx, {
+          actorType: "ADMIN",
+          orderCode: order.order_code,
+          orderId: order.id,
+          reason: `ADMIN_STATUS_${nextStatus}`,
+        });
+      }
+
       if (nextSource) {
         await tx`
           update private.fulfillment_jobs set
-            provider_code = ${nextSource.provider_code}, status = 'CANCELLED', attempts = 0,
-            locked_at = null, locked_by = null, provider_order_id = null,
-            request_started_at = null, response_received_at = null,
+            status = 'CANCELLED',
+            locked_at = null, locked_by = null,
             last_error_code = 'ADMIN_SOURCE_CHANGED',
-            last_error_safe = 'Admin changed the fulfillment source; ready for a fresh retry.',
+            last_error_safe = 'Admin changed the fulfillment source; this job remains as source history.',
             metadata = coalesce(metadata, '{}'::jsonb) || ${tx.json({
               changedAt: new Date().toISOString(),
               changedBy: session?.adminId ?? null,
-              providerCode: nextSource.provider_code,
+              changedToProviderCode: nextSource.provider_code,
             })},
             updated_at = now()
-          where order_id = ${order.id} and status in ('PENDING', 'FAILED_SAFE', 'CANCELLED')
+          where order_id = ${order.id} and status in ('PENDING', 'FAILED_SAFE')
         `;
+        if (orderIsPaid && nextSource.fulfillment_type !== "MANUAL") {
+          await tx`
+            insert into private.fulfillment_jobs (
+              order_id, order_code, provider_code, idempotency_key,
+              status, attempts, max_attempts, metadata
+            ) values (
+              ${order.id}, ${order.order_code}, ${nextSource.provider_code},
+              ${`fulfillment:${order.id}:source:${randomUUID()}`},
+              'PENDING', 0, 3, ${tx.json({
+                changedBy: session?.adminId ?? null,
+                sourceChangedAt: new Date().toISOString(),
+                sourceShopProductId: nextSource.shop_product_id,
+              })}
+            )
+          `;
+        }
       }
 
       if (encryptedDelivery) {
@@ -249,7 +345,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ co
           update private.fulfillment_jobs set status = 'CANCELLED', locked_at = null, locked_by = null,
             last_error_code = ${nextStatus}, last_error_safe = ${nextStatus === "DA_HOAN_TIEN" ? "Order refunded by admin" : "Order moved to manual management by admin"},
             updated_at = now()
-          where order_id = ${order.id} and status in ('PENDING', 'FAILED_SAFE', 'UNKNOWN')
+          where order_id = ${order.id} and status in ('PENDING', 'FAILED_SAFE')
         `;
       }
 
@@ -265,6 +361,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ co
             newFinancials: financialChange ? { costPrice: nextCostPrice, sellPrice } : null,
             oldSource: sourceChangeRequested ? { providerId: order.provider_id, providerProductId: order.provider_product_id, shopProductId: order.shop_product_id } : null,
             newSource: nextSource ? { providerId: nextSource.provider_id, providerProductId: nextSource.provider_product_id, shopProductId: nextSource.shop_product_id } : null,
+            inventoryHold: sourceChangeRequested ? { releasedInventoryItemId, reservedInventoryItemId } : null,
             revenueEffect: nextStatus === "DA_GIAO_HANG" ? "INCLUDED" : "EXCLUDED",
             deliveryContentUpdated: Boolean(encryptedDelivery),
           })})
@@ -326,11 +423,17 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ co
       ORDER_NOT_PAID: "Đơn chưa nhận tiền nên chưa thể chuyển sang trạng thái xử lý hoặc giao hàng",
       ORDER_FINALIZED: "Đơn đã hủy hoặc hoàn tiền không thể mở lại",
       ORDER_NOT_FOUND: "Không tìm thấy đơn hàng",
-      PAID_ORDER_MUST_REFUND: "Đơn đã nhận tiền phải chuyển sang Đã hoàn tiền, không dùng Đã hủy",
+      PAYMENT_REVIEW_MUST_USE_QUEUE: "Khoản tiền bất thường phải được xử lý tại trang Thanh toán và kèm mã hoàn tiền.",
+      PAID_ORDER_MUST_REFUND: "Đơn đã nhận tiền phải dùng thao tác Hoàn tiền riêng, không dùng Đã hủy.",
+      REFUND_MUST_USE_WORKFLOW: "Hoàn tiền phải dùng thao tác Hoàn tiền riêng và nhập mã giao dịch hoàn.",
       SOURCE_PRODUCT_REQUIRED: "Hãy chọn sản phẩm tương ứng trong kho mới",
       SOURCE_PRODUCT_UNAVAILABLE: "Sản phẩm nguồn mới đang hết hàng, bị khóa hoặc không tồn tại",
       SOURCE_PROVIDER_MISMATCH: "Sản phẩm đã chọn không thuộc kho mới",
+      SOURCE_ORDER_FINALIZED: "Đơn đang giao, đã giao hoặc đã kết thúc nên không thể đổi nguồn.",
+      SOURCE_PAYMENT_HOLD_EXPIRED: "Đơn đã hết thời gian thanh toán; hãy để hệ thống hủy và trả kho thay vì đổi nguồn.",
       SOURCE_REVIEW_REQUIRED: "Đơn đã có kết quả giao hàng hoặc kết quả kho chưa rõ; phải đối soát trước khi đổi kho",
+      SOURCE_STATUS_CHANGE_CONFLICT: "Hãy đổi nguồn riêng; trạng thái phù hợp sẽ được hệ thống cập nhật tự động.",
+      LOCAL_INVENTORY_OUT_OF_STOCK: "Kho nội bộ mới vừa hết hàng; nguồn cũ vẫn được giữ nguyên.",
       STATUS_RESERVED: "Trạng thái Đang giao tự động chỉ do hệ thống quản lý",
       UNPAID_ORDER_CANNOT_REFUND: "Đơn chưa nhận tiền nên không thể ghi nhận hoàn tiền",
     };

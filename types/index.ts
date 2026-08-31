@@ -108,6 +108,8 @@ export type Order = {
   payos_account_name?: string | null;
   payos_description?: string | null;
   payment_expires_at?: string | null;
+  payment_review_required?: boolean;
+  payment_review_reason?: PaymentReviewReason | null;
   paid_amount: number | null;
   paid_at: string | null;
   payment_raw: Record<string, unknown> | null;
@@ -123,6 +125,12 @@ export type Order = {
   created_at: string;
   updated_at: string;
 };
+
+export type PaymentReviewReason =
+  | "UNMATCHED_ORDER"
+  | "LATE_AFTER_CANCELLATION"
+  | "AMOUNT_MISMATCH"
+  | "MULTIPLE_PAYMENT";
 
 export type OrderFulfillmentRecordType = "ORIGINAL" | "REPLACEMENT";
 
@@ -171,6 +179,8 @@ export type PublicOrder = {
   payos_checkout_url: string | null;
   payos_qr_code: string | null;
   payment_expires_at?: string | null;
+  payment_review_required?: boolean;
+  payment_review_reason?: PaymentReviewReason | null;
   paid_amount: number | null;
   paid_at: string | null;
   delivery_data: Record<string, unknown> | null;
@@ -213,7 +223,28 @@ export type PaymentEvent = {
   matched_order_id: string | null;
   status: string;
   error_message: string | null;
+  review_status: "NOT_REQUIRED" | "PENDING" | "RESOLVED";
+  review_reason: PaymentReviewReason | null;
+  review_resolution: "REFUNDED" | null;
+  review_note: string | null;
+  refund_reference: string | null;
+  reviewed_at: string | null;
+  reviewed_by: string | null;
   created_at: string;
+};
+
+export type OrderRefundRecord = {
+  id: string;
+  order_id: string;
+  order_code_snapshot: string;
+  refund_kind: "FULL";
+  amount: number;
+  currency: "VND";
+  payment_provider_snapshot: string;
+  external_reference: string;
+  reason: string;
+  recorded_by: string | null;
+  recorded_at: string;
 };
 
 export type OrderEvent = {
@@ -237,6 +268,12 @@ export type FulfillmentJobStatus =
   | "UNKNOWN"
   | "CANCELLED";
 
+export type FulfillmentReconciliationStatus =
+  | "NOT_REQUIRED"
+  | "PENDING"
+  | "CONFIRMED_NOT_CREATED"
+  | "CONFIRMED_DELIVERED";
+
 export type FulfillmentJob = {
   id: string;
   order_id: string | null;
@@ -255,6 +292,11 @@ export type FulfillmentJob = {
   last_error_code: string | null;
   last_error_safe: string | null;
   metadata: Record<string, unknown> | null;
+  reconciliation_status: FulfillmentReconciliationStatus;
+  reconciliation_required_at: string | null;
+  reconciled_at: string | null;
+  reconciled_by: string | null;
+  reconciliation_note: string | null;
   next_attempt_at?: string | null;
   created_at: string;
   updated_at: string;

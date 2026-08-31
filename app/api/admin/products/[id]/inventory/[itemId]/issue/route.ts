@@ -8,7 +8,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3
 
 export async function POST(request: Request, route: { params: Promise<{ id: string; itemId: string }> }) {
   const blocked = enforceRequestBodyLimit(request, 4 * 1024)
-    ?? await requireAdminApi(request, { mutation: true, reauth: true });
+    ?? await requireAdminApi(request, { permission: "catalog.write", mutation: true, reauth: true });
   if (blocked) return blocked;
   const { id, itemId } = await route.params;
   if (!UUID_PATTERN.test(id) || !UUID_PATTERN.test(itemId)) {

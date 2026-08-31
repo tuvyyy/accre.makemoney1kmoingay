@@ -28,6 +28,7 @@ import {
 } from "@/lib/support-analytics/params";
 import { formatCurrency } from "@/lib/utils";
 import type { WarrantyAnalyticsFilters } from "@/types";
+import { requireAdminPagePermission } from "@/lib/auth/admin-page";
 
 export const dynamic = "force-dynamic";
 
@@ -87,6 +88,7 @@ export default async function WarrantyAnalyticsPage({
 }: {
   searchParams: Promise<AnalyticsSearchParams>;
 }) {
+  await requireAdminPagePermission("support.read");
   const params = await searchParams;
   const { period, filters } = resolveAnalyticsParams(params);
   const data = await getWarrantyAnalyticsDashboard(filters);

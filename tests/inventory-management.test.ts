@@ -68,8 +68,8 @@ describe("inventory correction and deletion safety", () => {
 
   it("requires recent admin reauthentication for edit, delete and reveal", () => {
     expect(itemRoute).toContain('action === "UPDATE"');
-    expect(itemRoute).toContain("requireAdminApi(request, { mutation: true, reauth: true })");
-    expect(revealRoute).toContain("requireAdminApi(request, { mutation: true, reauth: true })");
+    expect(itemRoute).toContain('requireAdminApi(request, { permission: "catalog.write", mutation: true, reauth: true })');
+    expect(revealRoute).toContain('requireAdminApi(request, { permission: "catalog.write", mutation: true, reauth: true })');
     expect(revealRoute).toContain('"Cache-Control": "no-store');
     expect(revealRoute).toContain('Pragma: "no-cache"');
     expect(service).toContain('eventType: "INVENTORY_ITEM_REVEALED"');
@@ -88,7 +88,7 @@ describe("inventory correction and deletion safety", () => {
 
 describe("delivered inventory correction flow", () => {
   it("routes delivered issues through immutable support/replacement history", () => {
-    expect(issueRoute).toContain("requireAdminApi(request, { mutation: true, reauth: true })");
+    expect(issueRoute).toContain('requireAdminApi(request, { permission: "catalog.write", mutation: true, reauth: true })');
     const issue = section("export async function createAdminInventoryIssue", "export const disableProductInventoryItem");
     expect(issue).toContain('item.status !== "DELIVERED"');
     expect(issue).toContain("target_fulfillment_record_id");

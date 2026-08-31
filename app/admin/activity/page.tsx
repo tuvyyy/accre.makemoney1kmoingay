@@ -7,6 +7,7 @@ import {
 } from "@/lib/tracking/admin-analytics";
 import { getTrackingSchemaState } from "@/lib/tracking/schema";
 import { withDatabaseReadRetry } from "@/lib/database";
+import { requireAdminPagePermission } from "@/lib/auth/admin-page";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,7 @@ function first(value: string | string[] | undefined) { return Array.isArray(valu
 function readWithRetry<T>(read: () => Promise<T>) { return withDatabaseReadRetry(() => read()); }
 
 export default async function AdminActivityPage({ searchParams }: { searchParams: Promise<Params> }) {
+  await requireAdminPagePermission("audit.read");
   const params = await searchParams;
   const requestedTab = first(params.tab);
   const tab: TrackingTab = requestedTab === "audit" || requestedTab === "events" || requestedTab === "sessions" ? requestedTab : "overview";

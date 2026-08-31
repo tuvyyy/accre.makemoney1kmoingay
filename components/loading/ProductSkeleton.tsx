@@ -90,33 +90,6 @@ export function CatalogueSkeleton() {
   );
 }
 
-export function ProductDetailSkeleton() {
-  return (
-    <main
-      aria-label="Đang tải chi tiết sản phẩm"
-      aria-live="polite"
-      className={`${styles.loadingTheme} ${styles.skeletonSurface}`}
-      role="status"
-    >
-      <div className={`${styles.skeletonContainer} ${styles.detailSkeleton}`}>
-        <section className={styles.detailSkeletonColumn}>
-          <SkeletonLine className={styles.skeletonLineShort} />
-          <span className={`${styles.skeletonHeading} ${styles.skeletonBlock}`} />
-          <SkeletonLine className={styles.skeletonLineLong} />
-          <SkeletonLine className={styles.skeletonLineMedium} />
-          <span className={`${styles.detailSkeletonArt} ${styles.skeletonBlock}`} />
-        </section>
-        <aside className={styles.detailSkeletonColumn}>
-          <span className={`${styles.detailSkeletonArt} ${styles.skeletonBlock}`} />
-          <SkeletonLine className={styles.skeletonLineLong} />
-          <SkeletonLine className={styles.skeletonLineMedium} />
-          <span className={`${styles.skeletonButton} ${styles.skeletonBlock}`} />
-        </aside>
-      </div>
-    </main>
-  );
-}
-
 export function OrderListSkeleton() {
   return (
     <main

@@ -15,7 +15,7 @@ function optionalChannelId() {
 
 export async function POST(request: Request) {
   const authError = enforceRequestBodyLimit(request, 8 * 1024)
-    ?? await requireAdminApi(request, { mutation: true });
+    ?? await requireAdminApi(request, { permission: "marketing.write", mutation: true });
   if (authError) return authError;
 
   const session = await getAdminSession();
