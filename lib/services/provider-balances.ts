@@ -271,12 +271,12 @@ async function fetchProviderBalances(): Promise<ProviderBalance[]> {
     }),
     checkBalance({
       code: "CANBOSO",
-      displayEndpoint: maskedBuyerBalanceEndpoint(env.canbosoApiBaseUrl),
+      displayEndpoint: maskedBuyerV2BalanceEndpoint(env.canbosoApiBaseUrl),
       endpoint: env.canbosoApiKey
-        ? buyerBalanceEndpoint(env.canbosoApiBaseUrl, env.canbosoApiKey)
-        : joinUrl(env.canbosoApiBaseUrl, "/api/telegram-buyer/balance"),
+        ? buyerV2BalanceEndpoint(env.canbosoApiBaseUrl, env.canbosoApiKey)
+        : joinUrl(env.canbosoApiBaseUrl, "/api/v2/telegram-buyer/balance"),
       missingMessage: env.canbosoApiKey ? undefined : "Thiếu CANBOSO_API_KEY",
-      name: "CanBoSo",
+      name: "Bảo Thắng",
     }),
     checkBalance({
       code: "GPT_GIA_RE",
@@ -378,7 +378,7 @@ async function fetchSingleProviderBalance(code: string): Promise<ProviderBalance
   switch (code) {
     case "SUMISTORE": return checkBalance({ code, endpoint: joinUrl(env.sumistoreApiBaseUrl, "/api/tele-balance"), init: env.sumistoreApiId ? { headers: { "X-Tele-API-ID": env.sumistoreApiId } } : undefined, missingMessage: env.sumistoreApiId ? undefined : "Thiếu SUMISTORE_API_ID", name: "Sumistore" });
     case "HATDE": return checkBalance({ code, endpoint: joinUrl(env.hatdeApiBaseUrl, "/balance"), init: env.hatdeApiKey ? { headers: { "X-API-Key": env.hatdeApiKey } } : undefined, missingMessage: env.hatdeApiKey ? undefined : "Thiếu HATDE_API_KEY", name: "HatDeShop" });
-    case "CANBOSO": return checkBalance({ code, displayEndpoint: maskedBuyerBalanceEndpoint(env.canbosoApiBaseUrl), endpoint: env.canbosoApiKey ? buyerBalanceEndpoint(env.canbosoApiBaseUrl, env.canbosoApiKey) : joinUrl(env.canbosoApiBaseUrl, "/api/telegram-buyer/balance"), missingMessage: env.canbosoApiKey ? undefined : "Thiếu CANBOSO_API_KEY", name: "CanBoSo" });
+    case "CANBOSO": return checkBalance({ code, displayEndpoint: maskedBuyerV2BalanceEndpoint(env.canbosoApiBaseUrl), endpoint: env.canbosoApiKey ? buyerV2BalanceEndpoint(env.canbosoApiBaseUrl, env.canbosoApiKey) : joinUrl(env.canbosoApiBaseUrl, "/api/v2/telegram-buyer/balance"), missingMessage: env.canbosoApiKey ? undefined : "Thiếu CANBOSO_API_KEY", name: "Bảo Thắng" });
     case "GPT_GIA_RE": return checkBalance({ code, endpoint: joinUrl(env.gptGiaReApiBaseUrl, "/account/balance"), init: env.gptGiaReApiKey ? { headers: { "X-API-Key": env.gptGiaReApiKey } } : undefined, missingMessage: env.gptGiaReApiEnabled && env.gptGiaReApiKey ? undefined : "Thiếu GPT_GIA_RE_API_KEY hoặc kho đang tắt", name: "GPT Giá Rẻ" });
     case "HIT_MEOW": return checkBalance({ code, displayEndpoint: maskedBuyerV2BalanceEndpoint(env.hitMeowApiBaseUrl), endpoint: env.hitMeowApiKey ? buyerV2BalanceEndpoint(env.hitMeowApiBaseUrl, env.hitMeowApiKey) : joinUrl(env.hitMeowApiBaseUrl, "/api/v2/telegram-buyer/balance"), missingMessage: env.hitMeowApiEnabled && env.hitMeowApiKey ? undefined : "Thiếu HIT_MEOW_API_KEY hoặc kho đang tắt", name: "Hit Meow" });
     case "LEHAI_PREMIUM": return checkBalance({ code, endpoint: joinUrl(env.lehaiPremiumApiBaseUrl, "/api/telegram-buyer/balance"), init: env.lehaiPremiumApiKey ? { headers: { "X-API-Key": env.lehaiPremiumApiKey } } : undefined, missingMessage: env.lehaiPremiumApiEnabled && env.lehaiPremiumApiKey ? undefined : "Thiếu LEHAI_PREMIUM_API_KEY hoặc kho đang tắt", name: "LeHaiPremium" });

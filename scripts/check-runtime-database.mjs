@@ -23,6 +23,7 @@ function safeErrorCode(error) {
 export async function checkRuntimeDatabase(databaseUrl = process.env.DATABASE_URL, { print = true } = {}) {
   const validation = validateRuntimeDatabaseUrl(databaseUrl);
   if (!validation.ok) return { ok: false, checks: { databaseUrl: false }, message: validation.reason };
+  const runtimeRole = decodeURIComponent(validation.url.username).split(".")[0];
   if (print) console.log(`Runtime database: ${maskedDatabaseSummary(databaseUrl)}`);
   const sql = postgres(databaseUrl, { max: 1, connect_timeout: 10, idle_timeout: 2, prepare: false, ssl: "require" });
   const checks = {};
@@ -30,13 +31,13 @@ export async function checkRuntimeDatabase(databaseUrl = process.env.DATABASE_UR
   try {
     stage = "identity";
     const [identity] = await sql`select current_user, session_user, current_setting('server_encoding') as encoding`;
-    checks.runtimeIdentity = identity.current_user === "botacc_runtime_login" && identity.session_user === "botacc_runtime_login";
+    checks.runtimeIdentity = identity.current_user === runtimeRole && identity.session_user === runtimeRole;
     stage = "role restrictions";
     const [roles] = await sql`
       select
         pg_has_role(current_user, 'app_runtime', 'member') as is_runtime_member,
         (select not rolcanlogin from pg_roles where rolname = 'app_runtime') as runtime_no_login,
-        (select rolcanlogin and not rolsuper and not rolcreatedb and not rolcreaterole and not rolreplication and not rolbypassrls from pg_roles where rolname = 'botacc_runtime_login') as login_restricted,
+        (select rolcanlogin and not rolsuper and not rolcreatedb and not rolcreaterole and not rolreplication and not rolbypassrls from pg_roles where rolname = ${runtimeRole}) as login_restricted,
         not has_database_privilege(current_user, current_database(), 'CREATE') as no_database_create,
         (select pg_get_userbyid(nspowner) <> current_user from pg_namespace where nspname = 'private') as not_private_owner
     `;

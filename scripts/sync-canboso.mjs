@@ -19,7 +19,8 @@ if (existsSync(envPath)) {
 
 const databaseUrl = process.env.DATABASE_URL;
 const canbosoApiKey = process.env.CANBOSO_API_KEY;
-const canbosoBaseUrl = process.env.CANBOSO_API_BASE_URL || "https://canboso.com";
+const canbosoBaseUrl = (process.env.CANBOSO_API_BASE_URL || "https://canboso.com")
+  .replace(/\/+$/, "");
 
 if (!databaseUrl || !canbosoApiKey) {
   throw new Error(
@@ -49,7 +50,8 @@ function toNumber(value) {
 
 function pickProductId(product) {
   return String(
-    product.product_id ??
+    product.productId ??
+      product.product_id ??
       product._id ??
       product.id ??
       product.code ??
@@ -59,9 +61,9 @@ function pickProductId(product) {
 
 function pickProductName(product, fallbackId) {
   return String(
-    product.product_name_raw ??
+    product.name ??
+      product.product_name_raw ??
       product.product_name ??
-      product.name ??
       product.title ??
       fallbackId,
   );
@@ -69,7 +71,8 @@ function pickProductName(product, fallbackId) {
 
 function pickPrice(product) {
   return toNumber(
-    product.walletPricing ??
+    product.price?.amount ??
+      product.walletPricing ??
       product.pricing ??
       product.price ??
       product.sell_price,
@@ -81,19 +84,41 @@ function pickDescription(product) {
 }
 
 function pickAvailable(product) {
-  return toNumber(product.stats?.available ?? product.available ?? product.stock);
+  return Math.max(0, Math.floor(toNumber(
+    product.availability?.available ??
+      product.stats?.available ??
+      product.available ??
+      product.stock,
+  )));
+}
+
+function purchaseRequirements(product) {
+  return product.purchaseRequirements && typeof product.purchaseRequirements === "object"
+    ? product.purchaseRequirements
+    : {};
+}
+
+function requiresCustomerEmail(product) {
+  const requirements = purchaseRequirements(product);
+  return requirements.customerEmail === true || product.requiresCustomerEmail === true;
+}
+
+function requiresManualFulfillment(product) {
+  const requirements = purchaseRequirements(product);
+  return requirements.slotMonths === true || product.requiresSlotMonths === true;
 }
 
 function normalizeRawData(product) {
   return {
     ...product,
     category_name:
-      product.isSlotProduct === true
+      product.productType === "slot" || product.isSlotProduct === true
         ? "Slot"
-        : product.requiresCustomerEmail || product.requiresSlotMonths
-          ? "Subscription"
-          : product.category_name,
+        : product.productType ?? product.category_name,
+    api_enabled: true,
+    fulfillment_type: requiresManualFulfillment(product) ? "MANUAL" : "API",
     stock: pickAvailable(product),
+    wallet_currency: product.price?.currency,
   };
 }
 
@@ -120,12 +145,19 @@ function extractProducts(payload) {
 }
 
 async function main() {
-  const url = new URL("/api/telegram-buyer/products", canbosoBaseUrl);
+  const url = new URL("/api/v2/telegram-buyer/products", canbosoBaseUrl);
   url.searchParams.set("key", canbosoApiKey);
-  const response = await fetch(url);
+  const response = await fetch(url, {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(15_000),
+  });
 
   if (!response.ok) {
-    throw new Error(`CanBoSo API failed with HTTP ${response.status}`);
+    const retryAfter = response.headers.get("retry-after");
+    const retryNote = response.status === 429 && retryAfter
+      ? `; retry after ${retryAfter}s`
+      : "";
+    throw new Error(`CanBoSo API failed with HTTP ${response.status}${retryNote}`);
   }
 
   const payload = await response.json();
@@ -144,12 +176,12 @@ async function main() {
     .from("providers")
     .upsert(
       {
-        name: "CanBoSo",
+        name: "Bảo Thắng",
         code: "CANBOSO",
         type: "API",
         base_url: canbosoBaseUrl,
         api_key_env_name: "CANBOSO_API_KEY",
-        description: "Nguồn hàng Buyer API CanBoSo.",
+        description: "Shop Bảo Thắng dùng Buyer API v2 trên nền tảng CanBoSo.",
         is_active: true,
       },
       { onConflict: "code" },
@@ -216,6 +248,8 @@ async function main() {
         description: pickDescription(product),
         warranty_policy: "Bảo hành theo chính sách hiện hành của shop.",
         support_level: "STANDARD",
+        fulfillment_mode: requiresManualFulfillment(product) ? "MANUAL" : "API",
+        checkout_input_mode: requiresCustomerEmail(product) ? "EMAIL" : "NONE",
         is_active: isActive(product),
       };
     })
@@ -235,7 +269,7 @@ async function main() {
   });
 
   console.log(
-    `Synced ${providerProductRows.length} CanBoSo products (${syncStats.stale} stale, ${syncStats.repriced} repriced).`,
+    `Synced ${providerProductRows.length} Bảo Thắng products (${syncStats.stale} stale, ${syncStats.repriced} repriced).`,
   );
 }
 

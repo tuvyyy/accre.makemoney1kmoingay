@@ -39,9 +39,10 @@ function readRemainingProviderBalance(rawResponse: unknown) {
     current_balance?: unknown;
     data?: { balance?: unknown };
     owner?: { balance_after?: unknown };
+    payment?: { balance?: unknown };
   };
   const value = response.current_balance ?? response.owner?.balance_after
-    ?? response.data?.balance ?? response.balance;
+    ?? response.data?.balance ?? response.payment?.balance ?? response.balance;
   const balance = typeof value === "number" ? value : Number(value);
   return Number.isFinite(balance) ? balance : null;
 }
@@ -50,7 +51,8 @@ function readActualProviderCost(rawResponse: unknown) {
   if (!rawResponse || typeof rawResponse !== "object") return null;
   const pricing = (rawResponse as { pricing?: { total_amount?: unknown; unit_price?: unknown } }).pricing;
   const viotpPrice = (rawResponse as { data?: { Price?: unknown } }).data?.Price;
-  const value = pricing?.total_amount ?? pricing?.unit_price ?? viotpPrice;
+  const paymentAmount = (rawResponse as { payment?: { amount?: unknown } }).payment?.amount;
+  const value = pricing?.total_amount ?? pricing?.unit_price ?? paymentAmount ?? viotpPrice;
   const cost = typeof value === "number" ? value : Number(value);
   return Number.isFinite(cost) && cost >= 0 ? cost : null;
 }
@@ -197,9 +199,18 @@ async function loadPaidOrder(job: FulfillmentJob) {
   return order ?? null;
 }
 
-async function finishSafeFailure(job: FulfillmentJob, order: JobOrder, code: string, message: string) {
+async function finishSafeFailure(
+  job: FulfillmentJob,
+  order: JobOrder,
+  code: string,
+  message: string,
+  requestedRetryAfterSeconds?: number,
+) {
   const exhausted = job.attempts >= job.max_attempts;
-  const backoffSeconds = Math.min(3600, 30 * 2 ** Math.max(0, job.attempts - 1));
+  const providerRetryAfter = Number(requestedRetryAfterSeconds);
+  const backoffSeconds = Number.isFinite(providerRetryAfter) && providerRetryAfter > 0
+    ? Math.min(21_600, Math.ceil(providerRetryAfter))
+    : Math.min(3600, 30 * 2 ** Math.max(0, job.attempts - 1));
   const nextOrderStatus = exhausted ? "LOI_API" : order.status;
   await withTransaction(async (tx) => {
     await tx`update private.orders set status = ${nextOrderStatus}, note = ${message.slice(0, 500)}, updated_at = now() where id = ${order.id} and status in ('DA_THANH_TOAN', 'DANG_GOI_API', 'DANG_XU_LY')`;
@@ -501,7 +512,13 @@ export async function processFulfillmentJob(jobId?: string, actor = "WORKER") {
       if (result.errorCode === "VIOTP_SESSION_EXPIRED") {
         return deferForAdmin(job, order, result.errorCode, result.errorMessage ?? "Phiên thuê SIM đã hết hạn; cần admin xử lý.");
       }
-      return finishSafeFailure(job, order, result.errorCode ?? "PROVIDER_REJECTED", result.errorMessage ?? "Provider rejected the order");
+      return finishSafeFailure(
+        job,
+        order,
+        result.errorCode ?? "PROVIDER_REJECTED",
+        result.errorMessage ?? "Provider rejected the order",
+        result.retryAfterSeconds,
+      );
     }
     const encrypted = encryptDeliveryData(result.deliveryData);
     await withTransaction(async (tx) => {

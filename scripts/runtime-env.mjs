@@ -99,7 +99,8 @@ export function validateRuntimeDatabaseUrl(value) {
   try {
     const url = new URL(value);
     if (!['postgres:', 'postgresql:'].includes(url.protocol)) return { ok: false, reason: "DATABASE_URL must use postgres/postgresql" };
-    if (!decodeURIComponent(url.username).startsWith("botacc_runtime_login")) return { ok: false, reason: "DATABASE_URL must use botacc_runtime_login" };
+    const loginRole = decodeURIComponent(url.username).split(".")[0];
+    if (!/^botacc_runtime_login(?:_[a-z0-9_]+)?$/.test(loginRole)) return { ok: false, reason: "DATABASE_URL must use botacc_runtime_login or an isolated botacc_runtime_login_* role" };
     if (!url.password) return { ok: false, reason: "DATABASE_URL is missing its password" };
     if (url.searchParams.get("sslmode") !== "require") return { ok: false, reason: "DATABASE_URL must include sslmode=require" };
     return { ok: true, url };

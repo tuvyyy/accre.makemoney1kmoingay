@@ -15,8 +15,34 @@ type CanBoSoDeliveredAccount = {
 
 type CanBoSoPurchaseResponse = {
   success?: boolean;
+  code?: string;
   lang?: string;
   message?: string;
+  order?: {
+    orderCode?: string;
+    status?: string;
+    productId?: string;
+    productName?: string;
+    productType?: string;
+    quantity?: number;
+    bonusQuantity?: number;
+    finalQuantity?: number;
+  };
+  payment?: {
+    amount?: number;
+    amountText?: string;
+    balance?: number;
+    balanceText?: string;
+    currency?: string;
+  };
+  delivery?: {
+    accounts?: CanBoSoDeliveredAccount[];
+  };
+  rateLimit?: {
+    retryAfter?: number;
+  };
+  // Legacy fields are kept so an in-flight response from the previous API
+  // shape can still be reconciled safely.
   orderCode?: string;
   productType?: string;
   productTypeRaw?: string;
@@ -53,17 +79,30 @@ function accountToLine(account: CanBoSoDeliveredAccount) {
 }
 
 function getDeliveryContent(payload: CanBoSoPurchaseResponse) {
-  const lines = Array.isArray(payload.deliveredAccounts)
-    ? payload.deliveredAccounts.map(accountToLine).filter(Boolean)
+  const accounts = payload.delivery?.accounts ?? payload.deliveredAccounts;
+  const lines = Array.isArray(accounts)
+    ? accounts.map(accountToLine).filter(Boolean)
     : [];
 
   if (lines.length > 0) {
     return lines.join("\n");
   }
 
-  return payload.orderCode
-    ? `Đơn CanBoSo: ${payload.orderCode}`
-    : "CanBoSo đã mua thành công nhưng response chưa có account.";
+  const orderCode = payload.order?.orderCode ?? payload.orderCode;
+
+  return orderCode
+    ? `Đơn Bảo Thắng: ${orderCode}`
+    : "Shop Bảo Thắng đã mua thành công nhưng response chưa có account.";
+}
+
+function retryAfterSeconds(response: Response, payload: CanBoSoPurchaseResponse) {
+  const headerValue = Number(response.headers.get("retry-after"));
+  const payloadValue = Number(payload.rateLimit?.retryAfter);
+  const value = Number.isFinite(headerValue) && headerValue > 0
+    ? headerValue
+    : payloadValue;
+
+  return Number.isFinite(value) && value > 0 ? Math.ceil(value) : undefined;
 }
 
 function customerEmail(input: FulfillmentInput) {
@@ -83,11 +122,14 @@ export const canbosoProvider: ProductProviderAdapter = {
     if (!input.externalProductId) {
       return {
         success: false,
-        errorMessage: "Thiếu product_id của CanBoSo",
+        errorMessage: "Thiếu product_id của shop Bảo Thắng",
       };
     }
 
-    const endpoint = new URL("/api/telegram-buyer/purchase", env.canbosoApiBaseUrl);
+    const endpoint = new URL(
+      "/api/v2/telegram-buyer/purchase",
+      env.canbosoApiBaseUrl,
+    );
     const body = JSON.stringify({
       key: env.canbosoApiKey,
       product_id: input.externalProductId,
@@ -98,25 +140,53 @@ export const canbosoProvider: ProductProviderAdapter = {
     const response = await secureProviderFetch("CANBOSO", endpoint, {
       method: "POST",
       headers: {
+        Accept: "application/json",
         "Content-Type": "application/json",
         "Idempotency-Key": input.idempotencyKey,
       },
       body,
     });
+
+    // Once a purchase request reaches the provider, a server/transport failure
+    // is ambiguous. The worker must reconcile it instead of buying twice.
+    if (response.status >= 500) {
+      throw new Error(
+        `Shop Bảo Thắng HTTP ${response.status}; cần đối soát trước khi thử lại`,
+      );
+    }
+
     const payload = await parseResponse(response);
 
     if (!response.ok || !payload.success) {
+      const retryAfter = response.status === 429
+        ? retryAfterSeconds(response, payload)
+        : undefined;
+
       return {
         success: false,
+        errorCode: payload.code,
         errorMessage:
-          payload.message ?? `CanBoSo purchase failed with HTTP ${response.status}`,
+          `${payload.message ?? payload.code ?? `Shop Bảo Thắng purchase failed with HTTP ${response.status}`}`
+          + (retryAfter ? `; thử lại sau ${retryAfter} giây` : ""),
+        retryAfterSeconds: retryAfter,
         rawResponse: payload,
       };
     }
 
+    const providerOrderId = payload.order?.orderCode ?? payload.orderCode;
+    const accounts = payload.delivery?.accounts ?? payload.deliveredAccounts;
+    const hasDelivery = Array.isArray(accounts)
+      && accounts.some((account) => accountToLine(account));
+
+    if (!providerOrderId || !hasDelivery) {
+      throw new Error(
+        "Shop Bảo Thắng đã nhận đơn nhưng chưa trả đủ dữ liệu; cần đối soát trước khi thử lại",
+      );
+    }
+
     return {
       success: true,
-      providerOrderId: payload.orderCode,
+      providerOrderId,
       deliveryData: {
         type: "CANBOSO_ACCOUNT",
         content: getDeliveryContent(payload),

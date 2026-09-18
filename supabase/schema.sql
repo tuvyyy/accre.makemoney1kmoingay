@@ -289,12 +289,12 @@ insert into providers (
     true
   ),
   (
-    'CanBoSo',
+    'Bảo Thắng',
     'CANBOSO',
     'API',
     'https://canboso.com',
     'CANBOSO_API_KEY',
-    'Nguồn hàng Buyer API CanBoSo.',
+    'Shop Bảo Thắng dùng Buyer API v2 trên nền tảng CanBoSo.',
     true
   ),
   (

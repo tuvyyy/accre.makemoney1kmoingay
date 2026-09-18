@@ -17,6 +17,7 @@ export type FulfillmentInput = {
 export type FulfillmentResult = {
   success: boolean;
   errorCode?: string;
+  retryAfterSeconds?: number;
   providerOrderId?: string;
   deliveryData?: {
     type: string;

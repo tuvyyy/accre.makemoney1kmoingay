@@ -22,6 +22,7 @@
     "db:runtime-check": "node --env-file=.env.local scripts/check-runtime-database.mjs",
     "db:repair-utf8": "node --env-file=.env.local scripts/repair-database-utf8.mjs",
     "admin:create": "node --env-file=.env.local scripts/create-admin.mjs",
+    "admin:reset-mfa": "node --env-file=.env.local scripts/reset-admin-mfa.mjs",
     "setup:secure-runtime": "node --env-file=.env.local scripts/setup-secure-runtime.mjs",
     "sync:sumistore": "node --env-file=.env.local scripts/sync-sumistore.mjs",
     "sync:hatde": "node --env-file=.env.local scripts/sync-hatde.mjs",
