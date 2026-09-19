@@ -24,6 +24,13 @@ export type TelegramMessage = {
     height?: number;
     file_size?: number;
   }>;
+  animation?: {
+    file_id: string;
+    file_unique_id?: string;
+    width?: number;
+    height?: number;
+    duration?: number;
+  };
   reply_markup?: TelegramReplyMarkup;
 };
 
