@@ -341,7 +341,13 @@ export async function getAdminFulfillmentJobsForOrder(orderId: string) {
 export async function getOrderByCode(code: string, decryptDelivery = false) {
   if (!hasDatabaseConfig()) return null;
   const [row] = await withDatabaseReadRetry((sql) => sql<EncryptedOrderRow[]>`
-    select * from private.orders where order_code = ${code} limit 1
+    select
+      o.*,
+      sp.description as product_description
+    from private.orders o
+    left join public.shop_products sp on sp.id = o.shop_product_id
+    where o.order_code = ${code}
+    limit 1
   `);
   return row ? normalizeAdminOrder(row, decryptDelivery) : null;
 }

@@ -110,6 +110,11 @@ create index if not exists payment_webhook_receipts_provider_order_idx
   where provider_order_code is not null;
 
 revoke all on table private.payment_webhook_receipts from public, anon, authenticated;
+grant select, insert, update on table private.payment_webhook_receipts to app_runtime;
+
+drop policy if exists app_runtime_all on private.payment_webhook_receipts;
+create policy app_runtime_all on private.payment_webhook_receipts
+  for all to app_runtime using (true) with check (true);
 
 comment on column private.orders.payment_review_required is
   'True when verified money is abnormal and fulfillment must remain blocked until refund review is resolved.';

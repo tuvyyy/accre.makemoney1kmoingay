@@ -85,8 +85,7 @@
 .envelopeBackBody::before,
 .envelopeBackBody::after,
 .topFlapPaper::before,
-.frontPocket::before,
-.letterPaper::before {
+.frontPocket::before {
   position: absolute;
   inset: 0;
   content: "";
@@ -203,10 +202,14 @@
   overflow-y: auto;
   border: 1px solid rgba(137, 104, 63, 0.55);
   border-radius: var(--letter-radius);
-  background-color: var(--detail-paper);
-  background-image: url("/envelope-textures/paper-light.webp");
-  background-position: center;
-  background-size: cover;
+  background-color: var(--detail-paper-light);
+  background-image:
+    linear-gradient(rgba(248, 235, 207, 0.58), rgba(248, 235, 207, 0.58)),
+    url("/envelope-textures/paper-light.webp");
+  background-position: center top;
+  background-size: 100% auto;
+  background-repeat: repeat-y;
+  background-attachment: local;
   box-shadow:
     0 -7px 19px rgba(0, 0, 0, 0.16),
     0 8px 22px rgba(64, 39, 17, 0.18),
@@ -216,28 +219,19 @@
   scrollbar-width: thin;
 }
 
-.letterPaper::before {
-  z-index: 0;
-  background: url("/envelope-textures/grain-overlay.webp") center / cover no-repeat;
-  mix-blend-mode: multiply;
-  opacity: 0.025;
-}
-
-.letterPaper::after {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  background: rgba(248, 235, 207, 0.58);
-  content: "";
-  pointer-events: none;
-}
-
 .letterContent {
   position: relative;
   z-index: 1;
   width: 100%;
   min-height: 100%;
   padding: 21px 25px 210px;
+  background-color: var(--detail-paper-light);
+  background-image:
+    linear-gradient(rgba(248, 235, 207, 0.58), rgba(248, 235, 207, 0.58)),
+    url("/envelope-textures/paper-light.webp");
+  background-position: center top;
+  background-size: 100% auto;
+  background-repeat: repeat-y;
   opacity: 0;
   transform: translateY(8px);
 }

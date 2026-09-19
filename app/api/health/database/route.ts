@@ -8,8 +8,8 @@ export async function GET() {
       runtime_role: boolean;
     }[]>`
       select 1 as reachable,
-        current_user = 'botacc_runtime_login'
-          and session_user = 'botacc_runtime_login'
+        current_user = session_user
+          and current_user ~ '^botacc_runtime_login(_[a-z0-9_]+)?$'
           and pg_has_role(current_user, 'app_runtime', 'member') as runtime_role
     `;
 
@@ -21,7 +21,11 @@ export async function GET() {
       },
       { headers: { "Cache-Control": "no-store" } },
     );
-  } catch {
+  } catch (error) {
+    const code = typeof (error as { code?: unknown })?.code === "string"
+      ? (error as { code: string }).code
+      : "UNKNOWN";
+    console.error("Database health check failed", { code });
     return NextResponse.json(
       { ok: false, database: "unavailable", runtimeRole: false },
       { status: 503, headers: { "Cache-Control": "no-store" } },

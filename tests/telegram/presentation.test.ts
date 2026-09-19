@@ -79,8 +79,8 @@ describe("Telegram shop presentation", () => {
     expect(message.match(/Thông tin sản phẩm/g)).toHaveLength(1);
     expect(message).toContain("&#8226; Hàng <b>full quota</b>");
     expect(message).toContain("🟢 <b>Tình trạng:</b> Còn hàng");
-    expect(message).toContain("📊 <b>Tồn kho:</b> 9");
-    expect(message).toContain("🛡 <b>Bảo hành:</b> Bảo hành 24h");
+    expect(message).toContain("⚡ <b>Kho sẵn:</b> 9");
+    expect(message).toContain("🔰 <b>Bảo hành:</b> Bảo hành 24h");
     expect(message).toContain("<blockquote>");
     expect(message).not.toContain("<blockquote expandable>");
     expect(message).toContain("</blockquote>");
@@ -89,8 +89,8 @@ describe("Telegram shop presentation", () => {
   it("shows full product context when Buy is opened from a promotion", () => {
     const message = purchaseConfirmationMessage(product());
 
-    expect(message).toContain("📊 <b>Tồn kho:</b> 9");
-    expect(message).toContain("🛡 <b>Bảo hành:</b> Bảo hành 24h");
+    expect(message).toContain("⚡ <b>Kho sẵn:</b> 9");
+    expect(message).toContain("🔰 <b>Bảo hành:</b> Bảo hành 24h");
     expect(message).toContain("<b>Mô tả sản phẩm</b>");
     expect(message).toContain("<blockquote>");
     expect(message).not.toContain("<blockquote expandable>");

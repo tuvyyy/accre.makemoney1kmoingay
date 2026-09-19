@@ -138,6 +138,41 @@
   border-block: 1px solid rgba(83, 58, 39, 0.34);
 }
 
+.descriptionSection {
+  margin-top: 18px;
+  padding: 13px 15px;
+  border: 1px solid rgba(185, 155, 109, 0.55);
+  border-radius: 6px;
+  background: rgba(255, 248, 235, 0.75);
+}
+
+.descriptionHeader {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 8px;
+}
+
+.descriptionIcon {
+  color: var(--rust);
+  shrink: 0;
+}
+
+.descriptionTitle {
+  color: #533a27;
+  font-family: var(--font-vintage-mono), Consolas, monospace;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.descriptionBody {
+  color: #3b2c21;
+  font-size: 0.82rem;
+  line-height: 1.6;
+}
+
 .summaryRow {
   display: grid;
   grid-template-columns: minmax(112px, 0.42fr) minmax(0, 1fr);

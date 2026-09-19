@@ -25,3 +25,6 @@ supabase/.temp/
 secrets
 credentials
 public/envelope-textures/envelope_texture_pack/
+
+.vercel
+.env*

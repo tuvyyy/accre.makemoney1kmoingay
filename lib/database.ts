@@ -18,9 +18,9 @@ function createDatabaseClient() {
 
   return postgres(env.databaseUrl, {
     max: env.databasePoolSize,
-    idle_timeout: 20,
+    idle_timeout: process.env.VERCEL ? 5 : 20,
     connect_timeout: 10,
-    max_lifetime: 60 * 30,
+    max_lifetime: process.env.VERCEL ? 60 : 60 * 30,
     prepare: false,
     connection: { application_name: APP_NAME },
     ssl: env.databaseUrl.includes("sslmode=require") ? "require" : undefined,

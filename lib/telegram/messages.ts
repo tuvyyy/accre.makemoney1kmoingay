@@ -17,12 +17,12 @@ export function deliveredOrderMessage(input: {
   deliveryText: string;
   replaced?: boolean;
 }) {
-  const heading = input.replaced ? "🔄 <b>SẢN PHẨM THAY THẾ</b>" : "✅ <b>ĐƠN HÀNG ĐƯỢC GIAO</b>";
+  const heading = input.replaced ? "🔄 <b>SẢN PHẨM THAY THẾ</b>" : "✨ <b>ĐƠN HÀNG ĐƯỢC GIAO</b>";
   return [
     heading,
     "",
     `🧾 <b>Mã đơn:</b> <code>${escapeTelegramHtml(input.orderCode)}</code>`,
-    `📦 <b>${escapeTelegramHtml(input.productName)}</b>`,
+    `⚡ <b>${escapeTelegramHtml(input.productName)}</b>`,
     "",
     input.deliveryText,
   ].join("\n");
@@ -38,15 +38,15 @@ function availabilityPresentation(stockStatus: string) {
   switch (stockStatus.toUpperCase()) {
     case "AVAILABLE": return { icon: "🟢", label: "Còn hàng" };
     case "OUT_OF_STOCK": return { icon: "🔴", label: "Hết hàng" };
-    case "CONTACT": return { icon: "🟠", label: "Liên hệ shop" };
-    case "DISABLED": return { icon: "🔴", label: "Tạm ngừng" };
+    case "CONTACT": return { icon: "💬", label: "Liên hệ shop" };
+    case "DISABLED": return { icon: "⏸️", label: "Tạm ngừng" };
     default: return { icon: "⚪", label: "Đang cập nhật" };
   }
 }
 
 export function telegramStockLine(product: Pick<Product, "stock_known" | "stock_quantity">) {
   if (!product.stock_known || product.stock_quantity == null) return null;
-  return `📊 <b>Tồn kho:</b> ${Math.max(0, Math.floor(product.stock_quantity))}`;
+  return `⚡ <b>Kho sẵn:</b> ${Math.max(0, Math.floor(product.stock_quantity))}`;
 }
 
 export function startMessage() {
@@ -72,9 +72,9 @@ export function supportMessage() {
 }
 
 export function productListMessage(productCount: number) {
-  if (productCount === 0) return "🛍 <b>SẢN PHẨM</b>\n\nDanh mục đang được cập nhật. Vui lòng quay lại sau.";
+  if (productCount === 0) return "✨ <b>SẢN PHẨM</b>\n\nDanh mục đang được cập nhật. Vui lòng quay lại sau.";
   return [
-    "🛍 <b>SẢN PHẨM ĐANG MỞ BÁN</b>",
+    "✨ <b>SẢN PHẨM ĐANG MỞ BÁN</b>",
     "",
     `<b>${productCount}</b> sản phẩm đang hiển thị. Chạm để xem giá, tồn kho và chính sách bảo hành.`,
   ].join("\n");
@@ -92,30 +92,32 @@ function productDescriptionBlock(product: Pick<Product, "description">, maxLengt
 
 export function productDetailMessage(product: Product) {
   const availability = availabilityPresentation(product.stock_status);
-  const lines = [
-    "<b>CHI TIẾT SẢN PHẨM</b>",
-    "",
-    `📦 <b>${escapeTelegramHtml(product.name)}</b>`,
-    "",
-    `💵 <b>Giá:</b> ${formatTelegramVnd(product.sell_price)}`,
+  const specLines = [
+    `🏷️ <b>Giá bán:</b> ${formatTelegramVnd(product.sell_price)}`,
     `${availability.icon} <b>Tình trạng:</b> ${availability.label}`,
   ];
   const stockLine = telegramStockLine(product);
-  if (stockLine) lines.push(stockLine);
+  if (stockLine) specLines.push(stockLine);
 
   if (product.compare_at_price != null && product.compare_at_price > product.sell_price) {
-    lines.push(`🏷 <b>Giá tham khảo:</b> ${formatTelegramVnd(product.compare_at_price)}`);
+    specLines.push(`💳 <b>Giá tham khảo:</b> ${formatTelegramVnd(product.compare_at_price)}`);
   }
   if (product.warranty_policy?.trim()) {
-    lines.push(`🛡 <b>Bảo hành:</b> ${escapeTelegramHtml(truncateTelegramText(product.warranty_policy, 160))}`);
+    specLines.push(`🔰 <b>Bảo hành:</b> ${escapeTelegramHtml(truncateTelegramText(product.warranty_policy, 160))}`);
   }
+
+  const lines = [
+    `⚡ <b>${escapeTelegramHtml(product.name)}</b>`,
+    "",
+    `<blockquote>${specLines.join("\n")}</blockquote>`,
+  ];
 
   const description = productDescriptionBlock(product);
   if (description) {
     lines.push("", "────────────", "<b>Thông tin sản phẩm</b>", "", description);
   }
   if (product.support_level?.trim()) {
-    lines.push("", `🤝 <b>Hỗ trợ:</b> ${escapeTelegramHtml(truncateTelegramText(product.support_level, 160))}`);
+    lines.push("", `💬 <b>Hỗ trợ:</b> ${escapeTelegramHtml(truncateTelegramText(product.support_level, 160))}`);
   }
   return lines.join("\n");
 }
@@ -127,7 +129,7 @@ function orderStatusLabel(status: string) {
     case "DANG_XU_LY":
     case "DANG_GOI_API": return "⚙️ Đang xử lý";
     case "CHO_XU_LY_THU_CONG": return "👤 Chờ admin giao hàng";
-    case "DA_GIAO_HANG": return "📦 Đã giao";
+    case "DA_GIAO_HANG": return "✨ Đã giao";
     case "LOI_API": return "⚠️ Cần admin xử lý";
     case "DA_HUY": return "❌ Đã hủy";
     case "DA_HOAN_TIEN": return "↩️ Đã hoàn tiền";
@@ -137,18 +139,23 @@ function orderStatusLabel(status: string) {
 
 export function purchaseConfirmationMessage(product: Product) {
   const availability = availabilityPresentation(product.stock_status);
-  const lines = [
-    "🛒 <b>XÁC NHẬN ĐƠN HÀNG</b>",
-    "",
-    `📦 <b>Sản phẩm:</b> ${escapeTelegramHtml(product.name)}`,
-    `💵 <b>Thanh toán:</b> ${formatTelegramVnd(product.sell_price)}`,
+  const specLines = [
+    `🏷️ <b>Thanh toán:</b> ${formatTelegramVnd(product.sell_price)}`,
     `${availability.icon} <b>Tình trạng:</b> ${availability.label}`,
   ];
   const stockLine = telegramStockLine(product);
-  if (stockLine) lines.push(stockLine);
+  if (stockLine) specLines.push(stockLine);
   if (product.warranty_policy?.trim()) {
-    lines.push(`🛡 <b>Bảo hành:</b> ${escapeTelegramHtml(truncateTelegramText(product.warranty_policy, 160))}`);
+    specLines.push(`🔰 <b>Bảo hành:</b> ${escapeTelegramHtml(truncateTelegramText(product.warranty_policy, 160))}`);
   }
+
+  const lines = [
+    "🛒 <b>XÁC NHẬN ĐƠN HÀNG</b>",
+    "",
+    `⚡ <b>Sản phẩm:</b> ${escapeTelegramHtml(product.name)}`,
+    "",
+    `<blockquote>${specLines.join("\n")}</blockquote>`,
+  ];
   const description = productDescriptionBlock(product, 900);
   if (description) {
     lines.push("", "<b>Mô tả sản phẩm</b>", description);
@@ -173,8 +180,8 @@ export function paymentLinkFailureMessage(order: TelegramOrderView) {
     "⚠️ <b>CHƯA TẠO ĐƯỢC THANH TOÁN</b>",
     "",
     `🧾 <b>Mã đơn:</b> <code>${escapeTelegramHtml(order.order_code)}</code>`,
-    `📦 <b>Sản phẩm:</b> ${escapeTelegramHtml(order.product_name)}`,
-    `💵 <b>Số tiền:</b> ${formatTelegramVnd(order.sell_price)}`,
+    `⚡ <b>Sản phẩm:</b> ${escapeTelegramHtml(order.product_name)}`,
+    `🏷️ <b>Số tiền:</b> ${formatTelegramVnd(order.sell_price)}`,
     "",
     "Đơn vẫn được giữ nguyên. Vui lòng thử lại sau hoặc liên hệ hỗ trợ kèm mã đơn.",
   ].join("\n");
@@ -188,13 +195,13 @@ export function orderDetailMessage(order: TelegramOrderView, paymentChecked = fa
       ? "⏳ <b>CHƯA GHI NHẬN THANH TOÁN</b>"
       : order.status === "CHO_THANH_TOAN"
         ? "💳 <b>THANH TOÁN ĐƠN HÀNG</b>"
-        : "📦 <b>CHI TIẾT ĐƠN HÀNG</b>";
+        : "📋 <b>CHI TIẾT ĐƠN HÀNG</b>";
   const lines = [
     heading,
     "",
     `🧾 <b>Mã đơn:</b> <code>${escapeTelegramHtml(order.order_code)}</code>`,
-    `📦 <b>Sản phẩm:</b> ${escapeTelegramHtml(order.product_name)}`,
-    `💵 <b>Số tiền:</b> ${formatTelegramVnd(order.sell_price)}`,
+    `⚡ <b>Sản phẩm:</b> ${escapeTelegramHtml(order.product_name)}`,
+    `🏷️ <b>Số tiền:</b> ${formatTelegramVnd(order.sell_price)}`,
     `💳 <b>Thanh toán:</b> ${paid ? "Đã thanh toán" : "Chưa thanh toán"}`,
     `📍 <b>Trạng thái:</b> ${orderStatusLabel(order.status)}`,
     `🕒 <b>Tạo lúc:</b> ${new Date(order.created_at).toLocaleString("vi-VN")}`,
@@ -208,9 +215,9 @@ export function orderDetailMessage(order: TelegramOrderView, paymentChecked = fa
 }
 
 export function ordersMessage(orders: TelegramOrderView[]) {
-  if (orders.length === 0) return "📦 Bạn chưa có đơn hàng Telegram nào.";
+  if (orders.length === 0) return "📋 Bạn chưa có đơn hàng Telegram nào.";
   const rows = orders.map((order) => (
     `<code>${escapeTelegramHtml(order.order_code)}</code>\n<b>${escapeTelegramHtml(truncateTelegramText(order.product_name, 42))}</b>\n${orderStatusLabel(order.status)}`
   ));
-  return ["📦 <b>ĐƠN CỦA TÔI</b>", "", ...rows.flatMap((row, index) => index ? ["────────", row] : [row])].join("\n");
+  return ["📋 <b>ĐƠN CỦA TÔI</b>", "", ...rows.flatMap((row, index) => index ? ["────────", row] : [row])].join("\n");
 }

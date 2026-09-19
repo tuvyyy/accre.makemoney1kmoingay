@@ -39,7 +39,7 @@ export function PayOSPaymentWatcher({ orderCode, appearance = "dark" }: PayOSPay
         ) {
           setPaid(true);
           stopped = true;
-          window.setTimeout(() => router.replace(`/order/${encodeURIComponent(orderCode)}`), 800);
+          window.setTimeout(() => router.refresh(), 800);
         } else if (response.ok && (status === "EXPIRED" || status === "DA_HUY" || status === "CANCELLED")) {
           stopped = true;
           router.refresh();

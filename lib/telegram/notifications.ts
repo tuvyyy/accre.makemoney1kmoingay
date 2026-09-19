@@ -100,9 +100,9 @@ async function buildNotificationMessage(
         text: [
           scheduledPromotionHeading(delivery.event_id),
           "",
-          `📦 <b>${escapeTelegramHtml(product.name)}</b>`,
-          ...(stock ? [stock.replace("<b>Tồn kho:</b>", "<b>Tồn kho hiện tại:</b>")] : []),
-          `💵 <b>Giá:</b> ${formatTelegramVnd(product.sell_price)}`,
+          `⚡ <b>${escapeTelegramHtml(product.name)}</b>`,
+          ...(stock ? [stock.replace("<b>Kho sẵn:</b>", "<b>Kho sẵn hiện tại:</b>")] : []),
+          `🏷️ <b>Giá bán:</b> ${formatTelegramVnd(product.sell_price)}`,
         ].join("\n"),
         replyMarkup: productKeyboard(product, true),
         parseMode: "HTML",
@@ -117,9 +117,9 @@ async function buildNotificationMessage(
         text: [
           "🆕 <b>SẢN PHẨM MỚI</b>",
           "",
-          `📦 <b>${escapeTelegramHtml(product.name)}</b>`,
-          `💵 <b>Giá:</b> ${formatTelegramVnd(product.sell_price)}`,
-          `📊 <b>Tình trạng:</b> ${available ? "Còn hàng" : "Tạm hết hàng"}`,
+          `⚡ <b>${escapeTelegramHtml(product.name)}</b>`,
+          `🏷️ <b>Giá bán:</b> ${formatTelegramVnd(product.sell_price)}`,
+          available ? "🟢 <b>Tình trạng:</b> Còn hàng" : "🔴 <b>Tình trạng:</b> Tạm hết hàng",
           ...(stock ? [stock] : []),
         ].join("\n"),
         replyMarkup: productKeyboard(product, available),
@@ -148,7 +148,7 @@ async function buildNotificationMessage(
               ? [`➕ <b>Thêm:</b> ${addedQuantity}`]
               : []),
             ...(currentStock !== null
-              ? [`📦 <b>Tồn kho hiện tại:</b> ${currentStock}`]
+              ? [`⚡ <b>Kho sẵn hiện tại:</b> ${currentStock}`]
               : []),
           ].join("\n"),
           replyMarkup: productKeyboard(product, true),

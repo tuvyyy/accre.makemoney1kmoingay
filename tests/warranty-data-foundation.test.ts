@@ -104,6 +104,26 @@ describe("Phase 0 warranty data foundation", () => {
     }
   });
 
+  it("H2 includes product_description and customer_note in public order response", () => {
+    const publicOrder = toPublicOrder({
+      order_code: "ACR-2",
+      customer_name: "Customer",
+      customer_contact: "customer@example.com",
+      customer_note: "Giao buổi sáng",
+      product_name: "Gemini Pro Add Family",
+      product_description: "Hướng dẫn: gửi email Google cho admin sau khi thanh toán",
+      sell_price: 50_000,
+      status: "CHO_THANH_TOAN",
+      fulfillment_type: "API",
+      payment_content: "ACR-2",
+      created_at: "2026-08-12T00:00:00.000Z",
+      updated_at: "2026-08-12T00:00:00.000Z",
+    } as Order);
+
+    expect(publicOrder.customer_note).toBe("Giao buổi sáng");
+    expect(publicOrder.product_description).toBe("Hướng dẫn: gửi email Google cho admin sau khi thanh toán");
+  });
+
   it("I creates a manual ORIGINAL fulfillment record in the delivery transaction", () => {
     expect(manualDelivery).toContain("withTransaction");
     expect(manualDelivery).toContain("createOriginalFulfillmentRecord(tx");

@@ -30,13 +30,21 @@ export async function POST(
   } catch (error) {
     console.error("create payOS payment failed", error);
 
+    const errorMessage = error instanceof Error ? error.message : "";
+    let clientMessage = "Lỗi không tạo được QR thanh toán, vui lòng liên hệ admin.";
+
+    if (errorMessage === "Order not found") {
+      clientMessage = "Đơn hàng không tồn tại.";
+    } else if (errorMessage === "Order is not awaiting payment") {
+      clientMessage = "Đơn hàng không còn ở trạng thái chờ thanh toán.";
+    } else if (errorMessage === "Payment window expired") {
+      clientMessage = "Đơn hàng đã hết hạn thanh toán.";
+    }
+
     return NextResponse.json(
       {
         ok: false,
-        message:
-          error instanceof Error
-            ? error.message
-            : "Không thể tạo link thanh toán payOS.",
+        message: clientMessage,
       },
       { status: 400 },
     );

@@ -2,7 +2,8 @@ import { notFound } from "next/navigation";
 import { CheckoutForm } from "@/components/shop/CheckoutForm";
 import { MaintenanceBanner } from "@/components/shop/MaintenanceBanner";
 import { OrderSummary } from "@/components/shop/OrderSummary";
-import { getProductBySlug, getSettings } from "@/lib/db";
+import { ShopContactFooter } from "@/components/shop/ShopContactFooter";
+import { getPaymentSettings, getProductBySlug, getSettings } from "@/lib/db";
 import styles from "@/components/shop/checkout.module.css";
 import { VintageFrame } from "@/components/vintage/VintageFrame";
 
@@ -12,9 +13,10 @@ export default async function CheckoutPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const [product, settings] = await Promise.all([
+  const [product, settings, support] = await Promise.all([
     getProductBySlug(slug),
     getSettings(),
+    getPaymentSettings(),
   ]);
 
   if (!product) {
@@ -37,6 +39,7 @@ export default async function CheckoutPage({
         <CheckoutForm disabledReason={disabledReason} product={product} />
         <OrderSummary product={product} />
       </section>
+      <ShopContactFooter support={support} />
     </div>
   );
 }

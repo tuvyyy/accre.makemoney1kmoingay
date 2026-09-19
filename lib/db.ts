@@ -162,7 +162,9 @@ export function toPublicOrder(order: Order, includeDelivery = false): PublicOrde
     order_code: order.order_code,
     customer_name: order.customer_name,
     customer_contact: maskContact(order.customer_contact),
+    customer_note: order.customer_note ?? null,
     product_name: order.product_name,
+    product_description: order.product_description ?? null,
     list_price: order.list_price_snapshot,
     discount_amount: order.discount_amount,
     voucher_code: order.voucher_code_snapshot,
@@ -794,7 +796,15 @@ export async function getAdminFulfillmentJobsForOrder(orderId: string) {
 
 export async function getOrderByCode(code: string, decryptDelivery = false) {
   if (!hasDatabaseConfig()) return null;
-  const [row] = await withDatabaseReadRetry((sql) => sql<EncryptedOrderRow[]>`select * from private.orders where order_code = ${code} limit 1`);
+  const [row] = await withDatabaseReadRetry((sql) => sql<EncryptedOrderRow[]>`
+    select
+      o.*,
+      sp.description as product_description
+    from private.orders o
+    left join public.shop_products sp on sp.id = o.shop_product_id
+    where o.order_code = ${code}
+    limit 1
+  `);
   return row ? normalizeOrder(row, decryptDelivery) : null;
 }
 
@@ -821,7 +831,15 @@ export async function getPublicOrderByCode(code: string, authorization?: { custo
 
 export async function getAccountOrdersForCustomer(customerId: string) {
   if (!hasDatabaseConfig()) return [];
-  const rows = await database()<EncryptedOrderRow[]>`select * from private.orders where customer_id = ${customerId} order by created_at desc limit 100`;
+  const rows = await database()<EncryptedOrderRow[]>`
+    select
+      o.*,
+      sp.description as product_description
+    from private.orders o
+    left join public.shop_products sp on sp.id = o.shop_product_id
+    where o.customer_id = ${customerId}
+    order by o.created_at desc limit 100
+  `;
   return rows
     .map((row) => normalizeOrder(row, ["DA_GIAO_HANG", "DANG_XU_LY"].includes(row.status)))
     .map((order) => toPublicOrder(order, true));
@@ -830,8 +848,12 @@ export async function getAccountOrdersForCustomer(customerId: string) {
 export async function getAccountOrderForCustomer(orderCode: string, customerId: string) {
   if (!hasDatabaseConfig()) return null;
   const [row] = await withDatabaseReadRetry((sql) => sql<EncryptedOrderRow[]>`
-    select * from private.orders
-    where order_code = ${orderCode} and customer_id = ${customerId}
+    select
+      o.*,
+      sp.description as product_description
+    from private.orders o
+    left join public.shop_products sp on sp.id = o.shop_product_id
+    where o.order_code = ${orderCode} and o.customer_id = ${customerId}
     limit 1
   `);
   if (!row) return null;

@@ -27,14 +27,16 @@ export function PayOSCreatePaymentButton({ orderCode, appearance = "dark" }: Pay
         method: "POST",
         headers: await preauthCsrfHeader(),
       });
-      const payload = await response.json();
+      const payload = await response.json().catch(() => null);
 
-      if (!response.ok || !payload.ok) {
-        setMessage(payload.message ?? "Không thể tạo mã thanh toán.");
+      if (!response.ok || !payload?.ok) {
+        setMessage(payload?.message || "Lỗi không tạo được QR thanh toán, vui lòng liên hệ admin.");
         return;
       }
 
       startTransition(() => router.refresh());
+    } catch {
+      setMessage("Lỗi không tạo được QR thanh toán, vui lòng liên hệ admin.");
     } finally {
       setIsCreating(false);
     }
@@ -54,7 +56,18 @@ export function PayOSCreatePaymentButton({ orderCode, appearance = "dark" }: Pay
         {busy ? <InlineLoader label="Đang tạo mã thanh toán" /> : null}
         {busy ? "Đang tạo mã thanh toán..." : "Tạo lại mã thanh toán"}
       </button>
-      {message ? <p className={`text-sm ${isPaper ? "text-[#8c4037]" : "text-red-200"}`}>{message}</p> : null}
+      {message ? (
+        <div
+          role="alert"
+          className={`rounded-md p-3 text-sm text-center ${
+            isPaper
+              ? "border border-[#c29b88]/50 bg-[#f7ede2] text-[#8c4037] font-medium"
+              : "border border-red-500/30 bg-red-950/40 text-red-200"
+          }`}
+        >
+          {message}
+        </div>
+      ) : null}
     </div>
   );
 }

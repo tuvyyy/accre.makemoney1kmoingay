@@ -85,6 +85,7 @@ export type Order = {
   provider_id: string | null;
   external_product_id: string | null;
   product_name: string;
+  product_description?: string | null;
   list_price_snapshot: number;
   discount_amount: number;
   voucher_id: string | null;
@@ -165,7 +166,9 @@ export type PublicOrder = {
   order_code: string;
   customer_name: string;
   customer_contact: string;
+  customer_note?: string | null;
   product_name: string;
+  product_description?: string | null;
   list_price: number;
   discount_amount: number;
   voucher_code: string | null;

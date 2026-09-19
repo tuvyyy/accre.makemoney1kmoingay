@@ -1,5 +1,8 @@
 import "server-only";
 
+import fs from "node:fs";
+import path from "node:path";
+
 import {
   getActiveProductsForTelegram,
   getProductBySlugForTelegram,
@@ -11,8 +14,10 @@ import {
   editTelegramMessageReplyMarkup,
   editTelegramMessageText,
   isTelegramMessageNotModifiedError,
+  sendTelegramAnimation,
   sendTelegramMessage,
   sendTelegramPhoto,
+  setMessageReaction,
 } from "./api";
 import {
   beginTelegramPurchase,
@@ -53,11 +58,28 @@ type MessageOptions = {
   parseMode?: "HTML";
 };
 
+let cachedBannerBuffer: Buffer | null = null;
+function getLocalBannerBuffer(): Buffer | null {
+  if (cachedBannerBuffer) return cachedBannerBuffer;
+  try {
+    const filePath = path.join(process.cwd(), "public", "brand", "telegram-banner.gif");
+    if (fs.existsSync(filePath)) {
+      cachedBannerBuffer = fs.readFileSync(filePath);
+      return cachedBannerBuffer;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
 type TelegramRouterDependencies = {
   getActiveProducts: typeof getActiveProductsForTelegram;
   getProductBySlug: typeof getProductBySlugForTelegram;
   sendMessage: typeof sendTelegramMessage;
   sendPhoto: typeof sendTelegramPhoto;
+  sendAnimation?: typeof sendTelegramAnimation;
+  setMessageReaction?: typeof setMessageReaction;
   editMessage: typeof editTelegramMessageText;
   editCaption: typeof editTelegramMessageCaption;
   editReplyMarkup: typeof editTelegramMessageReplyMarkup;
@@ -77,6 +99,8 @@ const defaultDependencies: TelegramRouterDependencies = {
   getProductBySlug: getProductBySlugForTelegram,
   sendMessage: sendTelegramMessage,
   sendPhoto: sendTelegramPhoto,
+  sendAnimation: sendTelegramAnimation,
+  setMessageReaction,
   editMessage: editTelegramMessageText,
   editCaption: editTelegramMessageCaption,
   editReplyMarkup: editTelegramMessageReplyMarkup,
@@ -208,6 +232,19 @@ async function handleCallback(
 ) {
   const data = callback.data ?? "";
   if (!callback.message || data === "noop") return;
+
+  try {
+    const reaction = data.startsWith("confirm:")
+      ? "🎉"
+      : data.startsWith("buy:")
+        ? "🔥"
+        : data.startsWith("product:")
+          ? "⚡"
+          : "✨";
+    void dependencies.setMessageReaction?.(callback.message.chat.id, callback.message.message_id, reaction, { isBig: true })?.catch(() => {});
+  } catch {
+    // Non-blocking animation
+  }
 
   if (data === "products" || data.startsWith("product:") || /^(buy|confirm|pay|check):/.test(data)) {
     await setBusyState(callback, dependencies);
@@ -374,6 +411,21 @@ export async function handleTelegramUpdate(
     const command = text.split(/\s+/, 1)[0]?.split("@", 1)[0]?.toLowerCase();
 
     if (command === "/start" || command === "/menu") {
+      void dependencies.setMessageReaction?.(message.chat.id, message.message_id, "⚡", { isBig: true })?.catch(() => {});
+
+      const banner = process.env.TELEGRAM_BANNER_ANIMATION_URL?.trim() || getLocalBannerBuffer();
+      if (banner && dependencies.sendAnimation && process.env.TELEGRAM_BOT_TOKEN?.trim()) {
+        try {
+          await dependencies.sendAnimation(message.chat.id, banner, startMessage(), {
+            replyMarkup: mainMenuKeyboard(dependencies.appUrl),
+            parseMode: "HTML",
+          });
+          return;
+        } catch (animError) {
+          logTelegramError("start_banner_animation", update, animError);
+        }
+      }
+
       await dependencies.sendMessage(message.chat.id, startMessage(), {
         replyMarkup: persistentMenuKeyboard(),
         parseMode: "HTML",
@@ -389,9 +441,12 @@ export async function handleTelegramUpdate(
       command === "/products"
       || text === "🛍 Xem sản phẩm"
       || text === "🛍 Sản phẩm"
+      || text === "⚡ Xem sản phẩm"
+      || text === "✨ Xem sản phẩm"
       || text.toLowerCase() === "xem sản phẩm"
       || text.toLowerCase() === "sản phẩm"
     ) {
+      void dependencies.setMessageReaction?.(message.chat.id, message.message_id, "🔥", { isBig: true })?.catch(() => {});
       const products = await dependencies.getActiveProducts();
       await dependencies.sendMessage(message.chat.id, productListMessage(products.length), {
         replyMarkup: productListKeyboard(products),
@@ -400,7 +455,8 @@ export async function handleTelegramUpdate(
       return;
     }
 
-    if (command === "/support" || text === "💬 Hỗ trợ" || text.toLowerCase() === "hỗ trợ") {
+    if (command === "/support" || text === "💬 Hỗ trợ" || text.toLowerCase().includes("hỗ trợ")) {
+      void dependencies.setMessageReaction?.(message.chat.id, message.message_id, "🤝", { isBig: true })?.catch(() => {});
       await dependencies.sendMessage(message.chat.id, supportMessage(), {
         replyMarkup: supportKeyboard(),
         parseMode: "HTML",
@@ -412,9 +468,10 @@ export async function handleTelegramUpdate(
       command === "/orders"
       || text === "📦 Đơn của tui"
       || text === "📦 Đơn của tôi"
-      || text.toLowerCase() === "đơn của tui"
-      || text.toLowerCase() === "đơn của tôi"
+      || text === "📋 Đơn của tui"
+      || text.toLowerCase().includes("đơn của")
     ) {
+      void dependencies.setMessageReaction?.(message.chat.id, message.message_id, "📋", { isBig: true })?.catch(() => {});
       const view = await dependencies.listOrders(message.from ?? { id: 0 });
       await dependencies.sendMessage(message.chat.id, view.text, {
         replyMarkup: view.replyMarkup,

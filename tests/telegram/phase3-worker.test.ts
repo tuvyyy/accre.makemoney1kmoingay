@@ -81,7 +81,7 @@ describe("Telegram Phase 3 notification worker", () => {
     const message = vi.mocked(deps.send).mock.calls[0]?.[1] ?? "";
     expect(message).toContain("🍎 <b>GPT Plus</b>");
     expect(message).toContain("<b>Thêm:</b> 2");
-    expect(message).toContain("<b>Tồn kho hiện tại:</b> 10");
+    expect(message).toContain("<b>Kho sẵn hiện tại:</b> 10");
   });
 
   it("retries transient Telegram errors", async () => {
@@ -165,7 +165,7 @@ describe("Telegram Phase 3 notification worker", () => {
 
     expect(deps.send).toHaveBeenCalledWith(
       12345,
-      expect.stringMatching(/(ĐANG ĐƯỢC QUAN TÂM|CÓ THỂ ĐẶT NGAY|GỢI Ý TỪ ACC RE)[\s\S]*Tồn kho hiện tại:<\/b> 12[\s\S]*55\.000đ/),
+      expect.stringMatching(/(ĐANG ĐƯỢC QUAN TÂM|CÓ THỂ ĐẶT NGAY|GỢI Ý TỪ ACC RE)[\s\S]*Kho sẵn hiện tại:<\/b> 12[\s\S]*55\.000đ/),
       expect.objectContaining({
         parseMode: "HTML",
         replyMarkup: {

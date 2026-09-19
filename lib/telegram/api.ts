@@ -169,3 +169,44 @@ export function answerCallbackQuery(callbackQueryId: string, text?: string) {
     ...(text ? { text } : {}),
   });
 }
+
+type TelegramAnimationOptions = TelegramMessageOptions & { filename?: string };
+
+export function sendTelegramAnimation(
+  chatId: number,
+  animation: Buffer | string,
+  caption?: string,
+  options: TelegramAnimationOptions = {},
+) {
+  if (typeof animation === "string") {
+    return telegramRequest<TelegramMessage>("sendAnimation", {
+      chat_id: chatId,
+      animation,
+      ...(caption ? { caption: caption.slice(0, 1024) } : {}),
+      ...(options.parseMode ? { parse_mode: options.parseMode } : {}),
+      ...(options.replyMarkup ? { reply_markup: options.replyMarkup } : {}),
+    });
+  }
+  const body = new FormData();
+  body.set("chat_id", String(chatId));
+  if (caption) body.set("caption", caption.slice(0, 1024));
+  body.set("animation", new Blob([new Uint8Array(animation)], { type: "image/gif" }), options.filename ?? "banner.gif");
+  if (options.replyMarkup) body.set("reply_markup", JSON.stringify(options.replyMarkup));
+  if (options.parseMode) body.set("parse_mode", options.parseMode);
+  return telegramMultipartRequest<TelegramMessage>("sendAnimation", body);
+}
+
+export function setMessageReaction(
+  chatId: number,
+  messageId: number,
+  emoji: string,
+  options: { isBig?: boolean } = {},
+) {
+  return telegramRequest<boolean>("setMessageReaction", {
+    chat_id: chatId,
+    message_id: messageId,
+    reaction: [{ type: "emoji", emoji }],
+    is_big: options.isBig ?? false,
+  });
+}
+

@@ -22,7 +22,7 @@ async function ensureJunction(linkPath, targetPath) {
 
 export async function prepareNextCache(workspace) {
   const localAppData = process.env.LOCALAPPDATA;
-  if (!localAppData) {
+  if (process.platform !== "win32" || process.env.VERCEL || !localAppData) {
     return {
       distDir: ".next",
       distRoot: path.join(workspace, ".next"),
