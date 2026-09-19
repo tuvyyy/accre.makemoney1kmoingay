@@ -1,9 +1,10 @@
 import type { NextConfig } from "next";
 
-const distDir = process.env.NEXT_DIST_DIR?.trim() || ".next";
+const isVercel = Boolean(process.env.VERCEL);
+const distDir = isVercel ? undefined : (process.env.NEXT_DIST_DIR?.trim() || undefined);
 
 const nextConfig: NextConfig = {
-  distDir,
+  ...(distDir ? { distDir } : {}),
   poweredByHeader: false,
   images: {
     remotePatterns: [
