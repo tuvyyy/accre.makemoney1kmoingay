@@ -9,7 +9,8 @@ if (!command) {
 }
 
 const workspace = process.cwd();
-const { distDir } = await prepareNextCache(workspace);
+const isVercel = Boolean(process.env.VERCEL);
+const { distDir } = isVercel ? { distDir: ".next" } : await prepareNextCache(workspace);
 const nextBin = path.join(workspace, "node_modules", "next", "dist", "bin", "next");
 const nodePath = [
   path.join(workspace, "node_modules"),
@@ -19,7 +20,7 @@ const child = spawn(process.execPath, [nextBin, command, ...forwardedArgs], {
   cwd: workspace,
   env: {
     ...process.env,
-    NEXT_DIST_DIR: distDir,
+    ...(isVercel ? {} : { NEXT_DIST_DIR: distDir }),
     NODE_PATH: nodePath,
   },
   stdio: "inherit",
