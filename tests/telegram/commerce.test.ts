@@ -138,7 +138,7 @@ describe("Telegram Phase 2 commerce", () => {
       chatId: 12345,
     }, deps);
 
-    expect(view.text).toContain("XÁC NHẬN ĐƠN HÀNG");
+    expect(view.text).toContain("XÁC NHẬN MUA HÀNG");
     expect(view.replyMarkup.inline_keyboard[0]?.[0]?.callback_data).toBe(`confirm:${CHECKOUT_ID}`);
     expect(deps.createOrder).not.toHaveBeenCalled();
   });

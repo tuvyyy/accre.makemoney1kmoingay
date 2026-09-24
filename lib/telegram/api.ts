@@ -5,6 +5,7 @@ import type {
   TelegramMessage,
   TelegramReplyMarkup,
 } from "./types";
+import { stripTelegramCustomEmoji } from "./icons";
 
 type TelegramMessageOptions = {
   replyMarkup?: TelegramReplyMarkup;
@@ -36,7 +37,7 @@ function telegramToken() {
   return token;
 }
 
-export async function telegramRequest<T>(
+async function telegramJsonRequest<T>(
   method: string,
   body: Record<string, unknown>,
 ): Promise<T> {
@@ -70,6 +71,32 @@ export async function telegramRequest<T>(
   }
 
   return payload.result;
+}
+
+function stripCustomEmojiPayload(value: unknown): unknown {
+  if (typeof value === "string") return stripTelegramCustomEmoji(value);
+  if (Array.isArray(value)) return value.map(stripCustomEmojiPayload);
+  if (!value || typeof value !== "object") return value;
+
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>)
+      .filter(([key]) => key !== "icon_custom_emoji_id")
+      .map(([key, entry]) => [key, stripCustomEmojiPayload(entry)]),
+  );
+}
+
+export async function telegramRequest<T>(
+  method: string,
+  body: Record<string, unknown>,
+): Promise<T> {
+  try {
+    return await telegramJsonRequest<T>(method, body);
+  } catch (error) {
+    if (!(error instanceof TelegramApiError) || error.telegramCode !== 400) throw error;
+    const fallbackBody = stripCustomEmojiPayload(body) as Record<string, unknown>;
+    if (JSON.stringify(fallbackBody) === JSON.stringify(body)) throw error;
+    return telegramJsonRequest<T>(method, fallbackBody);
+  }
 }
 
 async function telegramMultipartRequest<T>(method: string, body: FormData): Promise<T> {
@@ -209,4 +236,3 @@ export function setMessageReaction(
     is_big: options.isBig ?? false,
   });
 }
-

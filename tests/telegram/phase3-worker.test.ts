@@ -79,7 +79,8 @@ describe("Telegram Phase 3 notification worker", () => {
     await processTelegramNotificationBatch(10, deps);
 
     const message = vi.mocked(deps.send).mock.calls[0]?.[1] ?? "";
-    expect(message).toContain("🍎 <b>GPT Plus</b>");
+    expect(message).toContain("<b>GPT Plus đã có hàng</b>");
+    expect(message).toContain("<tg-emoji emoji-id=");
     expect(message).toContain("<b>Thêm:</b> 2");
     expect(message).toContain("<b>Kho sẵn hiện tại:</b> 10");
   });
@@ -146,7 +147,7 @@ describe("Telegram Phase 3 notification worker", () => {
         parseMode: "HTML",
         replyMarkup: {
           inline_keyboard: [
-            [{ text: "🛒 Mua ngay", callback_data: "buy:gpt-plus", style: "success" }],
+            [{ text: "🛒 MUA NGAY", callback_data: "buy:gpt-plus", style: "success" }],
           ],
         },
       }),
@@ -170,7 +171,7 @@ describe("Telegram Phase 3 notification worker", () => {
         parseMode: "HTML",
         replyMarkup: {
           inline_keyboard: [
-            [{ text: "🛒 Mua ngay", callback_data: "buy:gpt-plus", style: "success" }],
+            [{ text: "🛒 MUA NGAY", callback_data: "buy:gpt-plus", style: "success" }],
           ],
         },
       }),
@@ -214,7 +215,7 @@ describe("Telegram Phase 3 notification worker", () => {
       expect.stringMatching(/DH202608150001[\s\S]*<code>buyer@example\.com<\/code>/),
       expect.objectContaining({
         parseMode: "HTML",
-        replyMarkup: { inline_keyboard: [[{ text: "🏠 Menu chính", callback_data: "menu" }]] },
+        replyMarkup: { inline_keyboard: [[{ text: "🏠 Trang chính", callback_data: "menu" }]] },
       }),
     );
     expect(JSON.stringify(vi.mocked(deps.send).mock.calls[0]?.[2])).not.toContain("order:");

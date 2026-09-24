@@ -86,7 +86,7 @@ describe("Telegram Phase 1 router", () => {
     expect(deps.sendMessage).toHaveBeenCalledTimes(2);
     expect(deps.sendMessage.mock.calls[0]?.[1]).toContain("ACC RE · DIGITAL SHOP");
     expect(deps.sendMessage.mock.calls[0]?.[2]?.replyMarkup).toMatchObject({
-      keyboard: [[{ text: "🛍 Xem sản phẩm" }, { text: "📦 Đơn của tui" }], [{ text: "💬 Hỗ trợ" }]],
+      keyboard: [[{ text: "🛍️ Sản phẩm" }, { text: "🧾 Đơn hàng" }], [{ text: "💬 Hỗ trợ khách hàng" }]],
       is_persistent: true,
     });
     const menu = deps.sendMessage.mock.calls[1]?.[2]?.replyMarkup as InlineKeyboardMarkup;
@@ -102,7 +102,7 @@ describe("Telegram Phase 1 router", () => {
     expect(deps.getActiveProducts).toHaveBeenCalledOnce();
     expect(deps.editReplyMarkup).toHaveBeenCalledWith(10, 20, {
       inline_keyboard: [[{
-        text: "🔄 Đang tải...",
+        text: "⏳ Đang xử lý...",
         callback_data: "noop",
         style: "primary",
       }]],

@@ -258,3 +258,4 @@ shutil.copyfile(OUTPUT_GIF, LEGACY_BANNER)
 
 shutil.rmtree(TEMP_DIR, ignore_errors=True)
 print("Done! Perfectly rendered 3D rotating icon.")
+

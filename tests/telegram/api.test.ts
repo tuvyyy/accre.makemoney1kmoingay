@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { sendTelegramPhoto, telegramRequest } from "@/lib/telegram/api";
+import { sendTelegramMessage, sendTelegramPhoto, telegramRequest } from "@/lib/telegram/api";
 
 describe("Telegram API client", () => {
   const previousToken = process.env.TELEGRAM_BOT_TOKEN;
@@ -55,5 +55,44 @@ describe("Telegram API client", () => {
     vi.stubGlobal("fetch", fetchMock);
     await sendTelegramPhoto(10, Buffer.from("png"), "Thanh toán", { replyMarkup: { inline_keyboard: [] } });
     expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("retries with standard emoji when custom emoji are unavailable", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        ok: false,
+        error_code: 400,
+        description: "Bad Request: custom emoji can't be used by this bot",
+      }), { status: 400 }))
+      .mockImplementationOnce(async (_url: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as {
+          text: string;
+          reply_markup: { inline_keyboard: Array<Array<Record<string, unknown>>> };
+        };
+        expect(body.text).toBe("✨ Sản phẩm");
+        expect(body.reply_markup.inline_keyboard[0]?.[0]).not.toHaveProperty("icon_custom_emoji_id");
+        return new Response(JSON.stringify({
+          ok: true,
+          result: { message_id: 3, chat: { id: 10 } },
+        }), { status: 200 });
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await sendTelegramMessage(
+      10,
+      '<tg-emoji emoji-id="5201873494798776013">✨</tg-emoji> Sản phẩm',
+      {
+        parseMode: "HTML",
+        replyMarkup: {
+          inline_keyboard: [[{
+            text: "Sản phẩm",
+            callback_data: "products",
+            icon_custom_emoji_id: "5201873494798776013",
+          }]],
+        },
+      },
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

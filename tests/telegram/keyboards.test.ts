@@ -11,9 +11,9 @@ import { supportMessage } from "@/lib/telegram/messages";
 describe("Telegram main menu", () => {
   it("contains only products, orders and support", () => {
     expect(mainMenuKeyboard("https://example.com/products").inline_keyboard.flat()).toEqual([
-      { text: "🛍 Xem sản phẩm", callback_data: "products" },
-      { text: "📦 Đơn của tui", callback_data: "orders" },
-      { text: "💬 Hỗ trợ", callback_data: "support" },
+      { text: "🛍️ Sản phẩm", callback_data: "products" },
+      { text: "🧾 Đơn hàng", callback_data: "orders" },
+      { text: "💬 Hỗ trợ khách hàng", callback_data: "support" },
     ]);
   });
 });
@@ -21,7 +21,7 @@ describe("Telegram main menu", () => {
 describe("Telegram persistent quick menu", () => {
   it("matches the three actions from the inline main menu", () => {
     expect(persistentMenuKeyboard()).toMatchObject({
-      keyboard: [[{ text: "🛍 Xem sản phẩm" }, { text: "📦 Đơn của tui" }], [{ text: "💬 Hỗ trợ" }]],
+      keyboard: [[{ text: "🛍️ Sản phẩm" }, { text: "🧾 Đơn hàng" }], [{ text: "💬 Hỗ trợ khách hàng" }]],
       resize_keyboard: true,
       is_persistent: true,
     });
@@ -31,7 +31,7 @@ describe("Telegram persistent quick menu", () => {
 describe("Telegram support", () => {
   it("links directly to the configured Telegram admin and contains no Zalo contact", () => {
     expect(supportKeyboard().inline_keyboard[0]?.[0]).toMatchObject({
-      text: "💬 Nhắn @tiuvvv",
+      text: "💬 Chat với @tiuvvv",
       url: "https://t.me/tiuvvv",
     });
     expect(supportMessage()).toContain("@tiuvvv");
@@ -46,7 +46,7 @@ describe("Telegram delivered order navigation", () => {
 
     expect(buttons).toHaveLength(1);
     expect(buttons.some((button) => "copy_text" in button)).toBe(false);
-    expect(buttons.map((button) => button.text)).toEqual(["🏠 Menu chính"]);
+    expect(buttons.map((button) => button.text)).toEqual(["🏠 Trang chính"]);
     expect(buttons.map((button) => button.callback_data)).toEqual(["menu"]);
   });
 });
