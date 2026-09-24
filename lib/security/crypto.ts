@@ -89,3 +89,25 @@ export function encryptServerSecret(secret: string) {
 export function decryptServerSecret(value: EncryptedValue) {
   return decryptBytes(value, deliveryKey(value.keyVersion)).toString("utf8");
 }
+
+function otpKey(version: number) {
+  const envKey = process.env[`OTP_ENCRYPTION_KEY_V${version}`] || process.env.OTP_ENCRYPTION_KEY_V1;
+  if (!envKey) {
+    throw new Error(`OTP encryption key version ${version} is unavailable`);
+  }
+  return decodeAesKey(envKey, `OTP_ENCRYPTION_KEY_V${version}`);
+}
+
+export function encryptTotpSecret(secret: string, keyVersion = 1): EncryptedValue {
+  return encryptBytes(Buffer.from(secret, "utf8"), otpKey(keyVersion), keyVersion);
+}
+
+export function decryptTotpSecret(value: EncryptedValue): string {
+  return decryptBytes(value, otpKey(value.keyVersion)).toString("utf8");
+}
+
+export function privacyHash(value: string | null | undefined): string | null {
+  if (!value) return null;
+  return createHash("sha256").update(value).digest("hex");
+}
+
