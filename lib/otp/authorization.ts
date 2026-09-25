@@ -400,6 +400,6 @@ export async function requestPublicOtp(input: {
   return {
     ok: true,
     code: generated.code,
-    secondsRemaining: generated.secondsRemaining,
+    secondsRemaining: 30,
   };
 }

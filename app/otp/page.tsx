@@ -20,6 +20,7 @@ export default function PublicOtpLookupPage() {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState<string | null>(null);
   const [secondsRemaining, setSecondsRemaining] = useState<number>(0);
+  const [codeTimestamp, setCodeTimestamp] = useState<number>(0);
   const [cooldownRemaining, setCooldownRemaining] = useState<number>(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,22 +48,29 @@ export default function PublicOtpLookupPage() {
     document.documentElement.classList.toggle("dark", next === "dark");
   };
 
-  // Countdown timer effect for OTP code validity (counts down to 0 and stops)
+  // Countdown timer effect for OTP code validity (strictly counts down from 30s to 0s based on timestamp, then stops)
   useEffect(() => {
-    if (secondsRemaining <= 0) return;
+    if (codeTimestamp === 0) return;
+
+    const calculateRemaining = () => {
+      const elapsedSeconds = Math.floor((Date.now() - codeTimestamp) / 1000);
+      const remaining = Math.max(0, 30 - elapsedSeconds);
+      setSecondsRemaining(remaining);
+      return remaining;
+    };
+
+    const initial = calculateRemaining();
+    if (initial <= 0) return;
 
     const timer = setInterval(() => {
-      setSecondsRemaining((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+      const remaining = calculateRemaining();
+      if (remaining <= 0) {
+        clearInterval(timer);
+      }
+    }, 500);
 
     return () => clearInterval(timer);
-  }, [secondsRemaining]);
+  }, [codeTimestamp]);
 
   // Anti-spam button cooldown timer (5s)
   useEffect(() => {
@@ -107,6 +115,7 @@ export default function PublicOtpLookupPage() {
       if (!res.ok) {
         setCode(null);
         setSecondsRemaining(0);
+        setCodeTimestamp(0);
         if (res.status === 429) {
           const waitSec = Number(data.retryAfter) || 5;
           if (waitSec <= 10) {
@@ -120,11 +129,14 @@ export default function PublicOtpLookupPage() {
       }
 
       setCode(data.code);
-      setSecondsRemaining(Number(data.secondsRemaining) || 30);
+      setSecondsRemaining(30);
+      setCodeTimestamp(Date.now());
       setLastRequestedEmail(emailToUse);
       setCooldownRemaining(5);
     } catch {
       setCode(null);
+      setSecondsRemaining(0);
+      setCodeTimestamp(0);
       setError("Lỗi kết nối máy chủ.");
     } finally {
       setLoading(false);
