@@ -1,0 +1,832 @@
+"use client";
+
+import { useState, useEffect, useCallback, Suspense } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import {
+  KeyRound,
+  Search,
+  Plus,
+  UploadCloud,
+  CheckCircle2,
+  AlertCircle,
+  XCircle,
+  MoreVertical,
+  Edit2,
+  Trash2,
+  X,
+  RefreshCw,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
+import { getAdminCsrfToken } from "@/lib/client/csrf";
+import { AdminOtpTabs } from "@/components/admin/AdminOtpTabs";
+
+type AccountItem = {
+  id: string;
+  email: string;
+  normalized_email?: string;
+  label: string | null;
+  external_id: string | null;
+  status: "ACTIVE" | "DISABLED" | "DEAD";
+  totp_configured: boolean;
+  totp_algorithm: string;
+  totp_digits: number;
+  totp_period: number;
+  created_at: string;
+  updated_at: string;
+  last_otp_request_at: string | null;
+  total_otp_requests: number;
+};
+
+export default function AdminOtpAccountsPageWrapper() {
+  return (
+    <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Đang tải danh sách tài khoản...</div>}>
+      <AdminOtpAccountsPage />
+    </Suspense>
+  );
+}
+
+function AdminOtpAccountsPage() {
+  const searchParams = useSearchParams();
+  const [accounts, setAccounts] = useState<AccountItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [loading, setLoading] = useState(true);
+
+  // Active action menu row id
+  const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
+
+  // Modals state
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [editingAccount, setEditingAccount] = useState<AccountItem | null>(null);
+  const [updatingTotpAccount, setUpdatingTotpAccount] = useState<AccountItem | null>(null);
+  const [deletingAccount, setDeletingAccount] = useState<AccountItem | null>(null);
+
+  // Add form fields
+  const [addEmail, setAddEmail] = useState("");
+  const [addLabel, setAddLabel] = useState("");
+  const [addExternalId, setAddExternalId] = useState("");
+  const [addTotpSecret, setAddTotpSecret] = useState("");
+  const [addStatus, setAddStatus] = useState<"ACTIVE" | "DISABLED" | "DEAD">("ACTIVE");
+  const [addLoading, setAddLoading] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
+
+  // Edit form fields
+  const [editLabel, setEditLabel] = useState("");
+  const [editExternalId, setEditExternalId] = useState("");
+  const [editStatus, setEditStatus] = useState<"ACTIVE" | "DISABLED" | "DEAD">("ACTIVE");
+  const [editLoading, setEditLoading] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+
+  // Update TOTP form fields
+  const [newTotpInput, setNewTotpInput] = useState("");
+  const [totpLoading, setTotpLoading] = useState(false);
+  const [totpError, setTotpError] = useState<string | null>(null);
+
+  // Check URL query action=add on initial mount
+  useEffect(() => {
+    if (searchParams.get("action") === "add") {
+      setShowAddModal(true);
+    }
+  }, [searchParams]);
+
+  // Close contextual menu when clicking outside
+  useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (!target.closest(".contextual-menu-container")) {
+        setActiveMenuId(null);
+      }
+    };
+    window.addEventListener("click", handleOutsideClick);
+    return () => window.removeEventListener("click", handleOutsideClick);
+  }, []);
+
+  const fetchAccounts = useCallback(async () => {
+    setLoading(true);
+    try {
+      const q = new URLSearchParams({
+        page: String(page),
+        pageSize: String(pageSize),
+        status: statusFilter,
+        search,
+      });
+      const res = await fetch(`/api/admin/otp/accounts?${q.toString()}`);
+      const data = await res.json();
+      if (res.ok) {
+        setAccounts(data.items || []);
+        setTotal(data.total || 0);
+      }
+    } catch (err) {
+      console.error("Failed to load accounts:", err);
+    } finally {
+      setLoading(false);
+    }
+  }, [page, pageSize, search, statusFilter]);
+
+  useEffect(() => {
+    fetchAccounts();
+  }, [fetchAccounts]);
+
+  // Handle Add Account
+  const handleAddSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAddLoading(true);
+    setAddError(null);
+
+    try {
+      const csrfToken = getAdminCsrfToken();
+      const res = await fetch("/api/admin/otp/accounts", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-csrf-token": csrfToken,
+        },
+        body: JSON.stringify({
+          email: addEmail.trim(),
+          label: addLabel.trim() || null,
+          externalId: addExternalId.trim() || null,
+          totpInput: addTotpSecret.trim(),
+          status: addStatus,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || "Không thể tạo tài khoản");
+      }
+
+      setShowAddModal(false);
+      setAddEmail("");
+      setAddLabel("");
+      setAddExternalId("");
+      setAddTotpSecret("");
+      setAddStatus("ACTIVE");
+      fetchAccounts();
+    } catch (err) {
+      setAddError(err instanceof Error ? err.message : "Đã có lỗi xảy ra");
+    } finally {
+      setAddLoading(false);
+    }
+  };
+
+  // Handle Edit Account
+  const openEditModal = (acc: AccountItem) => {
+    setEditingAccount(acc);
+    setEditLabel(acc.label || "");
+    setEditExternalId(acc.external_id || "");
+    setEditStatus(acc.status);
+    setEditError(null);
+    setActiveMenuId(null);
+  };
+
+  const handleEditSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingAccount) return;
+    setEditLoading(true);
+    setEditError(null);
+
+    try {
+      const csrfToken = getAdminCsrfToken();
+      const res = await fetch(`/api/admin/otp/accounts/${editingAccount.id}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "x-csrf-token": csrfToken,
+        },
+        body: JSON.stringify({
+          label: editLabel.trim() || null,
+          externalId: editExternalId.trim() || null,
+          status: editStatus,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || "Không thể cập nhật tài khoản");
+      }
+
+      setEditingAccount(null);
+      fetchAccounts();
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : "Đã có lỗi xảy ra");
+    } finally {
+      setEditLoading(false);
+    }
+  };
+
+  // Handle Quick Status Change
+  const handleQuickStatusChange = async (acc: AccountItem, newStatus: "ACTIVE" | "DISABLED" | "DEAD") => {
+    setActiveMenuId(null);
+    try {
+      const csrfToken = getAdminCsrfToken();
+      const res = await fetch(`/api/admin/otp/accounts/${acc.id}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "x-csrf-token": csrfToken,
+        },
+        body: JSON.stringify({ status: newStatus }),
+      });
+      if (res.ok) {
+        fetchAccounts();
+      }
+    } catch (err) {
+      console.error("Status update error:", err);
+    }
+  };
+
+  // Handle Update TOTP
+  const openTotpModal = (acc: AccountItem) => {
+    setUpdatingTotpAccount(acc);
+    setNewTotpInput("");
+    setTotpError(null);
+    setActiveMenuId(null);
+  };
+
+  const handleTotpSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!updatingTotpAccount) return;
+    setTotpLoading(true);
+    setTotpError(null);
+
+    try {
+      const csrfToken = getAdminCsrfToken();
+      const res = await fetch(`/api/admin/otp/accounts/${updatingTotpAccount.id}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "x-csrf-token": csrfToken,
+        },
+        body: JSON.stringify({
+          newTotpInput: newTotpInput.trim(),
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || "Không thể cập nhật TOTP secret");
+      }
+
+      setUpdatingTotpAccount(null);
+      setNewTotpInput("");
+      fetchAccounts();
+    } catch (err) {
+      setTotpError(err instanceof Error ? err.message : "Đã có lỗi xảy ra");
+    } finally {
+      setTotpLoading(false);
+    }
+  };
+
+  // Handle Delete Account
+  const handleDeleteAccount = async () => {
+    if (!deletingAccount) return;
+    try {
+      const csrfToken = getAdminCsrfToken();
+      const res = await fetch(`/api/admin/otp/accounts/${deletingAccount.id}`, {
+        method: "DELETE",
+        headers: { "x-csrf-token": csrfToken },
+      });
+      if (res.ok) {
+        setDeletingAccount(null);
+        fetchAccounts();
+      }
+    } catch (err) {
+      console.error("Delete account error:", err);
+    }
+  };
+
+  const totalPages = Math.ceil(total / pageSize) || 1;
+
+  return (
+    <div>
+      <AdminOtpTabs />
+
+      <div className="space-y-4">
+        {/* Header & Main Actions */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">Danh Sách Tài Khoản OTP</h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Tổng số {total.toLocaleString()} tài khoản có trong hệ thống
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/admin/otp/import"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition shadow-2xs"
+            >
+              <UploadCloud className="w-3.5 h-3.5" />
+              <span>Import CSV</span>
+            </Link>
+            <button
+              onClick={() => setShowAddModal(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition shadow-2xs cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Thêm tài khoản</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Filter & Search Bar */}
+        <div className="flex flex-col sm:flex-row gap-2 sm:items-center sm:justify-between bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
+          <div className="relative flex-1 max-w-sm">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Tìm theo email, nhãn, ID..."
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition"
+            />
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1 bg-slate-50 p-1 rounded-lg border border-slate-200 text-xs">
+              {(["ALL", "ACTIVE", "DISABLED", "DEAD"] as const).map((st) => (
+                <button
+                  key={st}
+                  onClick={() => {
+                    setStatusFilter(st);
+                    setPage(1);
+                  }}
+                  className={`px-2.5 py-1 rounded-md font-medium text-[11px] transition cursor-pointer ${
+                    statusFilter === st
+                      ? "bg-white text-slate-900 shadow-2xs font-semibold"
+                      : "text-slate-500 hover:text-slate-900"
+                  }`}
+                >
+                  {st === "ALL" ? "Tất cả" : st}
+                </button>
+              ))}
+            </div>
+
+            <button
+              onClick={() => fetchAccounts()}
+              disabled={loading}
+              title="Tải lại"
+              className="p-1.5 text-slate-500 hover:text-slate-900 border border-slate-200 rounded-lg hover:bg-slate-50 transition cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+            </button>
+          </div>
+        </div>
+
+        {/* Accounts Table */}
+        <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50/70 text-slate-500 border-b border-slate-200 text-[11px] uppercase tracking-wider">
+                <tr>
+                  <th className="py-2.5 px-4">Tài khoản (Email)</th>
+                  <th className="py-2.5 px-4">Nhãn (Label)</th>
+                  <th className="py-2.5 px-4">Trạng thái</th>
+                  <th className="py-2.5 px-4">Mã hóa TOTP</th>
+                  <th className="py-2.5 px-4">Lượt lấy OTP</th>
+                  <th className="py-2.5 px-4">Lần lấy gần nhất</th>
+                  <th className="py-2.5 px-4 text-right">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {loading && accounts.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-12 text-center text-slate-400">
+                      <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-slate-400" />
+                      <span>Đang tải danh sách...</span>
+                    </td>
+                  </tr>
+                ) : accounts.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-12 text-center text-slate-400">
+                      Không tìm thấy tài khoản nào phù hợp
+                    </td>
+                  </tr>
+                ) : (
+                  accounts.map((acc) => {
+                    const isMenuOpen = activeMenuId === acc.id;
+                    return (
+                      <tr key={acc.id} className="hover:bg-slate-50/50">
+                        <td className="py-3 px-4 font-mono font-medium text-slate-900">
+                          {acc.email}
+                        </td>
+                        <td className="py-3 px-4 text-slate-600">
+                          {acc.label ? (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] bg-slate-100 text-slate-700">
+                              {acc.label}
+                            </span>
+                          ) : (
+                            <span className="text-slate-300">—</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4">
+                          {acc.status === "ACTIVE" && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/50">
+                              <CheckCircle2 className="w-3 h-3" />
+                              ACTIVE
+                            </span>
+                          )}
+                          {acc.status === "DISABLED" && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200/50">
+                              <AlertCircle className="w-3 h-3" />
+                              DISABLED
+                            </span>
+                          )}
+                          {acc.status === "DEAD" && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200/50">
+                              <XCircle className="w-3 h-3" />
+                              DEAD
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-slate-500 font-mono text-[11px]">
+                          {acc.totp_configured ? (
+                            <span className="text-emerald-700 font-semibold text-[10px] bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                              AES-256-GCM
+                            </span>
+                          ) : (
+                            <span className="text-rose-500">Chưa cấu hình</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-slate-600 font-semibold text-[11px]">
+                          {acc.total_otp_requests.toLocaleString()}
+                        </td>
+                        <td className="py-3 px-4 text-slate-500 text-[11px]">
+                          {acc.last_otp_request_at
+                            ? new Date(acc.last_otp_request_at).toLocaleString("vi-VN")
+                            : "—"}
+                        </td>
+                        <td className="py-3 px-4 text-right relative contextual-menu-container">
+                          <button
+                            onClick={() => setActiveMenuId(isMenuOpen ? null : acc.id)}
+                            className="p-1 text-slate-400 hover:text-slate-900 rounded hover:bg-slate-100 transition cursor-pointer"
+                          >
+                            <MoreVertical className="w-4 h-4" />
+                          </button>
+
+                          {isMenuOpen && (
+                            <div className="absolute right-4 top-10 w-44 bg-white border border-slate-200 rounded-lg shadow-lg z-20 py-1 text-left text-xs">
+                              <button
+                                onClick={() => openEditModal(acc)}
+                                className="w-full px-3 py-1.5 flex items-center gap-2 text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+                              >
+                                <Edit2 className="w-3.5 h-3.5 text-slate-400" />
+                                <span>Sửa thông tin</span>
+                              </button>
+                              <button
+                                onClick={() => openTotpModal(acc)}
+                                className="w-full px-3 py-1.5 flex items-center gap-2 text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+                              >
+                                <KeyRound className="w-3.5 h-3.5 text-slate-400" />
+                                <span>Đổi mã TOTP Secret</span>
+                              </button>
+                              <div className="border-t border-slate-100 my-1" />
+                              <div className="px-3 py-1 text-[10px] font-semibold text-slate-400 uppercase">
+                                Trạng thái
+                              </div>
+                              <button
+                                onClick={() => handleQuickStatusChange(acc, "ACTIVE")}
+                                className="w-full px-3 py-1 text-emerald-700 hover:bg-emerald-50 transition flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <CheckCircle2 className="w-3 h-3" />
+                                <span>Kích hoạt (ACTIVE)</span>
+                              </button>
+                              <button
+                                onClick={() => handleQuickStatusChange(acc, "DISABLED")}
+                                className="w-full px-3 py-1 text-amber-700 hover:bg-amber-50 transition flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <AlertCircle className="w-3 h-3" />
+                                <span>Tạm dừng (DISABLED)</span>
+                              </button>
+                              <button
+                                onClick={() => handleQuickStatusChange(acc, "DEAD")}
+                                className="w-full px-3 py-1 text-rose-700 hover:bg-rose-50 transition flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <XCircle className="w-3 h-3" />
+                                <span>Báo hỏng (DEAD)</span>
+                              </button>
+                              <div className="border-t border-slate-100 my-1" />
+                              <button
+                                onClick={() => {
+                                  setActiveMenuId(null);
+                                  setDeletingAccount(acc);
+                                }}
+                                className="w-full px-3 py-1.5 flex items-center gap-2 text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5 text-rose-500" />
+                                <span>Xóa tài khoản</span>
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Pagination Bar */}
+          <div className="p-3 border-t border-slate-200 bg-slate-50/50 flex items-center justify-between text-xs text-slate-500">
+            <div>
+              Trang <span className="font-semibold text-slate-900">{page}</span> / {totalPages}
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page <= 1}
+                className="p-1 rounded border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page >= totalPages}
+                className="p-1 rounded border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* MODAL: ADD ACCOUNT */}
+        {showAddModal && (
+          <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+            <div className="bg-white rounded-xl max-w-md w-full p-5 shadow-xl space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 className="font-bold text-slate-900 text-sm">Thêm Tài Khoản Mới</h3>
+                <button onClick={() => setShowAddModal(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {addError && (
+                <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg text-xs">
+                  {addError}
+                </div>
+              )}
+
+              <form onSubmit={handleAddSubmit} className="space-y-3 text-xs">
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">Email tài khoản *</label>
+                  <input
+                    type="email"
+                    required
+                    placeholder="vd: client@icloud.com"
+                    value={addEmail}
+                    onChange={(e) => setAddEmail(e.target.value)}
+                    className="w-full px-3 py-1.5 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-slate-900"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">
+                    TOTP Secret hoặc URI otpauth:// *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Mã Base32 hoặc URI otpauth://..."
+                    value={addTotpSecret}
+                    onChange={(e) => setAddTotpSecret(e.target.value)}
+                    className="w-full px-3 py-1.5 font-mono border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-slate-900"
+                  />
+                  <span className="text-[10px] text-slate-400 mt-0.5 block">
+                    Được mã hóa tức thì bằng AES-256-GCM trên server.
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-slate-600 font-semibold mb-1">Nhãn / Phân loại</label>
+                    <input
+                      type="text"
+                      placeholder="vd: Mail iCloud US"
+                      value={addLabel}
+                      onChange={(e) => setAddLabel(e.target.value)}
+                      className="w-full px-3 py-1.5 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-600 font-semibold mb-1">Trạng thái</label>
+                    <select
+                      value={addStatus}
+                      onChange={(e) => setAddStatus(e.target.value as "ACTIVE" | "DISABLED" | "DEAD")}
+                      className="w-full px-3 py-1.5 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-slate-900 bg-white"
+                    >
+                      <option value="ACTIVE">ACTIVE</option>
+                      <option value="DISABLED">DISABLED</option>
+                      <option value="DEAD">DEAD</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddModal(false)}
+                    className="px-3 py-1.5 text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50 transition cursor-pointer"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={addLoading}
+                    className="px-4 py-1.5 bg-slate-900 text-white font-semibold rounded-lg hover:bg-slate-800 disabled:opacity-50 transition cursor-pointer"
+                  >
+                    {addLoading ? "Đang lưu..." : "Tạo tài khoản"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* MODAL: EDIT ACCOUNT */}
+        {editingAccount && (
+          <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+            <div className="bg-white rounded-xl max-w-md w-full p-5 shadow-xl space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 className="font-bold text-slate-900 text-sm">Chỉnh Sửa Tài Khoản</h3>
+                <button onClick={() => setEditingAccount(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {editError && (
+                <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg text-xs">
+                  {editError}
+                </div>
+              )}
+
+              <form onSubmit={handleEditSubmit} className="space-y-3 text-xs">
+                <div>
+                  <label className="block text-slate-400 font-semibold mb-1">Email</label>
+                  <input
+                    type="email"
+                    disabled
+                    value={editingAccount.email}
+                    className="w-full px-3 py-1.5 bg-slate-100 border border-slate-200 rounded-lg text-slate-500 font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">Nhãn / Phân loại</label>
+                  <input
+                    type="text"
+                    placeholder="vd: iCloud US, Kho 1..."
+                    value={editLabel}
+                    onChange={(e) => setEditLabel(e.target.value)}
+                    className="w-full px-3 py-1.5 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-slate-900"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">Mã tham chiếu (External ID)</label>
+                  <input
+                    type="text"
+                    placeholder="Mã đơn hàng, mã nguồn..."
+                    value={editExternalId}
+                    onChange={(e) => setEditExternalId(e.target.value)}
+                    className="w-full px-3 py-1.5 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-slate-900"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">Trạng thái</label>
+                  <select
+                    value={editStatus}
+                    onChange={(e) => setEditStatus(e.target.value as "ACTIVE" | "DISABLED" | "DEAD")}
+                    className="w-full px-3 py-1.5 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-slate-900 bg-white"
+                  >
+                    <option value="ACTIVE">ACTIVE</option>
+                    <option value="DISABLED">DISABLED</option>
+                    <option value="DEAD">DEAD</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setEditingAccount(null)}
+                    className="px-3 py-1.5 text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50 transition cursor-pointer"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={editLoading}
+                    className="px-4 py-1.5 bg-slate-900 text-white font-semibold rounded-lg hover:bg-slate-800 disabled:opacity-50 transition cursor-pointer"
+                  >
+                    {editLoading ? "Đang lưu..." : "Lưu thay đổi"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* MODAL: UPDATE TOTP SECRET */}
+        {updatingTotpAccount && (
+          <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+            <div className="bg-white rounded-xl max-w-md w-full p-5 shadow-xl space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 className="font-bold text-slate-900 text-sm">Cập Nhật TOTP Secret</h3>
+                <button onClick={() => setUpdatingTotpAccount(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <p className="text-xs text-slate-500">
+                Nhập secret mới cho tài khoản: <strong className="text-slate-900">{updatingTotpAccount.email}</strong>
+              </p>
+
+              {totpError && (
+                <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg text-xs">
+                  {totpError}
+                </div>
+              )}
+
+              <form onSubmit={handleTotpSubmit} className="space-y-3 text-xs">
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">Mã TOTP Secret mới *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Nhập Base32 hoặc chuỗi otpauth://..."
+                    value={newTotpInput}
+                    onChange={(e) => setNewTotpInput(e.target.value)}
+                    className="w-full px-3 py-1.5 font-mono border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-slate-900"
+                  />
+                  <span className="text-[10px] text-slate-400 mt-1 block">
+                    Khóa cũ sẽ bị ghi đè và mã hóa lại hoàn toàn trên máy chủ.
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setUpdatingTotpAccount(null)}
+                    className="px-3 py-1.5 text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50 transition cursor-pointer"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={totpLoading}
+                    className="px-4 py-1.5 bg-slate-900 text-white font-semibold rounded-lg hover:bg-slate-800 disabled:opacity-50 transition cursor-pointer"
+                  >
+                    {totpLoading ? "Đang cập nhật..." : "Cập nhật Secret"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* MODAL: DELETE CONFIRMATION */}
+        {deletingAccount && (
+          <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+            <div className="bg-white rounded-xl max-w-sm w-full p-5 shadow-xl space-y-4 text-center">
+              <div className="w-12 h-12 rounded-full bg-rose-100 flex items-center justify-center mx-auto text-rose-600">
+                <Trash2 className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="font-bold text-slate-900 text-sm">Xóa tài khoản này?</h3>
+                <p className="text-xs text-slate-500 mt-1">
+                  Bạn có chắc muốn xóa vĩnh viễn tài khoản <strong className="text-slate-900">{deletingAccount.email}</strong> khỏi hệ thống? Khách hàng sẽ không thể lấy mã OTP cho tài khoản này nữa.
+                </p>
+              </div>
+
+              <div className="flex items-center justify-center gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setDeletingAccount(null)}
+                  className="px-3 py-1.5 text-xs text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50 transition cursor-pointer"
+                >
+                  Hủy bỏ
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDeleteAccount}
+                  className="px-4 py-1.5 text-xs bg-rose-600 text-white font-semibold rounded-lg hover:bg-rose-700 transition cursor-pointer"
+                >
+                  Xác nhận xóa
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

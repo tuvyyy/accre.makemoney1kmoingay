@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Activity, BarChart3, Boxes, CreditCard, Gauge, LifeBuoy, ListChecks, Menu,
+  Activity, BarChart3, Boxes, CreditCard, Gauge, KeyRound, LifeBuoy, ListChecks, Menu,
   Plug, ReceiptText, Send, Settings, ShieldCheck, TicketPercent, Users, WalletCards, X,
 } from "lucide-react";
 import Link from "next/link";
@@ -22,6 +22,7 @@ const navigation: ReadonlyArray<{
   permission: AdminPermission;
 }> = [
   { href: "/admin", label: "Dashboard", icon: Gauge, permission: "dashboard.read" },
+  { href: "/admin/otp", label: "Quản lý 2FA OTP", icon: KeyRound, permission: "dashboard.read" },
   { href: "/admin/revenue", label: "Doanh thu", icon: BarChart3, permission: "finance.read" },
   { href: "/admin/orders", label: "Đơn hàng", icon: ReceiptText, permission: "orders.read" },
   { href: "/admin/users", label: "Người dùng", icon: Users, permission: "customers.read" },

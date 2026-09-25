@@ -7,6 +7,10 @@ export function csrfHeader(cookieName: "admin_csrf" | "customer_csrf"): Record<s
   return value ? { "x-csrf-token": decodeURIComponent(value) } : {};
 }
 
+export function getAdminCsrfToken(): string {
+  return csrfHeader("admin_csrf")["x-csrf-token"] ?? "";
+}
+
 export async function preauthCsrfHeader(signal?: AbortSignal): Promise<Record<string, string>> {
   const response = await fetch("/api/auth/csrf", { cache: "no-store", signal });
   const body = await response.json() as { token?: unknown };
