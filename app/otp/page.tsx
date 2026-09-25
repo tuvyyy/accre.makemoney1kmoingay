@@ -283,12 +283,32 @@ export default function PublicOtpLookupPage() {
                   <div className="bg-white dark:bg-[#162032] rounded-xl sm:rounded-2xl py-2.5 sm:py-3.5 px-2 sm:px-3 border border-slate-200/90 dark:border-slate-700/80 text-center select-all shadow-xs">
                     {code ? (
                       <>
-                        <div className="flex items-center justify-center gap-1 sm:gap-2 font-mono">
-                          <span className="text-xl sm:text-3xl font-bold tracking-normal sm:tracking-wider text-slate-900 dark:text-white">
+                        <div className="flex items-center justify-center gap-1 sm:gap-2 font-mono transition-colors duration-300">
+                          <span
+                            className={`text-xl sm:text-3xl font-bold tracking-normal sm:tracking-wider transition-colors duration-300 ${
+                              secondsRemaining > 0
+                                ? "text-emerald-600 dark:text-emerald-400"
+                                : "text-rose-600 dark:text-rose-400"
+                            }`}
+                          >
                             {code.slice(0, 3)}
                           </span>
-                          <span className="text-slate-300 dark:text-slate-600 font-bold text-lg sm:text-2xl">·</span>
-                          <span className="text-xl sm:text-3xl font-bold tracking-normal sm:tracking-wider text-slate-900 dark:text-white">
+                          <span
+                            className={`font-bold text-lg sm:text-2xl transition-colors duration-300 ${
+                              secondsRemaining > 0
+                                ? "text-emerald-300 dark:text-emerald-700"
+                                : "text-rose-300 dark:text-rose-700"
+                            }`}
+                          >
+                            ·
+                          </span>
+                          <span
+                            className={`text-xl sm:text-3xl font-bold tracking-normal sm:tracking-wider transition-colors duration-300 ${
+                              secondsRemaining > 0
+                                ? "text-emerald-600 dark:text-emerald-400"
+                                : "text-rose-600 dark:text-rose-400"
+                            }`}
+                          >
                             {code.slice(3, 6)}
                           </span>
                         </div>
@@ -307,8 +327,20 @@ export default function PublicOtpLookupPage() {
                               style={{ width: `${progressPercent}%` }}
                             />
                           </div>
-                          <div className="flex items-center justify-center gap-1 text-[11px] sm:text-sm font-mono text-slate-500 dark:text-slate-400">
-                            <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-400 dark:text-slate-500" />
+                          <div
+                            className={`flex items-center justify-center gap-1 text-[11px] sm:text-sm font-mono transition-colors duration-300 ${
+                              secondsRemaining > 0
+                                ? "text-slate-500 dark:text-slate-400"
+                                : "text-rose-600 dark:text-rose-400 font-semibold"
+                            }`}
+                          >
+                            <Clock
+                              className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${
+                                secondsRemaining > 0
+                                  ? "text-slate-400 dark:text-slate-500"
+                                  : "text-rose-500 dark:text-rose-400"
+                              }`}
+                            />
                             <span>{secondsRemaining > 0 ? `${secondsRemaining}s` : "Hết hạn"}</span>
                           </div>
                         </div>
