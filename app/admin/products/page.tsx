@@ -1,7 +1,8 @@
 import { AdminProductsWorkspace } from "@/components/admin/AdminProductsWorkspace";
 import { getAdminProductsPage } from "@/lib/db/admin-products";
 import { getProviders } from "@/lib/db/providers";
-import type { AdminProductListStatus } from "@/types/products";
+import type { AdminProductListResult, AdminProductListStatus } from "@/types/products";
+import type { Provider } from "@/types/providers";
 import { requireAdminPagePermission } from "@/lib/auth/admin-page";
 
 export const dynamic = "force-dynamic";
@@ -23,10 +24,28 @@ export default async function AdminProductsPage({
   const page = Math.max(1, Number.parseInt(params?.page ?? "1", 10) || 1);
   const providerCode = params?.provider && params.provider !== "ALL" ? params.provider.toUpperCase() : null;
   const query = params?.q?.slice(0, 120) ?? "";
-  const [initialData, providers] = await Promise.all([
-    getAdminProductsPage({ page, pageSize: 40, providerCode, view: "SHOP", status, query }),
-    getProviders(),
-  ]);
+
+  let initialData: AdminProductListResult;
+  let providers: Provider[] = [];
+
+  try {
+    const [fetchedData, fetchedProviders] = await Promise.all([
+      getAdminProductsPage({ page, pageSize: 40, providerCode, view: "SHOP", status, query }),
+      getProviders(),
+    ]);
+    initialData = fetchedData;
+    providers = fetchedProviders;
+  } catch (error) {
+    console.error("Failed to load admin products:", error);
+    initialData = {
+      items: [],
+      total: 0,
+      page,
+      pageSize: 40,
+      counts: { all: 0, active: 0, hidden: 0, outOfStock: 0, attention: 0 },
+    };
+  }
+
 
   return <AdminProductsWorkspace
     initialProvider={params?.provider ?? "ALL"}

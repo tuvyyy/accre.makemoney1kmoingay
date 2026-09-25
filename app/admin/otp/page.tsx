@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { getDashboardMetrics } from "@/lib/otp/dashboard-service";
+import { getDashboardMetrics, type DashboardMetrics } from "@/lib/otp/dashboard-service";
 import { AdminOtpTabs } from "@/components/admin/AdminOtpTabs";
+import { requireAdminPagePermission } from "@/lib/auth/admin-page";
 import {
   KeyRound,
   CheckCircle2,
@@ -17,7 +18,23 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function AdminOtpDashboardPage() {
-  const metrics = await getDashboardMetrics();
+  await requireAdminPagePermission("dashboard.read");
+
+  let metrics: DashboardMetrics;
+  try {
+    metrics = await getDashboardMetrics();
+  } catch (error) {
+    console.error("Failed to load OTP dashboard metrics:", error);
+    metrics = {
+      totalAccounts: 0,
+      activeAccounts: 0,
+      disabledAccounts: 0,
+      deadAccounts: 0,
+      otpRequestsToday: 0,
+      failedRequestsToday: 0,
+      recentRequests: [],
+    };
+  }
 
   const statCards = [
     {

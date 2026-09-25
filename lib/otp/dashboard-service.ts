@@ -80,15 +80,25 @@ export async function getDashboardMetrics(): Promise<DashboardMetrics> {
       deadAccounts: Number(accountCounts?.dead ?? 0),
       otpRequestsToday: Number(requestCounts?.total_today ?? 0),
       failedRequestsToday: Number(requestCounts?.failed_today ?? 0),
-      recentRequests: recentLogs.map((log) => ({
-        id: log.id,
-        email: log.email || "—",
-        eventType: log.event_type,
-        outcome: log.outcome,
-        reason: log.reason,
-        createdAt: log.created_at.toISOString(),
-        ipHash: log.ip_hash ? `${log.ip_hash.substring(0, 8)}...` : "—",
-      })),
+      recentRequests: recentLogs.map((log) => {
+        let createdAtStr = new Date().toISOString();
+        try {
+          if (log.created_at) {
+            createdAtStr = new Date(log.created_at as unknown as string | number | Date).toISOString();
+          }
+        } catch {
+          // fallback to now
+        }
+        return {
+          id: log.id,
+          email: log.email || "—",
+          eventType: log.event_type,
+          outcome: log.outcome,
+          reason: log.reason,
+          createdAt: createdAtStr,
+          ipHash: log.ip_hash ? `${log.ip_hash.substring(0, 8)}...` : "—",
+        };
+      }),
     };
   });
 }
