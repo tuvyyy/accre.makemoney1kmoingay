@@ -205,7 +205,7 @@ export function normalizeEmail(email: string): string {
 
 export type PublicOtpResult =
   | { ok: true; code: string; secondsRemaining: number }
-  | { ok: false; error: string; message: string; status: number };
+  | { ok: false; error: string; message: string; status: number; retryAfter?: number };
 
 export async function requestPublicOtp(input: {
   rawEmail: unknown;
@@ -269,6 +269,7 @@ export async function requestPublicOtp(input: {
       ok: false,
       error: "RATE_LIMITED",
       message: rateLimitCheck.reason || "Yêu cầu quá nhanh, vui lòng thử lại sau.",
+      retryAfter: rateLimitCheck.retryAfter,
       status: 429,
     };
   }

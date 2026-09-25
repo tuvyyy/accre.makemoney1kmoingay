@@ -39,6 +39,7 @@ export async function POST(request: Request) {
         ok: false,
         error: result.error,
         message: result.message,
+        retryAfter: result.retryAfter,
       },
       {
         status: result.status,

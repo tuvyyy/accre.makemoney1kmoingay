@@ -18,6 +18,7 @@ export default function PublicOtpLookupPage() {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState<string | null>(null);
   const [secondsRemaining, setSecondsRemaining] = useState<number>(0);
+  const [cooldownRemaining, setCooldownRemaining] = useState<number>(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -44,7 +45,7 @@ export default function PublicOtpLookupPage() {
     document.documentElement.classList.toggle("dark", next === "dark");
   };
 
-  // Countdown timer effect
+  // Countdown timer effect for OTP code validity (30s)
   useEffect(() => {
     if (secondsRemaining <= 0) return;
 
@@ -61,7 +62,25 @@ export default function PublicOtpLookupPage() {
     return () => clearInterval(timer);
   }, [secondsRemaining]);
 
+  // Anti-spam button cooldown timer (5s)
+  useEffect(() => {
+    if (cooldownRemaining <= 0) return;
+
+    const timer = setInterval(() => {
+      setCooldownRemaining((prev) => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [cooldownRemaining]);
+
   const fetchOtp = async (targetEmail?: string) => {
+    if (cooldownRemaining > 0) return;
     const emailToUse = (targetEmail ?? email).trim();
     if (!emailToUse) {
       setError("Vui lòng nhập email.");
@@ -86,13 +105,21 @@ export default function PublicOtpLookupPage() {
       if (!res.ok) {
         setCode(null);
         setSecondsRemaining(0);
-        setError(data.message || "Không tìm thấy mã cho email này.");
+        if (res.status === 429) {
+          const waitSec = Number(data.retryAfter) || 5;
+          setCooldownRemaining(waitSec);
+          setError(data.message || `Vui lòng đợi ${waitSec} giây trước khi yêu cầu mã tiếp.`);
+        } else {
+          setError(data.message || "Không tìm thấy mã cho email này.");
+        }
         return;
       }
 
       setCode(data.code);
       setSecondsRemaining(data.secondsRemaining || 30);
       setLastRequestedEmail(emailToUse);
+      // Start 5s debounce on button to avoid accidental double-clicks
+      setCooldownRemaining(5);
     } catch {
       setCode(null);
       setError("Lỗi kết nối máy chủ.");
@@ -182,10 +209,10 @@ export default function PublicOtpLookupPage() {
                   {error && (
                     <div
                       role="alert"
-                      className="p-2 sm:p-3 rounded-lg sm:rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/70 text-rose-700 dark:text-rose-300 text-[11px] sm:text-sm flex items-center gap-1.5"
+                      className="p-2 sm:p-2.5 rounded-lg sm:rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/70 text-rose-700 dark:text-rose-300 text-[11px] sm:text-xs flex items-start gap-1.5"
                     >
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-500" />
-                      <span className="flex-1 truncate">{error}</span>
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-500 mt-0.5" />
+                      <span className="flex-1 leading-snug break-words">{error}</span>
                     </div>
                   )}
 
@@ -221,10 +248,15 @@ export default function PublicOtpLookupPage() {
                   <button
                     type="button"
                     onClick={() => fetchOtp()}
-                    disabled={loading || !email.trim()}
+                    disabled={loading || !email.trim() || cooldownRemaining > 0}
                     className="w-full h-11 sm:h-12 bg-slate-950 dark:bg-white hover:bg-slate-800 dark:hover:bg-slate-200 active:scale-[0.99] disabled:bg-slate-100 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-600 text-white dark:text-slate-950 font-semibold text-xs sm:text-base rounded-xl transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer disabled:cursor-not-allowed shadow-xs"
                   >
-                    {loading ? (
+                    {cooldownRemaining > 0 ? (
+                      <>
+                        <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-400 dark:text-slate-500" />
+                        <span>Đợi ({cooldownRemaining}s)</span>
+                      </>
+                    ) : loading ? (
                       <>
                         <RefreshCw className="w-3.5 h-3.5 sm:w-4 sm:h-4 animate-spin text-slate-400 dark:text-slate-600" />
                         <span>Đang lấy...</span>
