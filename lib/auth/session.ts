@@ -15,8 +15,8 @@ const ADMIN_CSRF_COOKIE = "admin_csrf";
 const CUSTOMER_CSRF_COOKIE = "customer_csrf";
 const PREAUTH_CSRF_COOKIE = "preauth_csrf";
 
-const IDLE_SECONDS = 15 * 60;
-const ABSOLUTE_SECONDS = 8 * 60 * 60;
+const IDLE_SECONDS = 2 * 60 * 60;
+const ABSOLUTE_SECONDS = 12 * 60 * 60;
 const REAUTH_SECONDS = 10 * 60;
 
 type SessionKind = "admin" | "customer";
@@ -56,8 +56,8 @@ export async function createAdminSession(
       expires_at, absolute_expires_at, session_version, ip_hash, user_agent_hash
     ) values (
       ${admin.id}, ${hashToken(rawToken)}, ${hashToken(csrfToken)},
-      ${mfaVerified ? new Date() : null}, now() + interval '15 minutes',
-      now() + interval '8 hours', ${admin.session_version},
+      ${mfaVerified ? new Date() : null}, now() + interval '2 hours',
+      now() + interval '12 hours', ${admin.session_version},
       ${privacyHash(context.ip)}, ${privacyHash(context.userAgent)}
     )
     returning id
@@ -74,7 +74,7 @@ export async function createCustomerSession(customerId: string, context: Session
       ip_hash, user_agent_hash
     ) values (
       ${customerId}, ${hashToken(rawToken)}, ${hashToken(csrfToken)},
-      now() + interval '15 minutes', now() + interval '8 hours',
+      now() + interval '2 hours', now() + interval '12 hours',
       ${privacyHash(context.ip)}, ${privacyHash(context.userAgent)}
     )
     returning id
@@ -124,7 +124,7 @@ export async function getAdminSession(): Promise<AdminSession | null> {
     ), touched as (
       update private.admin_sessions s set
         last_seen_at = now(),
-        expires_at = least(now() + interval '15 minutes', valid_session.absolute_expires_at)
+        expires_at = least(now() + interval '2 hours', valid_session.absolute_expires_at)
       from valid_session
       where s.id = valid_session.session_id
         and valid_session.last_seen_at < now() - interval '1 minute'
@@ -151,7 +151,7 @@ export async function getCustomerSession() {
   if (await hasCustomerApprovalSchema()) {
     [row] = await withDatabaseReadRetry((sql) => sql<CustomerSessionRow[]>`
       update private.customer_sessions s set
-        last_seen_at = now(), expires_at = least(now() + interval '15 minutes', absolute_expires_at)
+        last_seen_at = now(), expires_at = least(now() + interval '2 hours', absolute_expires_at)
       from private.customers c
       where s.customer_id = c.id and s.token_hash = ${hashToken(rawToken)}
         and s.revoked_at is null and c.is_active = true
@@ -162,7 +162,7 @@ export async function getCustomerSession() {
   } else {
     [row] = await withDatabaseReadRetry((sql) => sql<CustomerSessionRow[]>`
       update private.customer_sessions s set
-        last_seen_at = now(), expires_at = least(now() + interval '15 minutes', absolute_expires_at)
+        last_seen_at = now(), expires_at = least(now() + interval '2 hours', absolute_expires_at)
       from private.customers c
       where s.customer_id = c.id and s.token_hash = ${hashToken(rawToken)}
         and s.revoked_at is null and c.is_active = true
