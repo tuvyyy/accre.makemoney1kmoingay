@@ -51,8 +51,8 @@ export async function GET(request: Request) {
       enqueue("retry: 2000\n\n");
       await check();
       if (closed) return;
-      timer = setInterval(check, 3000);
-      lifetimeTimer = setTimeout(close, 50_000);
+      timer = setInterval(check, process.env.VERCEL ? 30_000 : 5_000);
+      lifetimeTimer = setTimeout(close, process.env.VERCEL ? 35_000 : 50_000);
     },
     cancel() {
       closed = true;

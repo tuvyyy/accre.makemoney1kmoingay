@@ -4,7 +4,14 @@ import { hasDatabaseConfig, withDatabaseReadRetry } from "@/lib/database";
 import { hasCustomerApprovalSchema } from "@/lib/auth/customer-approval-schema";
 import type { AdminCustomerSummary, AdminOrderSummary } from "@/types/admin";
 
-export async function getAdminOrderSummary(): Promise<AdminOrderSummary> {
+let cachedOrderSummary: { data: AdminOrderSummary; expiresAt: number } | null = null;
+let cachedCustomerSummary: { data: AdminCustomerSummary; expiresAt: number } | null = null;
+
+export async function getAdminOrderSummary(forceFresh = false): Promise<AdminOrderSummary> {
+  const now = Date.now();
+  if (!forceFresh && cachedOrderSummary && now < cachedOrderSummary.expiresAt) {
+    return cachedOrderSummary.data;
+  }
   if (!hasDatabaseConfig()) return { attention: 0, latestCreatedAt: null, latestUpdatedAt: null, total: 0 };
   const [summary] = await withDatabaseReadRetry((sql) => sql<Array<{
     attention: number;
@@ -40,15 +47,21 @@ export async function getAdminOrderSummary(): Promise<AdminOrderSummary> {
       max(updated_at)::text as latest_updated_at
     from order_queue
   `);
-  return {
+  const result: AdminOrderSummary = {
     attention: Number(summary?.attention ?? 0),
     latestCreatedAt: summary?.latest_created_at ?? null,
     latestUpdatedAt: summary?.latest_updated_at ?? null,
     total: Number(summary?.total ?? 0),
   };
+  cachedOrderSummary = { data: result, expiresAt: now + 15_000 };
+  return result;
 }
 
-export async function getAdminCustomerSummary(): Promise<AdminCustomerSummary> {
+export async function getAdminCustomerSummary(forceFresh = false): Promise<AdminCustomerSummary> {
+  const now = Date.now();
+  if (!forceFresh && cachedCustomerSummary && now < cachedCustomerSummary.expiresAt) {
+    return cachedCustomerSummary.data;
+  }
   if (!hasDatabaseConfig()) return { total: 0, pending: 0 };
   let summary: { total: number; pending: number } | undefined;
   if (await hasCustomerApprovalSchema()) {
@@ -62,5 +75,7 @@ export async function getAdminCustomerSummary(): Promise<AdminCustomerSummary> {
       from private.customers where password_hash is not null
     `);
   }
-  return { total: Number(summary?.total ?? 0), pending: Number(summary?.pending ?? 0) };
+  const result: AdminCustomerSummary = { total: Number(summary?.total ?? 0), pending: Number(summary?.pending ?? 0) };
+  cachedCustomerSummary = { data: result, expiresAt: now + 15_000 };
+  return result;
 }

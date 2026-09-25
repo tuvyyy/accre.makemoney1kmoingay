@@ -453,14 +453,22 @@ export async function getAdminSupportCaseDetail(
   };
 }
 
-export async function getSupportAttentionCount() {
+let cachedSupportAttention: { count: number; expiresAt: number } | null = null;
+
+export async function getSupportAttentionCount(forceFresh = false) {
+  const now = Date.now();
+  if (!forceFresh && cachedSupportAttention && now < cachedSupportAttention.expiresAt) {
+    return cachedSupportAttention.count;
+  }
   const [row] = await withDatabaseReadRetry(
     (sql) => sql<Array<{ count: number }>>`
     select count(*)::int as count from private.support_cases
     where status in ('NEW', 'IN_REVIEW')
   `,
   );
-  return Number(row?.count ?? 0);
+  const count = Number(row?.count ?? 0);
+  cachedSupportAttention = { count, expiresAt: now + 15_000 };
+  return count;
 }
 
 export async function searchReplacementSourceProducts(input: {

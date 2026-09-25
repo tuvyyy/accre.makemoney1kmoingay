@@ -24,6 +24,9 @@ const vintageMono = IBM_Plex_Mono({
   weight: ["400", "600"],
 });
 
+import { Suspense } from "react";
+import { NavigationProgressBar } from "@/components/layout/NavigationProgressBar";
+
 export const metadata: Metadata = {
   title: "acc re",
   description: "Digital accounts, curated for you.",
@@ -40,6 +43,9 @@ export default function RootLayout({
         <meta charSet="utf-8" />
       </head>
       <body className={`${vintageHeading.variable} ${vintageBody.variable} ${vintageMono.variable}`}>
+        <Suspense fallback={null}>
+          <NavigationProgressBar />
+        </Suspense>
         {children}
       </body>
     </html>

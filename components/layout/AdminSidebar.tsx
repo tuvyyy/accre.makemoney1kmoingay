@@ -52,36 +52,50 @@ export function AdminSidebar({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [orderSummary, setOrderSummary] = useState(initialOrderSummary);
   const [newOrderCount, setNewOrderCount] = useState(0);
+  const [navigatingHref, setNavigatingHref] = useState<string | null>(null);
   const previousOrderTotal = useRef(initialOrderSummary.total);
   const canReadOrders = hasAdminPermission(role, "orders.read");
   const visibleNavigation = navigation.filter((item) => hasAdminPermission(role, item.permission));
 
   useEffect(() => {
+    setNavigatingHref(null);
+  }, [pathname]);
+
+  useEffect(() => {
     if (!canReadOrders) return;
-    let events: EventSource | null = null;
+    let pollTimer: number | undefined;
     let notificationTimer: number | undefined;
-    const connectTimer = window.setTimeout(() => {
-      events = new EventSource("/api/admin/orders/stream");
-      events.onmessage = (event) => {
-        try {
-          const next = JSON.parse(event.data) as AdminOrderSummary;
-          if (next.total > previousOrderTotal.current) {
-            setNewOrderCount(next.total - previousOrderTotal.current);
-            if (notificationTimer) window.clearTimeout(notificationTimer);
-            notificationTimer = window.setTimeout(() => setNewOrderCount(0), 5_000);
-          }
+
+    const checkSummary = async () => {
+      try {
+        const response = await fetch("/api/admin/orders?summary_only=true", { cache: "no-store" });
+        if (!response.ok) return;
+        const payload = await response.json();
+        const next = payload.summary as AdminOrderSummary | undefined;
+        if (next && next.total > previousOrderTotal.current) {
+          setNewOrderCount(next.total - previousOrderTotal.current);
+          if (notificationTimer) window.clearTimeout(notificationTimer);
+          notificationTimer = window.setTimeout(() => setNewOrderCount(0), 5_000);
+        }
+        if (next) {
           previousOrderTotal.current = next.total;
           setOrderSummary(next);
           window.dispatchEvent(new CustomEvent("admin-order-summary", { detail: next }));
-        } catch {
-          // Ignore malformed reconnect frames.
         }
-      };
-      events.onerror = () => undefined;
-    }, 1_500);
+      } catch {
+        // ignore network error
+      }
+    };
+
+    pollTimer = window.setInterval(checkSummary, 30_000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void checkSummary();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+
     return () => {
-      window.clearTimeout(connectTimer);
-      events?.close();
+      window.clearInterval(pollTimer);
+      document.removeEventListener("visibilitychange", onVisible);
       if (notificationTimer) window.clearTimeout(notificationTimer);
     };
   }, [canReadOrders]);
@@ -99,7 +113,7 @@ export function AdminSidebar({
             aria-controls="admin-navigation"
             aria-expanded={mobileMenuOpen}
             aria-label={mobileMenuOpen ? "Đóng menu quản trị" : "Mở menu quản trị"}
-            className="grid h-10 w-10 place-items-center rounded-md border border-white/15 text-slate-100 hover:bg-white/10"
+            className="grid h-10 w-10 place-items-center rounded-md border border-white/15 text-slate-100 hover:bg-white/10 cursor-pointer"
             onClick={() => setMobileMenuOpen((open) => !open)}
             type="button"
           >
@@ -121,17 +135,24 @@ export function AdminSidebar({
         {visibleNavigation.map((item) => {
           const Icon = item.icon;
           const active = item.href === "/admin" ? pathname === item.href : pathname.startsWith(item.href);
+          const isNavigating = navigatingHref === item.href;
           return (
             <Link
               aria-current={active ? "page" : undefined}
               className={cn(
-                "inline-flex min-w-0 items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white lg:gap-3",
+                "inline-flex min-w-0 items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white lg:gap-3 cursor-pointer",
                 active && "bg-white/10 text-white ring-1 ring-white/10",
+                isNavigating && "opacity-75 bg-white/5",
               )}
               href={item.href}
               key={item.href}
+              onClick={() => {
+                if (pathname !== item.href) {
+                  setNavigatingHref(item.href);
+                }
+              }}
             >
-              <Icon size={17} />
+              <Icon size={17} className={cn(isNavigating && "animate-spin text-emerald-400")} />
               <span className="truncate">{item.label}</span>
               {item.href === "/admin/orders" ? (
                 <span className="ml-auto inline-flex items-center gap-1.5">

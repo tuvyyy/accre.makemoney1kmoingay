@@ -11,6 +11,8 @@ import { isWarrantyPolicy } from "@/lib/warranty";
 import { createOriginalFulfillmentRecord } from "@/lib/services/order-fulfillment-records";
 import type { OrderStatus } from "@/types";
 
+import { getAdminOrderSummary } from "@/lib/db/admin-summaries";
+
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
@@ -18,6 +20,13 @@ export async function GET(request: Request) {
   if (authError) return authError;
 
   const url = new URL(request.url);
+  if (url.searchParams.get("summary_only") === "true") {
+    return NextResponse.json(
+      { ok: true, summary: await getAdminOrderSummary() },
+      { headers: { "Cache-Control": "no-store, max-age=0" } },
+    );
+  }
+
   const query = normalizeAdminOrderListQuery(Object.fromEntries(url.searchParams.entries()));
   return NextResponse.json(
     { data: await getAdminOrdersPage(query), ok: true },
