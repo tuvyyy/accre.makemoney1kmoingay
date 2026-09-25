@@ -2,13 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, KeyRound, UploadCloud, ScrollText, ExternalLink } from "lucide-react";
+import { LayoutDashboard, KeyRound, ScrollText, ExternalLink } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const tabs = [
   { href: "/admin/otp", label: "Tổng quan", icon: LayoutDashboard, exact: true },
   { href: "/admin/otp/accounts", label: "Danh sách Accounts", icon: KeyRound, exact: false },
-  { href: "/admin/otp/import", label: "Import CSV", icon: UploadCloud, exact: false },
   { href: "/admin/otp/logs", label: "Nhật ký cấp OTP", icon: ScrollText, exact: false },
 ];
 

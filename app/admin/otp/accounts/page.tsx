@@ -1,13 +1,11 @@
 "use client";
 
 import { useState, useEffect, useCallback, Suspense } from "react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   KeyRound,
   Search,
   Plus,
-  UploadCloud,
   CheckCircle2,
   AlertCircle,
   XCircle,
@@ -316,13 +314,6 @@ function AdminOtpAccountsPage() {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <Link
-              href="/admin/otp/import"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition shadow-2xs"
-            >
-              <UploadCloud className="w-3.5 h-3.5" />
-              <span>Import CSV</span>
-            </Link>
             <button
               onClick={() => setShowAddModal(true)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition shadow-2xs cursor-pointer"
