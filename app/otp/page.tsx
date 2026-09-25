@@ -47,22 +47,9 @@ export default function PublicOtpLookupPage() {
     document.documentElement.classList.toggle("dark", next === "dark");
   };
 
-  const autoRefreshingRef = useRef(false);
-
-  // Countdown timer effect for OTP code validity (30s) with auto-refresh
+  // Countdown timer effect for OTP code validity (counts down to 0 and stops)
   useEffect(() => {
-    if (secondsRemaining <= 0) {
-      // Auto-refresh fresh 30s code when previous cycle ends
-      if (code && lastRequestedEmail && !loading && !autoRefreshingRef.current) {
-        autoRefreshingRef.current = true;
-        fetchOtp(lastRequestedEmail, true).finally(() => {
-          setTimeout(() => {
-            autoRefreshingRef.current = false;
-          }, 1000);
-        });
-      }
-      return;
-    }
+    if (secondsRemaining <= 0) return;
 
     const timer = setInterval(() => {
       setSecondsRemaining((prev) => {
@@ -75,7 +62,7 @@ export default function PublicOtpLookupPage() {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [secondsRemaining, code, lastRequestedEmail, loading]);
+  }, [secondsRemaining]);
 
   // Anti-spam button cooldown timer (5s)
   useEffect(() => {
@@ -94,22 +81,18 @@ export default function PublicOtpLookupPage() {
     return () => clearInterval(timer);
   }, [cooldownRemaining]);
 
-  const fetchOtp = async (targetEmail?: string, isAuto = false) => {
-    if (!isAuto && cooldownRemaining > 0) return;
+  const fetchOtp = async (targetEmail?: string) => {
+    if (cooldownRemaining > 0) return;
     const emailToUse = (targetEmail ?? email).trim();
     if (!emailToUse) {
-      if (!isAuto) {
-        setError("Vui lòng nhập email.");
-        inputRef.current?.focus();
-      }
+      setError("Vui lòng nhập email.");
+      inputRef.current?.focus();
       return;
     }
 
-    if (!isAuto) {
-      setLoading(true);
-      setError(null);
-      setCopied(false);
-    }
+    setLoading(true);
+    setError(null);
+    setCopied(false);
 
     try {
       const res = await fetch("/api/otp", {
@@ -122,37 +105,27 @@ export default function PublicOtpLookupPage() {
 
       const data = await res.json();
       if (!res.ok) {
-        if (!isAuto) {
-          setCode(null);
-          setSecondsRemaining(0);
-          if (res.status === 429) {
-            const waitSec = Number(data.retryAfter) || 5;
-            setCooldownRemaining(waitSec);
-            setError(data.message || `Vui lòng đợi ${waitSec} giây trước khi yêu cầu mã tiếp.`);
-          } else {
-            setError(data.message || "Không tìm thấy mã cho email này.");
-          }
+        setCode(null);
+        setSecondsRemaining(0);
+        if (res.status === 429) {
+          const waitSec = Number(data.retryAfter) || 5;
+          setCooldownRemaining(waitSec);
+          setError(data.message || `Vui lòng đợi ${waitSec} giây trước khi yêu cầu mã tiếp.`);
+        } else {
+          setError(data.message || "Không tìm thấy mã cho email này.");
         }
         return;
       }
 
       setCode(data.code);
-      // Luôn cho người dùng trọn vẹn 30 giây để thao tác
-      setSecondsRemaining(30);
+      setSecondsRemaining(Number(data.secondsRemaining) || 30);
       setLastRequestedEmail(emailToUse);
-      if (!isAuto) {
-        // Start 5s debounce on button to avoid accidental double-clicks
-        setCooldownRemaining(5);
-      }
+      setCooldownRemaining(5);
     } catch {
-      if (!isAuto) {
-        setCode(null);
-        setError("Lỗi kết nối máy chủ.");
-      }
+      setCode(null);
+      setError("Lỗi kết nối máy chủ.");
     } finally {
-      if (!isAuto) {
-        setLoading(false);
-      }
+      setLoading(false);
     }
   };
 
