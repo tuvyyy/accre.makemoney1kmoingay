@@ -14,6 +14,8 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
+export const dynamic = "force-dynamic";
+
 export default function PublicOtpLookupPage() {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState<string | null>(null);
