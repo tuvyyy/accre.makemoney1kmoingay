@@ -131,9 +131,9 @@ export async function checkPublicOtpRateLimits(input: {
   type?: "COOLDOWN" | "EMAIL_LIMIT" | "IP_LIMIT";
   retryAfter?: number;
 }> {
-  const ipHourLimit = Number(process.env.OTP_LOOKUPS_PER_IP_HOUR || "60");
+  const ipHourLimit = Number(process.env.OTP_LOOKUPS_PER_IP_HOUR || "300");
   const cooldownSeconds = Math.min(5, Math.max(1, Number(process.env.OTP_LOOKUP_COOLDOWN_SECONDS || "5")));
-  const emailHourLimit = Number(process.env.OTP_LOOKUPS_PER_EMAIL_HOUR || process.env.OTP_REQUESTS_PER_CUSTOMER_ACCOUNT_HOUR || "15");
+  const emailHourLimit = Number(process.env.OTP_LOOKUPS_PER_EMAIL_HOUR || "120");
 
   // 1. IP rate limit
   const ipLimit = await consumeRateLimit({

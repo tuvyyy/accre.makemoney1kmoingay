@@ -109,7 +109,9 @@ export default function PublicOtpLookupPage() {
         setSecondsRemaining(0);
         if (res.status === 429) {
           const waitSec = Number(data.retryAfter) || 5;
-          setCooldownRemaining(waitSec);
+          if (waitSec <= 10) {
+            setCooldownRemaining(waitSec);
+          }
           setError(data.message || `Vui lòng đợi ${waitSec} giây trước khi yêu cầu mã tiếp.`);
         } else {
           setError(data.message || "Không tìm thấy mã cho email này.");
