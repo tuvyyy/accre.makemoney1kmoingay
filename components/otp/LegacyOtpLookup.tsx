@@ -12,7 +12,9 @@ import {
   LogOut,
 } from "lucide-react";
 import { AccReMark } from "@/components/brand/AccReLogo";
+import { VintageFrame } from "@/components/vintage/VintageFrame";
 import { OtpPreviewBanner } from "@/components/otp/OtpMaintenance";
+import loginStyles from "@/components/shop/login-screen.module.css";
 import { csrfHeader } from "@/lib/client/csrf";
 import { cn } from "@/lib/utils";
 
@@ -185,6 +187,9 @@ export default function PublicOtpLookupPage({
         fontFamily: 'var(--font-vintage-body), "Be Vietnam Pro", sans-serif',
       }}
     >
+      {/* 4 Vintage Corners & Framing Lines (System Signature) */}
+      <VintageFrame className={loginStyles.authFrame} />
+
       {/* Subtle Grain Overlay */}
       <div
         aria-hidden="true"
@@ -220,13 +225,30 @@ export default function PublicOtpLookupPage({
 
         {/* Main 2-Column Floating Card */}
         <div
-          className="w-full overflow-hidden rounded-2xl sm:rounded-3xl border shadow-2xl transition-all duration-200"
+          className="relative w-full overflow-hidden rounded-2xl sm:rounded-3xl border shadow-2xl transition-all duration-200"
           style={{
             borderColor: "rgba(184, 149, 91, 0.48)",
             backgroundColor: "rgba(33, 26, 20, 0.92)",
             boxShadow: "0 24px 60px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06)",
           }}
         >
+          {/* Decorative Vintage Corner Brackets on Card */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 border-t-2 border-l-2 border-[#d0ae72]/45 rounded-tl-sm z-20"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-2.5 right-2.5 h-3.5 w-3.5 border-t-2 border-r-2 border-[#d0ae72]/45 rounded-tr-sm z-20"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-2.5 left-2.5 h-3.5 w-3.5 border-b-2 border-l-2 border-[#d0ae72]/45 rounded-bl-sm z-20"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-2.5 right-2.5 h-3.5 w-3.5 border-b-2 border-r-2 border-[#d0ae72]/45 rounded-br-sm z-20"
+          />
           <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-[rgba(184,149,91,0.22)] items-stretch">
             {/* Left Column: Brand Header, Email Input & "Lấy mã" Button */}
             <div className="flex flex-col justify-between p-4 sm:p-7 space-y-4 sm:space-y-6">
