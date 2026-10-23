@@ -33,7 +33,7 @@ node scripts/otp-portal-local.mjs
 ```
 
 - Khách: <http://127.0.0.1:3017/otp>
-- Admin bản thử: <http://127.0.0.1:3017/otp/local-admin>
+- Admin bản thử: <http://127.0.0.1:3017/admin/users> — đúng trang Người dùng sẵn có của hệ thống.
 - SĐT giả khách A: `0900000001`; khách B: `0900000002`.
 - SĐT giả khách chờ duyệt: `0900000003`.
 - Mật khẩu các khách giả: `OtpLocalTest!2026`.
@@ -55,9 +55,9 @@ Các script chỉ chấp nhận database tên `accre_otp_preview` trên 127.0.0.
 
 ## Luồng sử dụng
 
-1. Khách tự đăng ký bằng tên, SĐT Zalo và mật khẩu tại **trang `/register` có sẵn của shop**, chờ chủ shop duyệt; hoặc chủ shop tạo tài khoản bằng SĐT trong admin, được duyệt ngay. SĐT `+84` được chuẩn hóa về `0` và không cho đăng ký trùng.
+1. Khách tự đăng ký bằng tên, SĐT Zalo và mật khẩu tại **trang `/register` có sẵn của shop**, chờ chủ shop duyệt tại **`/admin/users`**; hoặc chủ shop bấm **Tạo tài khoản** ngay trên trang Người dùng này để tạo bằng SĐT, được duyệt ngay. SĐT `+84` được chuẩn hóa về `0` và không cho đăng ký trùng. Tạo/duyệt/khóa dùng chung API `/api/admin/users`.
 2. Khách đăng nhập tại **trang `/login` có sẵn của shop** bằng SĐT Zalo và mật khẩu, rồi tự chuyển thẳng tới **giao diện nhập email lấy OTP cũ tại `/otp`**. Giữ thiết kế nâu/vàng của hai trang shop, không có form đăng ký/đăng nhập OTP riêng. SĐT dùng đăng nhập web; email trên trang OTP là email acc được cấp. Ghi nhớ mặc định 30 ngày; bỏ chọn dùng phiên ngắn 12 giờ, hết hạn sau 2 giờ không hoạt động. Form có nút liên hệ shop qua Zalo, không dùng OAuth Zalo.
-3. Admin chọn khách, nhập email acc đã có trong kho OTP, đặt ngày giờ hết hạn theo Việt Nam. Mỗi khách có hạn riêng cho từng acc, kể cả khi nhiều khách dùng chung một acc.
+3. Ngay trên `/admin/users`, bấm **Gói OTP & nhật ký** ở dòng khách cần quản lý, nhập email acc đã có trong kho OTP và đặt ngày giờ hết hạn theo Việt Nam. Mỗi khách có hạn riêng cho từng acc, kể cả khi nhiều khách dùng chung một acc. Giữ nguyên danh sách, tìm kiếm và bộ lọc trạng thái của trang Người dùng hiện có.
 4. Mỗi yêu cầu OTP kiểm tra đăng nhập, phê duyệt, quyền cấp, trạng thái acc và hạn ngay trên máy chủ. Có giới hạn tần suất và CSRF. Trước khi trả mã, quyền được kiểm tra lại cùng lúc ghi nhật ký thành công.
 5. Khách hết hạn vẫn đăng nhập web được nhưng không lấy OTP; gia hạn đúng gói mở lại quyền. Nút “Ngừng cấp OTP” trong admin chỉ dừng quyền lấy mã.
 6. Admin lọc nhật ký theo khách, acc và khoảng ngày, xem ngày giờ đầy đủ (UTC+7), browser/OS, mã thiết bị và mã phiên web; có nút sao chép thông tin để đối chiếu thủ công.
@@ -77,7 +77,7 @@ Mặc định `OTP_CUSTOMER_PORTAL_ENABLED` **tắt**. Chưa có thay đổi dat
 5. Chủ shop chủ động chọn thời điểm thu hồi các phiên ChatGPT cũ. Việc này độc lập với phiên web; khách dùng link `/otp`, đăng ký hoặc đăng nhập rồi mới lấy mã.
 6. Kiểm tra một khách trước, xác nhận gói/hạn/nhật ký rồi chuyển các khách còn lại. Không tắt cờ để rollback sau khi đã áp dụng kiểm soát truy cập vì tắt cờ khôi phục luồng OTP công khai cũ. Nếu cần dừng cấp mã khi xử lý lỗi, tạm dừng acc bằng trạng thái DISABLED trong kho OTP và giữ kiểm tra đăng nhập.
 
-Trang `/otp/local-admin` chỉ tồn tại khi `NODE_ENV=development`, không phải Vercel và `OTP_LOCAL_PREVIEW=true`; Production trả 404. Admin thật vẫn qua phiên admin, MFA, CSRF và quyền `customers.read/customers.write` như hệ thống sẵn có.
+Admin duy nhất để quản lý khách là **`/admin/users`**. Đường dẫn phụ `/admin/otp/customers` chuyển về trang này. Đường dẫn thử cũ `/otp/local-admin` cũng chỉ chuyển về `/admin/users` khi đúng môi trường local; Production vẫn trả 404. Admin thật vẫn qua phiên admin, MFA, CSRF và quyền `customers.read/customers.write` như hệ thống sẵn có. Quyền chỉ đọc không hiện nút tạo/sửa/cấp gói.
 
 ## Kiểm tra đã chuẩn bị
 

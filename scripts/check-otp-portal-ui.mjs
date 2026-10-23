@@ -28,6 +28,14 @@ try {
   // Keep this UI run independent of cooldowns left by the API test script.
   const sql = postgres(state.ownerUrl, { max: 1 });
   try {
+    await sql`create table if not exists private.orders (
+      id uuid primary key default gen_random_uuid(),status text not null default 'DA_GIAO_HANG',
+      payment_review_required boolean not null default false,
+      created_at timestamptz not null default now(),updated_at timestamptz not null default now())`;
+    await sql`create table if not exists private.fulfillment_jobs (
+      id uuid primary key default gen_random_uuid(),order_id uuid references private.orders(id),status text,
+      created_at timestamptz not null default now(),updated_at timestamptz not null default now())`;
+    await sql`grant select on private.orders, private.fulfillment_jobs to app_runtime`;
     await sql`truncate private.rate_limits`;
   } finally {
     await sql.end({ timeout: 1 });
@@ -181,17 +189,17 @@ try {
     .waitFor();
   await phone.getByRole("link", { name: "Về đăng nhập", exact: true }).click();
   await phone.waitForURL(`${state.appUrl}/login`);
-  await phone.getByRole("heading", { name: "Đăng nhập", exact: true }).waitFor();
+  await phone
+    .getByRole("heading", { name: "Đăng nhập", exact: true })
+    .waitFor();
   await phone.getByLabel("Số điện thoại Zalo").fill(signupPhone);
   await phone.getByLabel("Mật khẩu", { exact: true }).fill("OtpLocalTest!2026");
   await phone.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await phone
     .getByText("Tài khoản đang chờ admin duyệt.", { exact: true })
     .waitFor();
-  const data = await (
-    await fetch(`${state.appUrl}/api/admin/otp/customers?q=${signupPhone}`)
-  ).json();
-  const customer = data.customers.find((c) => c.phone === signupPhone);
+  const data = await (await fetch(`${state.appUrl}/api/admin/users`)).json();
+  const customer = data.data.find((c) => c.contact === signupPhone);
   assert.ok(customer?.id);
   const approval = await fetch(`${state.appUrl}/api/admin/users`, {
     method: "PATCH",
@@ -206,15 +214,20 @@ try {
     "PASS: Đúng trang /register → chờ duyệt → /login; chưa duyệt bị chặn, duyệt xong đăng nhập mở /otp.",
   );
   const admin = await desktop.newPage();
-  await admin.goto(`${state.appUrl}/otp/local-admin`, {
+  await admin.goto(`${state.appUrl}/admin/users`, {
     waitUntil: "networkidle",
   });
   await admin
-    .getByRole("heading", { name: "Khách hàng, gói và thiết bị" })
+    .getByRole("heading", { name: "Người dùng", exact: true })
     .waitFor();
   await admin
-    .getByLabel("Chọn khách", { exact: true })
-    .selectOption(state.customers["a@preview.invalid"]);
+    .getByPlaceholder("Tìm tên, email hoặc liên hệ")
+    .fill("0900000001");
+  await admin
+    .getByRole("row")
+    .filter({ hasText: "0900000001" })
+    .getByRole("button", { name: "Gói OTP & nhật ký", exact: true })
+    .click();
   await admin
     .getByRole("heading", { name: "Nhật ký khách & thiết bị" })
     .waitFor();
@@ -227,7 +240,113 @@ try {
     .getByRole("heading", { name: "Nhật ký khách & thiết bị" })
     .scrollIntoViewIfNeeded();
   await admin.screenshot({ path: path.join(out, "admin-history.png") });
-  console.log("PASS: Admin có bộ lọc, cấp gói và nhật ký thiết bị theo khách.");
+  console.log(
+    "PASS: Đúng /admin/users giữ trang Người dùng, có gói và nhật ký trên từng khách.",
+  );
+  await admin
+    .getByRole("button", { name: "Tạo tài khoản", exact: true })
+    .click();
+  const manualPhone = `07${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`;
+  await admin
+    .getByLabel("Tên khách", { exact: true })
+    .fill("Khách do admin tạo");
+  await admin
+    .getByLabel("Số điện thoại Zalo", { exact: true })
+    .fill(manualPhone);
+  await admin
+    .getByLabel("Mật khẩu ban đầu", { exact: true })
+    .fill("OtpLocalTest!2026");
+  const [created] = await Promise.all([
+    admin.waitForResponse(
+      (r) =>
+        r.url() === `${state.appUrl}/api/admin/users` &&
+        r.request().method() === "POST",
+    ),
+    admin
+      .getByRole("button", { name: "Tạo tài khoản cho khách", exact: true })
+      .click(),
+  ]);
+  assert.equal(created.status(), 200);
+  assert.equal((await created.json()).data.approval_status, "APPROVED");
+  await admin
+    .locator("#customer-otp-details")
+    .getByText(manualPhone, { exact: false })
+    .waitFor();
+  await admin
+    .getByLabel("Email acc cấp cho khách", { exact: true })
+    .fill("shared@preview.invalid");
+  await admin
+    .getByLabel("Ngày giờ hết hạn (UTC+7)", { exact: true })
+    .fill(
+      new Date(Date.now() + 86400000 + 7 * 3600000).toISOString().slice(0, 16),
+    );
+  const [assigned] = await Promise.all([
+    admin.waitForResponse(
+      (r) =>
+        r.url() === `${state.appUrl}/api/admin/otp/grants` &&
+        r.request().method() === "POST",
+    ),
+    admin.getByRole("button", { name: "Lưu hạn sử dụng", exact: true }).click(),
+  ]);
+  assert.equal(assigned.status(), 200);
+  await admin
+    .locator("#customer-otp-details")
+    .getByText("Còn hạn", { exact: true })
+    .waitFor();
+  const manual = await browser.newContext({
+    viewport: { width: 1440, height: 1024 },
+    locale: "vi-VN",
+  });
+  const manualPage = await manual.newPage();
+  await manualPage.goto(`${state.appUrl}/login`, { waitUntil: "networkidle" });
+  await manualPage.getByLabel("Số điện thoại Zalo").fill(manualPhone);
+  await manualPage
+    .getByLabel("Mật khẩu", { exact: true })
+    .fill("OtpLocalTest!2026");
+  await manualPage
+    .getByRole("button", { name: "Đăng nhập", exact: true })
+    .click();
+  await manualPage.waitForURL(`${state.appUrl}/otp`);
+  await manualPage
+    .getByRole("textbox", { name: "Email", exact: true })
+    .fill("shared@preview.invalid");
+  const [manualOtp] = await Promise.all([
+    manualPage.waitForResponse(
+      (r) =>
+        r.url() === `${state.appUrl}/api/otp` &&
+        r.request().method() === "POST",
+    ),
+    manualPage.getByRole("button", { name: "Lấy mã", exact: true }).click(),
+  ]);
+  assert.equal(manualOtp.status(), 200);
+  await admin.getByRole("button", { name: "Tải lại", exact: true }).click();
+  await admin
+    .getByRole("button", { name: "Sao chép thông tin", exact: true })
+    .first()
+    .waitFor();
+  await admin.screenshot({
+    path: path.join(out, "admin-created-customer.png"),
+  });
+  const [revoked] = await Promise.all([
+    admin.waitForResponse(
+      (r) =>
+        r.url() === `${state.appUrl}/api/admin/otp/grants` &&
+        r.request().method() === "POST",
+    ),
+    admin.getByRole("button", { name: "Ngừng cấp OTP", exact: true }).click(),
+  ]);
+  assert.equal(revoked.status(), 200);
+  const manualCsrf = (await manual.cookies()).find(
+    (c) => c.name === "customer_csrf",
+  ).value;
+  const blocked = await manual.request.post(`${state.appUrl}/api/otp`, {
+    data: { email: "shared@preview.invalid" },
+    headers: { origin: state.appUrl, "x-csrf-token": manualCsrf },
+  });
+  assert.equal(blocked.status(), 403);
+  console.log(
+    "PASS: /admin/users tạo tài khoản duyệt ngay → cấp gói → khách đăng nhập lấy OTP → hiện nhật ký → ngừng OTP có hiệu lực.",
+  );
 } finally {
   await browser.close();
 }

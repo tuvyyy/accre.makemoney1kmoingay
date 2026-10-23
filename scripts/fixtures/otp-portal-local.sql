@@ -2,6 +2,16 @@
 create schema private;
 create schema otp;
 create role app_runtime nologin;
+-- Empty order tables needed by the existing admin shell summaries.
+create table private.orders (
+  id uuid primary key default gen_random_uuid(),status text not null default 'DA_GIAO_HANG',
+  payment_review_required boolean not null default false,
+  created_at timestamptz not null default now(),updated_at timestamptz not null default now()
+);
+create table private.fulfillment_jobs (
+  id uuid primary key default gen_random_uuid(),order_id uuid references private.orders(id),status text,
+  created_at timestamptz not null default now(),updated_at timestamptz not null default now()
+);
 create table private.admin_users (
   id uuid primary key default gen_random_uuid(),email text,role text not null,
   is_active boolean not null default true,session_version integer not null default 1

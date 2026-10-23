@@ -315,6 +315,7 @@ export async function getPortalAdminData(params: {
     PortalCustomer[]
   >`select id,name,email,phone,approval_status,is_active from private.customers
     where password_hash is not null and (${query}='' or name ilike ${search} or email ilike ${search} or phone ilike ${search})
+      and (${customerId}::uuid is null or id=${customerId})
     order by created_at desc,id limit 51 offset ${offset}`;
   const grants = await sql<
     PortalGrant[]

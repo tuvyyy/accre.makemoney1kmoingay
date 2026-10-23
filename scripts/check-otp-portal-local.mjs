@@ -207,6 +207,7 @@ try {
     `/api/admin/otp/customers?customerId=${state.customers["a@preview.invalid"]}`,
   );
   assert.equal(activity.status, 200);
+  assert.deepEqual(activity.data.customers.map(customer => customer.id), [state.customers["a@preview.invalid"]]);
   assert.ok(
     activity.data.events.some(
       (event) =>
@@ -274,13 +275,14 @@ try {
     "Đăng nhập lại giữ mã thiết bị, có mã phiên mới và giữ lịch sử phiên cũ",
   );
   const phone = `09${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`;
-  const created = await admin.request("/api/admin/otp/customers", {
+  const created = await admin.request("/api/admin/users", {
     name: "Khách tạo bằng SĐT",
     phone: `+84${phone.slice(1)}`,
     password,
   });
   assert.equal(created.status, 200);
-  assert.equal(created.data.customer.phone, phone);
+  assert.equal(created.data.data.phone, phone);
+  assert.equal(created.data.data.approval_status, "APPROVED");
   assert.equal((await new Client().login(phone)).status, 200);
   passed("Admin tạo bằng SĐT +84, khách đăng nhập bằng SĐT 0 tương ứng");
   const registered = new Client();

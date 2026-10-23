@@ -237,9 +237,7 @@ try {
     TELEGRAM_PRODUCT_PROMOTIONS_ENABLED: "false",
     NEXT_TELEMETRY_DISABLED: "1",
   });
-  console.log(
-    `BẢN THỬ RIÊNG · ${appUrl}/otp · Admin: ${appUrl}/otp/local-admin`,
-  );
+  console.log(`BẢN THỬ RIÊNG · ${appUrl}/otp · Admin: ${appUrl}/admin/users`);
   console.log(
     `SĐT giả để thử: 0900000001 (A) / 0900000002 (B) / 0900000003 (chờ duyệt) · Mật khẩu: ${password}`,
   );

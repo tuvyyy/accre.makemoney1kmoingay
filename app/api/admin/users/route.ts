@@ -8,6 +8,8 @@ import { writeAuditLog } from "@/lib/security/audit";
 import { clientAddress, enforceRequestBodyLimit } from "@/lib/security/request";
 import { hasCustomerApprovalSchema } from "@/lib/auth/customer-approval-schema";
 import type { AdminCustomer } from "@/types";
+import { createPhoneCustomer } from "@/lib/otp/portal-service";
+import { portalError, portalHeaders, portalUnavailable } from "@/lib/otp/portal-http";
 
 type UserAction = "APPROVE" | "REJECT" | "SUSPEND" | "REACTIVATE";
 
@@ -17,6 +19,36 @@ export async function GET(request: Request) {
   const unauthorized = await requireAdminApi(request, { permission: "customers.read" });
   if (unauthorized) return unauthorized;
   return NextResponse.json({ ok: true, data: await getAdminCustomers() });
+}
+
+export async function POST(request: Request) {
+  const blocked = enforceRequestBodyLimit(request, 8 * 1024)
+    ?? await requireAdminApi(request, { permission: "customers.write", mutation: true })
+    ?? portalUnavailable();
+  if (blocked) return blocked;
+  try {
+    const body = await request.json().catch(() => null);
+    const created = await createPhoneCustomer(
+      typeof body?.name === "string" ? body.name : "",
+      typeof body?.phone === "string" ? body.phone : "",
+      typeof body?.password === "string" ? body.password : "",
+      "APPROVED",
+    );
+    const session = await getAdminSession();
+    await writeAuditLog({
+      eventType: "ADMIN_CUSTOMER_CREATED", actorType: "ADMIN",
+      actorId: session && !isDevAdminAuthBypassEnabled() ? session.adminId : null,
+      authSessionId: session?.sessionId, outcome: "SUCCESS", ip: clientAddress(request),
+      userAgent: request.headers.get("user-agent"), entityType: "CUSTOMER", entityId: created.id,
+    });
+    const [customer] = await database()<(AdminCustomer & { phone: string })[]>`
+      select id, name, email, phone, contact, approval_status, is_active,
+        approved_at::text, rejected_at::text, created_at::text, updated_at::text
+      from private.customers where id=${created.id}`;
+    return NextResponse.json({ ok: true, data: customer }, { headers: portalHeaders });
+  } catch (error) {
+    return portalError(error);
+  }
 }
 
 export async function PATCH(request: Request) {

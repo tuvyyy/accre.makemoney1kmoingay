@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 const tabs = [
   { href: "/admin/otp", label: "Tổng quan", icon: LayoutDashboard, exact: true },
   { href: "/admin/otp/accounts", label: "Danh sách Accounts", icon: KeyRound, exact: false },
-  { href: "/admin/otp/customers", label: "Khách, gói & thiết bị", icon: Users, exact: false },
+  { href: "/admin/users", label: "Người dùng", icon: Users, exact: false },
   { href: "/admin/otp/logs", label: "Nhật ký cấp OTP", icon: ScrollText, exact: false },
 ];
 
