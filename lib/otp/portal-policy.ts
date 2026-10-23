@@ -1,0 +1,41 @@
+export function otpPortalEnabled() {
+  return process.env.OTP_CUSTOMER_PORTAL_ENABLED === "true";
+}
+
+export const OTP_DEVICE_COOKIE =
+  process.env.NODE_ENV === "production" ? "__Host-otp_device" : "otp_device";
+export const REMEMBER_CUSTOMER_SECONDS = 30 * 24 * 60 * 60;
+
+export function normalizePhone(raw: string) {
+  const phone = raw
+    .trim()
+    .replace(/[\s().-]/g, "")
+    .replace(/^\+84/, "0");
+  return /^0\d{9,10}$/.test(phone) ? phone : null;
+}
+
+export function grantIsUsable(
+  grant: { status: string; expires_at: string; account_status: string },
+  now = Date.now(),
+) {
+  return (
+    grant.status === "ACTIVE" &&
+    grant.account_status === "ACTIVE" &&
+    Number.isFinite(Date.parse(grant.expires_at)) &&
+    Date.parse(grant.expires_at) > now
+  );
+}
+
+export function portalDate(value: string | null | undefined) {
+  if (!value || !Number.isFinite(Date.parse(value))) return "—";
+  return new Intl.DateTimeFormat("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).format(new Date(value));
+}

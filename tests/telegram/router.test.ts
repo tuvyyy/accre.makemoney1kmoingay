@@ -102,9 +102,8 @@ describe("Telegram Phase 1 router", () => {
     expect(deps.getActiveProducts).toHaveBeenCalledOnce();
     expect(deps.editReplyMarkup).toHaveBeenCalledWith(10, 20, {
       inline_keyboard: [[{
-        text: "⏳ Đang xử lý...",
+        text: "(｡•́‿•̀｡) Đợi một chút nhé…",
         callback_data: "noop",
-        style: "primary",
       }]],
     });
     expect(deps.editMessage.mock.calls[0]?.[2]).toContain("<b>1</b> sản phẩm");

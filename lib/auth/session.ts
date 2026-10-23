@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { cookies } from "next/headers";
 import type { NextResponse } from "next/server";
 import { database, withDatabaseReadRetry, withTransaction } from "@/lib/database";
@@ -8,6 +9,8 @@ import { isDevAdminAuthBypassEnabled } from "@/lib/auth/dev-admin-bypass";
 import { hasCustomerApprovalSchema } from "@/lib/auth/customer-approval-schema";
 import { privacyHash } from "@/lib/security/audit";
 import { normalizeAdminRole, type AdminRole } from "@/lib/auth/rbac";
+import { otpPortalEnabled, REMEMBER_CUSTOMER_SECONDS } from "@/lib/otp/portal-policy";
+import { createPortalSession } from "@/lib/otp/portal-session";
 
 export const ADMIN_SESSION_COOKIE = process.env.NODE_ENV === "production" ? "__Host-admin_session" : "admin_session";
 export const CUSTOMER_SESSION_COOKIE = process.env.NODE_ENV === "production" ? "__Host-customer_session" : "customer_session";
@@ -31,9 +34,10 @@ function cookieOptions(httpOnly: boolean) {
   };
 }
 
-export function setSessionCookies(response: NextResponse, kind: SessionKind, rawToken: string, csrfToken: string) {
-  response.cookies.set(kind === "admin" ? ADMIN_SESSION_COOKIE : CUSTOMER_SESSION_COOKIE, rawToken, cookieOptions(true));
-  response.cookies.set(kind === "admin" ? ADMIN_CSRF_COOKIE : CUSTOMER_CSRF_COOKIE, csrfToken, cookieOptions(false));
+export function setSessionCookies(response: NextResponse, kind: SessionKind, rawToken: string, csrfToken: string, rememberMe = false) {
+  const maxAge = kind === "customer" && rememberMe ? REMEMBER_CUSTOMER_SECONDS : ABSOLUTE_SECONDS;
+  response.cookies.set(kind === "admin" ? ADMIN_SESSION_COOKIE : CUSTOMER_SESSION_COOKIE, rawToken, { ...cookieOptions(true), maxAge });
+  response.cookies.set(kind === "admin" ? ADMIN_CSRF_COOKIE : CUSTOMER_CSRF_COOKIE, csrfToken, { ...cookieOptions(false), maxAge });
 }
 
 export function clearSessionCookies(response: NextResponse, kind: SessionKind) {
@@ -41,7 +45,7 @@ export function clearSessionCookies(response: NextResponse, kind: SessionKind) {
   response.cookies.set(kind === "admin" ? ADMIN_CSRF_COOKIE : CUSTOMER_CSRF_COOKIE, "", { ...cookieOptions(false), maxAge: 0 });
 }
 
-type SessionRequestContext = { ip?: string | null; userAgent?: string | null };
+type SessionRequestContext = { ip?: string | null; userAgent?: string | null; rememberMe?: boolean; deviceToken?: string | null };
 
 export async function createAdminSession(
   admin: { id: string; session_version: number },
@@ -68,6 +72,9 @@ export async function createAdminSession(
 export async function createCustomerSession(customerId: string, context: SessionRequestContext = {}) {
   const rawToken = randomToken();
   const csrfToken = randomToken();
+  if (otpPortalEnabled()) {
+    return { rawToken, csrfToken, ...await createPortalSession(customerId, rawToken, csrfToken, context) };
+  }
   const [created] = await database()<{ id: string }[]>`
     insert into private.customer_sessions (
       customer_id, token_hash, csrf_token_hash, expires_at, absolute_expires_at,
@@ -91,7 +98,7 @@ export type AdminSession = {
   reauthRequired: boolean;
 };
 
-export async function getAdminSession(): Promise<AdminSession | null> {
+async function readAdminSession(): Promise<AdminSession | null> {
   if (isDevAdminAuthBypassEnabled()) {
     return {
       sessionId: "dev-bypass",
@@ -143,12 +150,25 @@ export async function getAdminSession(): Promise<AdminSession | null> {
   } : null;
 }
 
+// React cache is scoped to one server render; it never shares authentication
+// between requests. Layout and page permission checks reuse the same read.
+export const getAdminSession = cache(readAdminSession);
+
 export async function getCustomerSession() {
   const rawToken = (await cookies()).get(CUSTOMER_SESSION_COOKIE)?.value;
   if (!rawToken) return null;
   type CustomerSessionRow = { session_id: string; customer_id: string; email: string | null; name: string | null };
   let row: CustomerSessionRow | undefined;
-  if (await hasCustomerApprovalSchema()) {
+  if (otpPortalEnabled()) {
+    [row] = await withDatabaseReadRetry((sql) => sql<CustomerSessionRow[]>`
+      update private.customer_sessions s set last_seen_at=now(),
+        expires_at=least(now() + case when s.remember_me then interval '30 days' else interval '2 hours' end, absolute_expires_at)
+      from private.customers c
+      where s.customer_id=c.id and s.token_hash=${hashToken(rawToken)}
+        and s.revoked_at is null and c.is_active=true and c.approval_status='APPROVED'
+        and s.expires_at>now() and s.absolute_expires_at>now()
+      returning s.id as session_id,c.id as customer_id,c.email,c.name`);
+  } else if (await hasCustomerApprovalSchema()) {
     [row] = await withDatabaseReadRetry((sql) => sql<CustomerSessionRow[]>`
       update private.customer_sessions s set
         last_seen_at = now(), expires_at = least(now() + interval '2 hours', absolute_expires_at)

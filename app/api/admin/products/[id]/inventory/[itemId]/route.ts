@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAdminApi } from "@/lib/api-auth";
 import { getAdminSession } from "@/lib/auth/session";
 import { clientAddress, enforceRequestBodyLimit } from "@/lib/security/request";
+import { scheduleTelegramStockNotifications } from "@/lib/telegram/stock-notifications";
 import {
   deleteProductInventoryItem,
   getProductInventoryItemDetail,
@@ -93,6 +94,7 @@ export async function PATCH(request: Request, route: { params: Promise<{ id: str
       : await setProductInventoryItemEnabled({
         shopProductId: id, inventoryItemId: itemId, enabled: action === "ENABLE", ...actor,
       });
+    if (action === "ENABLE" || action === "DISABLE") scheduleTelegramStockNotifications(id);
     return NextResponse.json({ ok: true, data });
   } catch (error) {
     return inventoryError(error);
@@ -110,6 +112,7 @@ export async function DELETE(request: Request, route: { params: Promise<{ id: st
     await deleteProductInventoryItem({
       shopProductId: id, inventoryItemId: itemId, ...await context(request),
     });
+    scheduleTelegramStockNotifications(id);
     return NextResponse.json({ ok: true });
   } catch (error) {
     return inventoryError(error);

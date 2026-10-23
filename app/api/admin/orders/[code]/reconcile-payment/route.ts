@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAdminApi, requireEmergencyServerSecret } from "@/lib/api-auth";
-import { reconcilePayOSPaymentForOrder } from "@/lib/payments/payos-service";
+import { reconcileAndDispatchPayOSPayment as reconcilePayOSPaymentForOrder } from "@/lib/services/payment-reconciliation-service";
 
 export async function POST(request: Request, { params }: { params: Promise<{ code: string }> }) {
   const emergencyError = requireEmergencyServerSecret(request);

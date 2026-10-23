@@ -71,6 +71,8 @@ export function stripLeadingProductDescriptionHeading(source: string) {
 }
 
 function formatDescriptionLine(rawLine: string) {
+  const section = rawLine.match(/^\s*([✦✧✿❀◆◇])\s+(.+)$/);
+  if (section) return `${section[1]} <b>${formatInline(section[2] ?? "")}</b>`;
   const heading = rawLine.match(/^#{1,6}\s+(.+)$/);
   if (heading) return `<b>${formatInline(heading[1] ?? "")}</b>`;
 

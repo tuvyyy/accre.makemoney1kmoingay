@@ -14,6 +14,7 @@ import type { FulfillmentJobStatus, FulfillmentType, Order, OrderStatus } from "
 import { createOriginalFulfillmentRecord } from "@/lib/services/order-fulfillment-records";
 import { releaseVoucherForOrderInTransaction } from "@/lib/services/voucher-service";
 import { getManualDeliveryJobsBlock } from "@/lib/manual-delivery-safety";
+import { scheduleTelegramOrderNotifications } from "@/lib/telegram/order-notifications";
 import {
   releaseLocalInventoryForOrder,
   reserveLocalInventoryForOrder,
@@ -228,7 +229,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ co
       }
 
       const nextProductName = nextSource && productName === order.product_name ? nextSource.product_name : productName;
-      const nextCostPrice = nextSource ? Number(nextSource.cost_price) : costPrice;
+      const nextCostPrice = nextSource ? Number(nextSource.cost_price) * (order.quantity ?? 1) : costPrice;
 
       const encryptedDelivery = nextStatus === "DA_GIAO_HANG" && deliveryContent
         ? encryptDeliveryData({ type: "MANUAL_DELIVERY", content: deliveryContent })
@@ -408,6 +409,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ co
       }
     });
 
+    scheduleTelegramOrderNotifications({ orderCode: code });
     return NextResponse.json({ data: await getOrderByCode(code), ok: true });
   } catch (error) {
     const errorCode = error instanceof Error ? error.message : "UPDATE_FAILED";

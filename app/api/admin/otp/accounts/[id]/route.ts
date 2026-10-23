@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAdminApi } from "@/lib/api-auth";
 import { getAccountById, updateAccount, deleteAccount } from "@/lib/otp/account-service";
 import { enforceRequestBodyLimit } from "@/lib/security/request";
+import { MonitorInputError } from "@/lib/chatgpt-monitor/import";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +33,7 @@ export async function PATCH(
   props: { params: Promise<{ id: string }> }
 ) {
   const blocked = enforceRequestBodyLimit(request, 16 * 1024)
-    ?? await requireAdminApi(request, { permission: "dashboard.read", mutation: true });
+    ?? await requireAdminApi(request, { permission: "catalog.write", mutation: true });
   if (blocked) return blocked;
 
   const { id } = await props.params;
@@ -42,12 +43,18 @@ export async function PATCH(
 
   try {
     const body = await request.json();
-    await updateAccount(id, body);
-    return NextResponse.json({ ok: true });
+    if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ ok: false, message: "Dữ liệu không hợp lệ." }, { status: 400 });
+    const updated = await updateAccount(id, body);
+    if (!updated) return NextResponse.json({ ok: false, message: "Không tìm thấy tài khoản." }, { status: 404 });
+    return NextResponse.json({ ok: true, checkQueued: typeof body.chatgptPassword === "string" && body.chatgptPassword.length > 0 });
   } catch (err) {
+    // Never return driver errors or their parameters when saving login credentials.
+    if (err instanceof MonitorInputError || err instanceof SyntaxError) {
+      return NextResponse.json({ ok: false, message: err instanceof MonitorInputError ? err.message : "Dữ liệu không hợp lệ." }, { status: 400 });
+    }
     return NextResponse.json(
-      { ok: false, message: err instanceof Error ? err.message : "Failed to update account" },
-      { status: 400 },
+      { ok: false, message: "Chưa lưu được tài khoản. Vui lòng thử lại." },
+      { status: 503 },
     );
   }
 }

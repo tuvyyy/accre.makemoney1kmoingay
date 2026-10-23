@@ -16,9 +16,12 @@ import {
   RefreshCw,
   ChevronLeft,
   ChevronRight,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { getAdminCsrfToken } from "@/lib/client/csrf";
 import { AdminOtpTabs } from "@/components/admin/AdminOtpTabs";
+import { ChatGptMonitorPanel, ChatGptSubscriptionCell, useChatGptMonitors } from "@/components/admin/ChatGptMonitorPanel";
 
 type AccountItem = {
   id: string;
@@ -50,10 +53,11 @@ function AdminOtpAccountsPage() {
   const [accounts, setAccounts] = useState<AccountItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(50);
+  const [pageSize] = useState(50);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [loading, setLoading] = useState(true);
+  const monitor = useChatGptMonitors(accounts.map((account) => account.id));
 
   // Active action menu row id
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
@@ -77,8 +81,11 @@ function AdminOtpAccountsPage() {
   const [editLabel, setEditLabel] = useState("");
   const [editExternalId, setEditExternalId] = useState("");
   const [editStatus, setEditStatus] = useState<"ACTIVE" | "DISABLED" | "DEAD">("ACTIVE");
+  const [editPassword, setEditPassword] = useState("");
+  const [showEditPassword, setShowEditPassword] = useState(false);
   const [editLoading, setEditLoading] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  const [editNotice, setEditNotice] = useState("");
 
   // Update TOTP form fields
   const [newTotpInput, setNewTotpInput] = useState("");
@@ -88,7 +95,8 @@ function AdminOtpAccountsPage() {
   // Check URL query action=add on initial mount
   useEffect(() => {
     if (searchParams.get("action") === "add") {
-      setShowAddModal(true);
+      const timer = setTimeout(() => setShowAddModal(true), 0);
+      return () => clearTimeout(timer);
     }
   }, [searchParams]);
 
@@ -127,7 +135,8 @@ function AdminOtpAccountsPage() {
   }, [page, pageSize, search, statusFilter]);
 
   useEffect(() => {
-    fetchAccounts();
+    const timer = setTimeout(() => void fetchAccounts(), 0);
+    return () => clearTimeout(timer);
   }, [fetchAccounts]);
 
   // Handle Add Account
@@ -178,8 +187,17 @@ function AdminOtpAccountsPage() {
     setEditLabel(acc.label || "");
     setEditExternalId(acc.external_id || "");
     setEditStatus(acc.status);
+    setEditPassword("");
+    setShowEditPassword(false);
     setEditError(null);
+    setEditNotice("");
     setActiveMenuId(null);
+  };
+
+  const closeEditModal = () => {
+    setEditingAccount(null);
+    setEditPassword("");
+    setShowEditPassword(false);
   };
 
   const handleEditSubmit = async (e: React.FormEvent) => {
@@ -200,6 +218,7 @@ function AdminOtpAccountsPage() {
           label: editLabel.trim() || null,
           externalId: editExternalId.trim() || null,
           status: editStatus,
+          ...(editPassword.length > 0 ? { chatgptPassword: editPassword } : {}),
         }),
       });
 
@@ -208,8 +227,10 @@ function AdminOtpAccountsPage() {
         throw new Error(data.message || "Không thể cập nhật tài khoản");
       }
 
-      setEditingAccount(null);
+      closeEditModal();
+      if (data.checkQueued) setEditNotice("Đã lưu mật khẩu và xếp lịch kiểm tra Plus. Kết quả sẽ cập nhật tự động ở cột Gói ChatGPT.");
       fetchAccounts();
+      void monitor.refresh();
     } catch (err) {
       setEditError(err instanceof Error ? err.message : "Đã có lỗi xảy ra");
     } finally {
@@ -324,6 +345,9 @@ function AdminOtpAccountsPage() {
           </div>
         </div>
 
+        <ChatGptMonitorPanel monitor={monitor} onImported={() => void fetchAccounts()} />
+        {editNotice && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700">{editNotice}</p>}
+
         {/* Filter & Search Bar */}
         <div className="flex flex-col sm:flex-row gap-2 sm:items-center sm:justify-between bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
           <div className="relative flex-1 max-w-sm">
@@ -379,7 +403,8 @@ function AdminOtpAccountsPage() {
                 <tr>
                   <th className="py-2.5 px-4">Tài khoản (Email)</th>
                   <th className="py-2.5 px-4">Nhãn (Label)</th>
-                  <th className="py-2.5 px-4">Trạng thái</th>
+                  <th className="py-2.5 px-4">Trạng thái OTP</th>
+                  <th className="py-2.5 px-4">Gói ChatGPT</th>
                   <th className="py-2.5 px-4">Mã hóa TOTP</th>
                   <th className="py-2.5 px-4">Lượt lấy OTP</th>
                   <th className="py-2.5 px-4">Lần lấy gần nhất</th>
@@ -389,14 +414,14 @@ function AdminOtpAccountsPage() {
               <tbody className="divide-y divide-slate-100">
                 {loading && accounts.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-slate-400">
+                    <td colSpan={8} className="py-12 text-center text-slate-400">
                       <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-slate-400" />
                       <span>Đang tải danh sách...</span>
                     </td>
                   </tr>
                 ) : accounts.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-slate-400">
+                    <td colSpan={8} className="py-12 text-center text-slate-400">
                       Không tìm thấy tài khoản nào phù hợp
                     </td>
                   </tr>
@@ -437,6 +462,7 @@ function AdminOtpAccountsPage() {
                             </span>
                           )}
                         </td>
+                        <td className="py-3 px-4"><ChatGptSubscriptionCell item={monitor.data?.items.find((item) => item.account_id === acc.id)} unavailable={Boolean(monitor.error)} onChanged={() => void monitor.refresh()} /></td>
                         <td className="py-3 px-4 text-slate-500 font-mono text-[11px]">
                           {acc.totp_configured ? (
                             <span className="text-emerald-700 font-semibold text-[10px] bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
@@ -648,7 +674,7 @@ function AdminOtpAccountsPage() {
             <div className="bg-white rounded-xl max-w-md w-full p-5 shadow-xl space-y-4">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <h3 className="font-bold text-slate-900 text-sm">Chỉnh Sửa Tài Khoản</h3>
-                <button onClick={() => setEditingAccount(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <button onClick={closeEditModal} disabled={editLoading} aria-label="Đóng" className="text-slate-400 hover:text-slate-600 cursor-pointer">
                   <X className="w-4 h-4" />
                 </button>
               </div>
@@ -668,6 +694,22 @@ function AdminOtpAccountsPage() {
                     value={editingAccount.email}
                     className="w-full px-3 py-1.5 bg-slate-100 border border-slate-200 rounded-lg text-slate-500 font-mono"
                   />
+                </div>
+
+                <div>
+                  <label htmlFor="edit-chatgpt-password" className="block text-slate-600 font-semibold mb-1">Mật khẩu ChatGPT</label>
+                  <div className="relative">
+                    <input id="edit-chatgpt-password" name="chatgptPassword" type={showEditPassword ? "text" : "password"}
+                      autoComplete="new-password" spellCheck={false} maxLength={1024}
+                      value={editPassword} onChange={(event) => setEditPassword(event.target.value)}
+                      placeholder={monitor.data?.items.some((item) => item.account_id === editingAccount.id) ? "Đã lưu mật khẩu · nhập để thay đổi" : "Nhập mật khẩu để kiểm tra Plus"}
+                      className="w-full px-3 py-2 pr-10 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-slate-900" />
+                    <button type="button" aria-label={showEditPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"} aria-pressed={showEditPassword}
+                      onClick={() => setShowEditPassword((shown) => !shown)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700">
+                      {showEditPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                  <p className="mt-1 text-[10px] leading-relaxed text-slate-500">Để trống để giữ nguyên mật khẩu đã lưu. Nhập mật khẩu mới và lưu để tự kiểm tra Plus bằng 2FA đang có.</p>
                 </div>
 
                 <div>
@@ -708,7 +750,8 @@ function AdminOtpAccountsPage() {
                 <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
                   <button
                     type="button"
-                    onClick={() => setEditingAccount(null)}
+                    onClick={closeEditModal}
+                    disabled={editLoading}
                     className="px-3 py-1.5 text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50 transition cursor-pointer"
                   >
                     Hủy
@@ -718,7 +761,7 @@ function AdminOtpAccountsPage() {
                     disabled={editLoading}
                     className="px-4 py-1.5 bg-slate-900 text-white font-semibold rounded-lg hover:bg-slate-800 disabled:opacity-50 transition cursor-pointer"
                   >
-                    {editLoading ? "Đang lưu..." : "Lưu thay đổi"}
+                    {editLoading ? "Đang lưu..." : editPassword.length > 0 ? "Lưu & kiểm tra Plus" : "Lưu thay đổi"}
                   </button>
                 </div>
               </form>

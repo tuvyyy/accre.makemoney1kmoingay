@@ -10,6 +10,7 @@ import { enforceRequestBodyLimit } from "@/lib/security/request";
 import { createOriginalFulfillmentRecord } from "@/lib/services/order-fulfillment-records";
 import { getManualDeliveryJobsBlock } from "@/lib/manual-delivery-safety";
 import { releaseLocalInventoryForOrder } from "@/lib/services/order-inventory-reservation";
+import { scheduleTelegramOrderNotifications } from "@/lib/telegram/order-notifications";
 
 export async function POST(request: Request, { params }: { params: Promise<{ code: string }> }) {
   const authError = await requireAdminApi(request, { permission: "orders.write", mutation: true, reauth: true });
@@ -40,11 +41,11 @@ export async function PUT(request: Request, { params }: { params: Promise<{ code
         select * from private.orders where order_code = ${code} for update
       `;
       if (!order) throw new Error("ORDER_NOT_FOUND");
+      if (order.status === "DA_GIAO_HANG") throw new Error("ORDER_ALREADY_DELIVERED");
       const deferredAutomaticOrder = (order.fulfillment_type === "API"
         || order.fulfillment_type === "LOCAL_INVENTORY")
         && (order.status === "DA_THANH_TOAN" || order.status === "DANG_XU_LY" || order.status === "CHO_XU_LY_THU_CONG" || order.status === "LOI_API");
       if (order.fulfillment_type !== "MANUAL" && !deferredAutomaticOrder) throw new Error("MANUAL_ORDER_REQUIRED");
-      if (order.status === "DA_GIAO_HANG") throw new Error("ORDER_ALREADY_DELIVERED");
       if (order.status !== "CHO_XU_LY_THU_CONG" && order.status !== "DA_THANH_TOAN" && order.status !== "DANG_XU_LY" && order.status !== "LOI_API") throw new Error("ORDER_NOT_PAID");
 
       const jobs = await tx<Array<{ id: string; status: FulfillmentJobStatus }>>`
@@ -90,18 +91,22 @@ export async function PUT(request: Request, { params }: { params: Promise<{ code
         values ('MANUAL_DELIVERY_COMPLETED', 'ADMIN', ${session?.adminId ?? null}, ${order.id}, 'SUCCESS', ${tx.json({ contentLength: content.length })})
       `;
     });
-    return NextResponse.json({ ok: true, message: "Đã giao hàng thủ công cho khách" });
+    scheduleTelegramOrderNotifications({ orderCode: code });
+    return NextResponse.json({ ok: true, message: "Đã lưu giao hàng. Thông báo Telegram đang được gửi cho khách." });
   } catch (error) {
-    const code = error instanceof Error ? error.message : "DELIVERY_FAILED";
-    const status = code === "ORDER_NOT_FOUND" ? 404
-      : code === "ORDER_NOT_PAID" || code === "FULFILLMENT_IN_PROGRESS" || code === "FULFILLMENT_RECONCILIATION_REQUIRED" ? 409
+    const errorCode = error instanceof Error ? error.message : "DELIVERY_FAILED";
+    if (errorCode === "ORDER_ALREADY_DELIVERED") {
+      scheduleTelegramOrderNotifications({ orderCode: code });
+      return NextResponse.json({ ok: true, message: "Đơn đã được giao. Đang kiểm tra thông báo Telegram." });
+    }
+    const status = errorCode === "ORDER_NOT_FOUND" ? 404
+      : errorCode === "ORDER_NOT_PAID" || errorCode === "FULFILLMENT_IN_PROGRESS" || errorCode === "FULFILLMENT_RECONCILIATION_REQUIRED" ? 409
       : 400;
-    const message = code === "ORDER_ALREADY_DELIVERED" ? "Đơn đã được giao"
-      : code === "MANUAL_ORDER_REQUIRED" ? "Đơn này chưa ở trạng thái cho phép giao thủ công"
-      : code === "ORDER_NOT_PAID" ? "Đơn chưa được thanh toán"
-      : code === "FULFILLMENT_IN_PROGRESS" ? "Nguồn đang xử lý đơn. Chưa thể giao thủ công để tránh giao trùng."
-      : code === "FULFILLMENT_RECONCILIATION_REQUIRED" ? "Kết quả giao từ nguồn chưa rõ hoặc đã thành công. Hãy đối soát trước khi giao thủ công."
-      : code === "ORDER_NOT_FOUND" ? "Không tìm thấy đơn"
+    const message = errorCode === "MANUAL_ORDER_REQUIRED" ? "Đơn này chưa ở trạng thái cho phép giao thủ công"
+      : errorCode === "ORDER_NOT_PAID" ? "Đơn chưa được thanh toán"
+      : errorCode === "FULFILLMENT_IN_PROGRESS" ? "Nguồn đang xử lý đơn. Chưa thể giao thủ công để tránh giao trùng."
+      : errorCode === "FULFILLMENT_RECONCILIATION_REQUIRED" ? "Kết quả giao từ nguồn chưa rõ hoặc đã thành công. Hãy đối soát trước khi giao thủ công."
+      : errorCode === "ORDER_NOT_FOUND" ? "Không tìm thấy đơn"
       : "Không thể giao hàng thủ công";
     return NextResponse.json({ ok: false, message }, { status });
   }

@@ -25,7 +25,12 @@ function schedulePostPaymentWork(result: Awaited<ReturnType<typeof confirmPaymen
     }
     if (result.status === "MATCHED") {
       try {
-        await processTelegramNotificationBatch(10);
+        if (result.orderCode) {
+          for (let batch = 0; batch < 4; batch += 1) {
+            const notifications = await processTelegramNotificationBatch(25, {}, result.orderCode);
+            if (notifications.claimed < 25) break;
+          }
+        }
       } catch (error) {
         const message = error instanceof Error ? error.message : "UNKNOWN_ERROR";
         console.error("payOS Telegram queue kick failed", {

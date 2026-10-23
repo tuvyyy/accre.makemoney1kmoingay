@@ -71,6 +71,7 @@ export type AdminCustomer = {
 };
 
 export type Order = {
+  quantity?: number;
   id: string;
   order_code: string;
   customer_id: string | null;
@@ -163,6 +164,7 @@ export type OrderFulfillmentRecord = {
 };
 
 export type PublicOrder = {
+  quantity?: number;
   order_code: string;
   customer_name: string;
   customer_contact: string;

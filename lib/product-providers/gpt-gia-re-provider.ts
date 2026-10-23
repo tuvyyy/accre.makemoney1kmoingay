@@ -53,7 +53,7 @@ export const gptGiaReProvider: ProductProviderAdapter = {
         "X-API-Key": env.gptGiaReApiKey,
         "Idempotency-Key": input.idempotencyKey,
       },
-      body: JSON.stringify({ productId: input.externalProductId, quantity: 1 }),
+      body: JSON.stringify({ productId: input.externalProductId, quantity: input.quantity ?? 1 }),
     });
 
     if (response.status >= 500) throw new Error(`GPT Giá Rẻ HTTP ${response.status}; cần đối soát trước khi retry`);

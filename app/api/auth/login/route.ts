@@ -6,27 +6,43 @@ import { consumeRateLimit } from "@/lib/security/rate-limit";
 import { clientAddress, enforceRequestBodyLimit } from "@/lib/security/request";
 import { applyTrackingCookies, resolveTrackingContext } from "@/lib/tracking/visitor";
 import { hasTrackingSchema } from "@/lib/tracking/schema";
+import { cookies } from "next/headers";
+import { normalizePhone, otpPortalEnabled, OTP_DEVICE_COOKIE } from "@/lib/otp/portal-policy";
+import { authenticatePortalCustomer } from "@/lib/otp/portal-service";
+import { requireOtpAvailability } from "@/lib/otp/maintenance";
 
 export async function POST(request: Request) {
+  const portal = otpPortalEnabled();
+  if (portal) {
+    const maintenance = await requireOtpAvailability();
+    if (maintenance) return maintenance;
+  }
   const blocked = enforceRequestBodyLimit(request, 8 * 1024) ?? await requirePreauthCsrf(request);
   if (blocked) return blocked;
   const ip = clientAddress(request);
   const userAgent = request.headers.get("user-agent");
-  const body = await request.json().catch(() => null) as { email?: unknown; password?: unknown } | null;
+  const body = await request.json().catch(() => null) as { email?: unknown; phone?: unknown; password?: unknown; rememberMe?: unknown } | null;
   const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = typeof body?.password === "string" ? body.password : "";
-  const limit = await consumeRateLimit({ scope: "customer-login", subject: `${ip}:${email}`, limit: 8, windowSeconds: 900, blockSeconds: 1800 });
+  const phone = normalizePhone(typeof body?.phone === "string" ? body.phone.slice(0, 32) : "");
+  const identifier = portal ? phone ?? "" : email;
+  if ((portal && !phone) || !password || password.length > 128) {
+    return NextResponse.json({ ok: false, message: "Thông tin đăng nhập không đúng." }, { status: 401 });
+  }
+  const limit = await consumeRateLimit({ scope: "customer-login", subject: `${ip}:${identifier}`, limit: 8, windowSeconds: 900, blockSeconds: 1800 });
   if (!limit.allowed) {
     await writeAuditLog({
       eventType: "CUSTOMER_LOGIN_FAILURE", actorType: "ANONYMOUS", outcome: "DENIED",
       ip, userAgent, metadata: { reason: "RATE_LIMITED" },
     });
-    return NextResponse.json({ ok: false, message: "Invalid email or password" }, { status: 429 });
+    return NextResponse.json({ ok: false, message: "Đăng nhập quá nhiều lần. Vui lòng thử lại sau." }, { status: 429 });
   }
-  const customer = await authenticateCustomer(email, password);
+  const customer = portal
+    ? await authenticatePortalCustomer(identifier, password)
+    : await authenticateCustomer(email, password);
   if (!customer) {
     await writeAuditLog({ eventType: "CUSTOMER_LOGIN_FAILURE", actorType: "ANONYMOUS", outcome: "FAILURE", ip, userAgent });
-    return NextResponse.json({ ok: false, message: "Invalid email or password" }, { status: 401 });
+    return NextResponse.json({ ok: false, message: "Thông tin đăng nhập không đúng." }, { status: 401 });
   }
   if (customer.approval_status === "PENDING") {
     await writeAuditLog({ eventType: "CUSTOMER_LOGIN_FAILURE", actorType: "CUSTOMER", actorId: customer.id, outcome: "DENIED", ip, userAgent, metadata: { reason: "ACCOUNT_PENDING" } });
@@ -52,7 +68,8 @@ export async function POST(request: Request) {
       message: "Tài khoản đang bị tạm khóa. Vui lòng liên hệ admin.",
     }, { status: 403 });
   }
-  const session = await createCustomerSession(customer.id, { ip, userAgent });
+  const rememberMe = portal && body?.rememberMe === true;
+  const session = await createCustomerSession(customer.id, { ip, userAgent, rememberMe, deviceToken: (await cookies()).get(OTP_DEVICE_COOKIE)?.value });
   const tracking = await hasTrackingSchema()
     ? await resolveTrackingContext(request, { customerId: customer.id, landingPath: "/login" })
     : null;
@@ -62,8 +79,11 @@ export async function POST(request: Request) {
     visitorId: tracking?.context.visitorId, visitorSessionId: tracking?.context.sessionId,
     requestId: tracking?.context.requestId, entityType: "CUSTOMER", entityId: customer.id,
   });
-  const response = NextResponse.json({ ok: true });
-  setSessionCookies(response, "customer", session.rawToken, session.csrfToken);
+  const response = NextResponse.json({ ok: true, redirectTo: portal ? "/otp" : "/" });
+  setSessionCookies(response, "customer", session.rawToken, session.csrfToken, rememberMe);
+  if ("deviceToken" in session && typeof session.deviceToken === "string") {
+    response.cookies.set(OTP_DEVICE_COOKIE, session.deviceToken, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 365 * 86400 });
+  }
   if (tracking) applyTrackingCookies(response, tracking);
   return response;
 }

@@ -20,6 +20,10 @@ export type TelegramCheckout = {
   expires_at: string;
   created_at: string;
   updated_at: string;
+  recipient_email?: string | null;
+  awaiting_email?: boolean;
+  quantity?: number;
+  quantity_confirmed?: boolean;
 };
 
 export type TelegramOrderView = {
@@ -27,6 +31,7 @@ export type TelegramOrderView = {
   order_code: string;
   product_name: string;
   sell_price: number;
+  quantity?: number;
   payment_status: string | null;
   status: string;
   payos_checkout_url: string | null;
@@ -50,6 +55,8 @@ export type TelegramCheckoutClaim =
   | { state: "CLAIMED"; checkout: TelegramCheckout }
   | { state: "EXISTING"; checkout: TelegramCheckout }
   | { state: "PROCESSING"; checkout: TelegramCheckout }
+  | { state: "EMAIL_REQUIRED"; checkout: TelegramCheckout }
+  | { state: "QUANTITY_REQUIRED"; checkout: TelegramCheckout }
   | { state: "INVALID"; checkout: TelegramCheckout | null };
 
 function mapOrder(row: TelegramOrderRow): TelegramOrderView {
@@ -74,7 +81,7 @@ export async function createOrReuseTelegramCheckout(input: {
   return withTransaction(async (tx) => {
     await tx`
       update private.telegram_checkouts
-      set status = 'CANCELLED'
+      set status = 'CANCELLED', awaiting_email = false
       where telegram_user_id = ${input.telegramUserId}
         and shop_product_id = ${input.shopProductId}
         and status in ('PENDING', 'PROCESSING')
@@ -92,6 +99,8 @@ export async function createOrReuseTelegramCheckout(input: {
       do update set
         chat_id = excluded.chat_id,
         telegram_username = excluded.telegram_username,
+        quantity_confirmed = case when private.telegram_checkouts.status = 'PENDING' then false else private.telegram_checkouts.quantity_confirmed end,
+        awaiting_email = case when private.telegram_checkouts.status = 'PENDING' then false else private.telegram_checkouts.awaiting_email end,
         expires_at = greatest(private.telegram_checkouts.expires_at, now() + interval '30 minutes')
       returning *
     `;
@@ -102,6 +111,7 @@ export async function createOrReuseTelegramCheckout(input: {
 export async function claimTelegramCheckout(
   checkoutId: string,
   telegramUserId: number,
+  expectedQuantity = 1,
 ): Promise<TelegramCheckoutClaim> {
   const sql = database();
   const [claimed] = await sql<TelegramCheckout[]>`
@@ -110,6 +120,8 @@ export async function claimTelegramCheckout(
     where id = ${checkoutId}
       and telegram_user_id = ${telegramUserId}
       and status = 'PENDING'
+      and not awaiting_email
+      and quantity_confirmed and quantity = ${expectedQuantity}
       and expires_at > now()
     returning *
   `;
@@ -125,7 +137,86 @@ export async function claimTelegramCheckout(
     return { state: "EXISTING", checkout };
   }
   if (checkout.status === "PROCESSING") return { state: "PROCESSING", checkout };
+  if (checkout.status === "PENDING" && checkout.awaiting_email && new Date(checkout.expires_at).getTime() > Date.now()) {
+    return { state: "EMAIL_REQUIRED", checkout };
+  }
+  if (checkout.status === "PENDING" && (!checkout.quantity_confirmed || checkout.quantity !== expectedQuantity)) {
+    return { state: "QUANTITY_REQUIRED", checkout };
+  }
   return { state: "INVALID", checkout };
+}
+
+export async function getTelegramCheckout(checkoutId: string, telegramUserId: number) {
+  const [checkout] = await database()<TelegramCheckout[]>`
+    select * from private.telegram_checkouts where id = ${checkoutId} and telegram_user_id = ${telegramUserId}
+      and status = 'PENDING' and expires_at > now()
+  `;
+  return checkout ?? null;
+}
+
+export async function setTelegramCheckoutQuantity(input: {
+  checkoutId: string; telegramUserId: number; quantity: number; confirmed: boolean;
+}) {
+  if (!Number.isInteger(input.quantity) || input.quantity < 1 || input.quantity > 10) return null;
+  const [checkout] = await database()<TelegramCheckout[]>`
+    update private.telegram_checkouts set quantity = ${input.quantity}, quantity_confirmed = ${input.confirmed}
+    where id = ${input.checkoutId} and telegram_user_id = ${input.telegramUserId}
+      and status = 'PENDING' and not awaiting_email and expires_at > now()
+      and (not ${input.confirmed} or quantity = ${input.quantity})
+    returning *
+  `;
+  return checkout ?? null;
+}
+
+export async function requestTelegramCheckoutEmail(checkoutId: string, telegramUserId: number) {
+  return withTransaction(async (tx) => {
+    await tx`select pg_advisory_xact_lock(hashtextextended(${`telegram-email:${telegramUserId}`}, 0))`;
+    const [checkout] = await tx<TelegramCheckout[]>`
+      select * from private.telegram_checkouts
+      where id = ${checkoutId} and telegram_user_id = ${telegramUserId}
+        and status in ('PENDING', 'PROCESSING') and expires_at > now()
+      for update
+    `;
+    if (!checkout) return null;
+    await tx`
+      update private.telegram_checkouts set awaiting_email = false
+      where telegram_user_id = ${telegramUserId} and chat_id = ${checkout.chat_id} and awaiting_email
+    `;
+    const [updated] = await tx<TelegramCheckout[]>`
+      update private.telegram_checkouts set status = 'PENDING', awaiting_email = true
+      where id = ${checkoutId} returning *
+    `;
+    return updated ?? null;
+  });
+}
+
+export async function getTelegramCheckoutAwaitingEmail(telegramUserId: number, chatId: number) {
+  const [checkout] = await database()<TelegramCheckout[]>`
+    select * from private.telegram_checkouts
+    where telegram_user_id = ${telegramUserId} and chat_id = ${chatId}
+      and status = 'PENDING' and awaiting_email and expires_at > now()
+    limit 1
+  `;
+  return checkout ?? null;
+}
+
+export async function saveTelegramCheckoutEmail(input: {
+  checkoutId: string; telegramUserId: number; chatId: number; email: string;
+}) {
+  const [checkout] = await database()<TelegramCheckout[]>`
+    update private.telegram_checkouts set recipient_email = ${input.email}, awaiting_email = false
+    where id = ${input.checkoutId} and telegram_user_id = ${input.telegramUserId}
+      and chat_id = ${input.chatId} and status = 'PENDING' and awaiting_email and expires_at > now()
+    returning *
+  `;
+  return checkout ?? null;
+}
+
+export async function cancelTelegramCheckoutEmail(checkoutId: string, telegramUserId: number) {
+  await database()`
+    update private.telegram_checkouts set awaiting_email = false
+    where id = ${checkoutId} and telegram_user_id = ${telegramUserId} and status = 'PENDING'
+  `;
 }
 
 export async function failTelegramCheckout(checkoutId: string, telegramUserId: number) {
@@ -185,7 +276,13 @@ export async function recoverTelegramCheckoutOrder(
 
   const [order] = await sql<{ id: string; order_code: string }[]>`
     select id, order_code from private.orders
-    where customer_contact = ${`telegram:${telegramUserId}`}
+    where (
+        customer_contact = ${`telegram:${telegramUserId}`}
+        or customer_contact = (
+          select recipient_email from private.telegram_checkouts
+          where id = ${checkoutId} and telegram_user_id = ${telegramUserId}
+        )
+      )
       and customer_note = ${telegramCheckoutMarker(checkoutId)}
     order by created_at desc
     limit 1
@@ -203,7 +300,7 @@ export async function recoverTelegramCheckoutOrder(
 
 export async function getTelegramOrderForUser(orderCode: string, telegramUserId: number) {
   const [row] = await database()<TelegramOrderRow[]>`
-    select o.id, o.order_code, o.product_name, o.sell_price, o.payment_status,
+    select o.id, o.order_code, o.product_name, o.sell_price, o.quantity, o.payment_status,
       o.status, o.payos_checkout_url, o.payos_qr_code, o.payos_bank_code,
       o.payos_account_number, o.payos_account_name, o.payos_description,
       o.payment_expires_at,
@@ -219,7 +316,7 @@ export async function getTelegramOrderForUser(orderCode: string, telegramUserId:
 export async function getTelegramOrdersForUser(telegramUserId: number, limit = 10) {
   const safeLimit = Math.min(20, Math.max(1, Math.floor(limit)));
   const rows = await database()<TelegramOrderRow[]>`
-    select o.id, o.order_code, o.product_name, o.sell_price, o.payment_status,
+    select o.id, o.order_code, o.product_name, o.sell_price, o.quantity, o.payment_status,
       o.status, o.payos_checkout_url, o.payos_qr_code, o.payos_bank_code,
       o.payos_account_number, o.payos_account_name, o.payos_description,
       o.payment_expires_at,

@@ -1,5 +1,5 @@
 import "server-only";
-import { database } from "@/lib/database";
+import { database, withDatabaseReadRetry } from "@/lib/database";
 import { decryptTotpSecret, privacyHash } from "@/lib/security/crypto";
 import { validateCustomerDeviceToken } from "@/lib/otp/device-service";
 import { generateTotpCode } from "@/lib/otp/totp-service";
@@ -123,7 +123,7 @@ export async function requestOtpForAccount(input: {
   }
 
   // 4. Verify account status & retrieve encrypted secret
-  const [account] = await sql<{
+  const [account] = await withDatabaseReadRetry((readSql) => readSql<{
     id: string;
     status: string;
     totp_secret_ciphertext: Buffer;
@@ -141,7 +141,7 @@ export async function requestOtpForAccount(input: {
     from otp.accounts
     where id = ${input.accountId}
     limit 1
-  `;
+  `);
 
   if (!account || account.status !== "ACTIVE") {
     await recordRequest("ACCOUNT_DISABLED");
@@ -214,8 +214,6 @@ export async function requestPublicOtp(input: {
     userAgent?: string | null;
   };
 }): Promise<PublicOtpResult> {
-  const sql = database();
-
   // 1. Validate raw input
   if (typeof input.rawEmail !== "string") {
     return {
@@ -306,7 +304,7 @@ export async function requestPublicOtp(input: {
   };
 
   // 4. Lookup account in database using indexed normalized_email
-  const [account] = await sql<{
+  const [account] = await withDatabaseReadRetry((readSql) => readSql<{
     id: string;
     email: string;
     status: string;
@@ -325,7 +323,7 @@ export async function requestPublicOtp(input: {
     from otp.accounts
     where normalized_email = ${normalizedEmail}
     limit 1
-  `;
+  `);
 
   // 5. Account validation: must exist, be ACTIVE, and have TOTP secret configured
   if (!account) {
@@ -400,6 +398,6 @@ export async function requestPublicOtp(input: {
   return {
     ok: true,
     code: generated.code,
-    secondsRemaining: 30,
+    secondsRemaining: generated.secondsRemaining,
   };
 }

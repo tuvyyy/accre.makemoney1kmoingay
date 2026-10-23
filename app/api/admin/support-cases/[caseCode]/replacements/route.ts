@@ -8,6 +8,7 @@ import {
   createLocalInventorySupportCaseReplacement,
 } from "@/lib/services/support-case-replacement-service";
 import { supportCaseErrorResponse } from "@/lib/support-case-http";
+import { scheduleTelegramOrderNotifications } from "@/lib/telegram/order-notifications";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -62,6 +63,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cas
       }
       result = await createAndExecuteSupportCaseReplacement({ caseCode, providerProductId, admin });
     }
+    if (result.replacement?.order_id) scheduleTelegramOrderNotifications({ orderId: result.replacement.order_id });
     return NextResponse.json({ ok: true, duplicate: result.duplicate, data: await getAdminSupportCaseDetail(caseCode) });
   } catch (error) {
     return supportCaseErrorResponse(error, true);

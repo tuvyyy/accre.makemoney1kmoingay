@@ -63,7 +63,7 @@ export const blackhatworldProvider: ProductProviderAdapter = {
     const body = JSON.stringify({
       key: env.buyerApiKey,
       product_id: input.externalProductId,
-      quantity: 1,
+      quantity: input.quantity ?? 1,
       lang: "vi",
       customer_email: customerEmail(input),
     });

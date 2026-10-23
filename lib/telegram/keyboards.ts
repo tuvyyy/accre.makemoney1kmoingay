@@ -3,6 +3,7 @@ import type { InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup } 
 import { formatTelegramVnd, truncateTelegramText } from "./messages";
 import { isTelegramProductPurchasable, telegramProductIdentifier } from "./products";
 import { TELEGRAM_SUPPORT_URL, TELEGRAM_SUPPORT_USERNAME } from "./support";
+import { TELEGRAM_DELIVERY_ICONS } from "./icons";
 
 export function productCallbackData(product: Pick<Product, "id" | "slug">) {
   return `product:${telegramProductIdentifier(product)}`;
@@ -50,7 +51,7 @@ export function productListKeyboard(products: Product[]): InlineKeyboardMarkup {
         style: isTelegramProductPurchasable(product) ? "success" as const : "danger" as const,
       }]),
       [refreshProductsButton()],
-      [{ text: "🏠 Trang chính", callback_data: "menu", style: "danger" }],
+      [{ text: "🏠 Trang chính", callback_data: "menu" }],
     ],
   };
 }
@@ -95,7 +96,7 @@ export function productDetailKeyboard(product: Product): InlineKeyboardMarkup {
   const rows: InlineKeyboardMarkup["inline_keyboard"] = [];
   if (isTelegramProductPurchasable(product)) {
     rows.push([{
-      text: "🔥 MUA NGAY",
+      text: "♡ Mua ngay",
       callback_data: `buy:${telegramProductIdentifier(product)}`,
       style: "success",
     }]);
@@ -104,18 +105,31 @@ export function productDetailKeyboard(product: Product): InlineKeyboardMarkup {
   return { inline_keyboard: rows };
 }
 
-export function purchaseConfirmationKeyboard(checkoutId: string): InlineKeyboardMarkup {
+export function purchaseConfirmationKeyboard(checkoutId: string, quantity = 1): InlineKeyboardMarkup {
   return {
     inline_keyboard: [
-      [{ text: "✅ XÁC NHẬN THANH TOÁN", callback_data: `confirm:${checkoutId}`, style: "success" }],
-      [{ text: "⬅️ Quay lại", callback_data: "products", style: "danger" }],
+      [{ text: "♡ Xác nhận mua", callback_data: `confirm:${checkoutId}${quantity > 1 ? `:${quantity}` : ""}`, style: "success" }],
+      [{ text: "◇ Đổi số lượng", callback_data: `qty:${checkoutId}:${quantity}` }],
+      [{ text: "‹ Quay lại sản phẩm", callback_data: "products" }],
     ],
   };
 }
 
+export function quantitySelectionKeyboard(checkoutId: string, quantity: number, maximum: number): InlineKeyboardMarkup {
+  const quantities = Array.from({ length: maximum }, (_, index) => index + 1);
+  return { inline_keyboard: [
+    ...Array.from({ length: Math.ceil(quantities.length / 5) }, (_, row) => quantities.slice(row * 5, row * 5 + 5).map((value) => ({
+      text: String(value), callback_data: `qty:${checkoutId}:${value}`,
+      ...(value === quantity ? { style: "success" as const } : {}),
+    }))),
+    [{ text: "♡ Tiếp tục", callback_data: `qty-ok:${checkoutId}:${quantity}`, style: "success" }],
+    [{ text: "‹ Danh sách sản phẩm", callback_data: "products" }],
+  ] };
+}
+
 export function busyKeyboard(): InlineKeyboardMarkup {
   return {
-    inline_keyboard: [[{ text: "⏳ Đang xử lý...", callback_data: "noop", style: "primary" }]],
+    inline_keyboard: [[{ text: "(｡•́‿•̀｡) Đợi một chút nhé…", callback_data: "noop" }]],
   };
 }
 
@@ -126,14 +140,17 @@ export function orderActionsKeyboard(input: {
   showPaymentFallback?: boolean;
 }): InlineKeyboardMarkup {
   const rows: InlineKeyboardMarkup["inline_keyboard"] = [];
-  void input;
+  if (input.awaitingPayment && input.showPaymentFallback) {
+    if (input.paymentUrl) rows.push([{ text: "↗ Mở trang thanh toán", url: input.paymentUrl }]);
+    rows.push([{ text: "↻ Tạo lại QR", callback_data: `pay:${input.orderCode}`, style: "primary" }]);
+  }
   rows.push([{ text: "🏠 Trang chính", callback_data: "menu" }]);
   return { inline_keyboard: rows };
 }
 
 export function deliveredOrderKeyboard(): InlineKeyboardMarkup {
   return {
-    inline_keyboard: [[{ text: "🏠 Trang chính", callback_data: "menu" }]],
+    inline_keyboard: [[{ text: `${TELEGRAM_DELIVERY_ICONS.home} Trang chính`, callback_data: "menu" }]],
   };
 }
 

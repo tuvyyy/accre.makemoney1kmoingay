@@ -33,7 +33,11 @@
     "**/*.ts",
     "**/*.tsx",
     ".next/types/**/*.ts",
-    ".next/dev/types/**/*.ts"
+    ".next/dev/types/**/*.ts",
+    ".next-otp-shop-preview/types/**/*.ts",
+    ".next-otp-shop-preview/dev/types/**/*.ts",
+    ".next-otp-shop-maintenance-preview/types/**/*.ts",
+    ".next-otp-shop-maintenance-preview/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

@@ -6,6 +6,7 @@ import {
   importProductInventory,
 } from "@/lib/services/product-inventory-service";
 import { clientAddress, enforceRequestBodyLimit } from "@/lib/security/request";
+import { scheduleTelegramStockNotifications } from "@/lib/telegram/stock-notifications";
 
 export const dynamic = "force-dynamic";
 
@@ -56,6 +57,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       ip: clientAddress(request),
       userAgent: request.headers.get("user-agent"),
     });
+    if (data.imported > 0) scheduleTelegramStockNotifications(id);
     return NextResponse.json({ ok: true, data }, { status: data.imported > 0 ? 201 : 400 });
   } catch (error) {
     const code = error instanceof Error ? error.message : "IMPORT_FAILED";

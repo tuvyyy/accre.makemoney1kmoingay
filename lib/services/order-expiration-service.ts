@@ -1,6 +1,7 @@
 import "server-only";
 
 import { database, withTransaction } from "@/lib/database";
+import { enqueueTelegramOrderExpirationNotification } from "@/lib/db/telegram-notifications";
 import { writeAuditLog } from "@/lib/security/audit";
 import { releaseLocalInventoryForOrder } from "@/lib/services/order-inventory-reservation";
 import { releaseVoucherForOrderInTransaction } from "@/lib/services/voucher-service";
@@ -55,6 +56,7 @@ export async function expireUnpaidOrder(
         ${tx.json({ inventoryReleased: Boolean(releasedInventory), paymentProvider: order.payment_provider })}
       )
     `;
+    await enqueueTelegramOrderExpirationNotification(tx, order.id);
     await writeAuditLog({
       eventType: "PAYMENT_LINK_EXPIRED",
       actorType: "SYSTEM",
@@ -86,7 +88,7 @@ export async function getExpiredPendingOrders(limit = 20) {
     select order_code, payos_order_code
     from private.orders
     where status = 'CHO_THANH_TOAN'
-      and payment_status = 'PENDING'
+      and (payment_status = 'PENDING' or (payment_status is null and payos_order_code is null))
       and payment_expires_at is not null
       and payment_expires_at <= now()
     order by payment_expires_at, id

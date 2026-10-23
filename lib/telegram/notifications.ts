@@ -5,11 +5,13 @@ import {
   blockTelegramNotificationRecipient,
   claimTelegramNotificationDeliveries,
   getTelegramNotificationProduct,
+  getTelegramConfirmedSale,
   markTelegramNotificationSent,
   retryTelegramNotification,
   type TelegramNotificationDelivery,
 } from "@/lib/db/telegram-notifications";
-import { TelegramApiError, sendTelegramMessage } from "./api";
+import { TelegramApiError, sendTelegramMessage, sendTelegramPhoto } from "./api";
+import { telegramCardPhoto } from "./card-banner";
 import { getTelegramDeliveryForUser } from "./delivery";
 import { escapeTelegramHtml } from "./formatting";
 import {
@@ -19,7 +21,7 @@ import {
   truncateTelegramText,
 } from "./messages";
 import { deliveredOrderKeyboard } from "./keyboards";
-import { TELEGRAM_ICONS } from "./icons";
+import { TELEGRAM_ICONS, TELEGRAM_MOODS } from "./icons";
 import { telegramProductIdentifier } from "./products";
 import type { InlineKeyboardMarkup } from "./types";
 
@@ -27,6 +29,8 @@ type NotificationMessage = {
   text: string;
   replyMarkup?: InlineKeyboardMarkup;
   parseMode?: "HTML";
+  additionalTexts?: string[];
+  card?: boolean;
 } | null;
 
 export type TelegramNotificationWorkerDependencies = {
@@ -35,7 +39,9 @@ export type TelegramNotificationWorkerDependencies = {
   retry: typeof retryTelegramNotification;
   block: typeof blockTelegramNotificationRecipient;
   send: typeof sendTelegramMessage;
+  sendPhoto: typeof sendTelegramPhoto;
   getProduct: typeof getTelegramNotificationProduct;
+  getSale: typeof getTelegramConfirmedSale;
   getOrder: typeof getOrderByCode;
   getDeliveryForUser: typeof getTelegramDeliveryForUser;
 };
@@ -46,7 +52,9 @@ const defaultDependencies: TelegramNotificationWorkerDependencies = {
   retry: retryTelegramNotification,
   block: blockTelegramNotificationRecipient,
   send: sendTelegramMessage,
+  sendPhoto: sendTelegramPhoto,
   getProduct: getTelegramNotificationProduct,
+  getSale: getTelegramConfirmedSale,
   getOrder: getOrderByCode,
   getDeliveryForUser: getTelegramDeliveryForUser,
 };
@@ -58,7 +66,7 @@ function productKeyboard(
   const identifier = telegramProductIdentifier(product);
   const rows: InlineKeyboardMarkup["inline_keyboard"] = [];
   if (available) rows.push([{
-    text: "🛒 MUA NGAY",
+    text: "♡ Mua ngay",
     callback_data: `buy:${identifier}`,
     style: "success",
   }]);
@@ -92,18 +100,52 @@ async function buildNotificationMessage(
   delivery: TelegramNotificationDelivery,
   deps: TelegramNotificationWorkerDependencies,
 ): Promise<NotificationMessage> {
+  if (delivery.event_type === "SALE_CONFIRMED") {
+    if (!delivery.order_code || !delivery.shop_product_id) return null;
+    const sale = await deps.getSale({
+      orderCode: delivery.order_code,
+      shopProductId: delivery.shop_product_id,
+      telegramUserId: delivery.telegram_user_id,
+      chatId: delivery.chat_id,
+    });
+    if (!sale) return null;
+    const product = await deps.getProduct(delivery.shop_product_id);
+    if (!product) return null;
+    const status = sale.status === "DA_GIAO_HANG"
+      ? "Đơn đã được giao thành công."
+      : sale.fulfillment_type === "MANUAL" || sale.status === "CHO_XU_LY_THU_CONG"
+        ? "Đơn đã được xác nhận. Shop đang chuẩn bị giao hàng."
+        : "Đơn đã được xác nhận và đang giao tự động.";
+    return {
+      text: [
+        "✦ <b>VỪA CÓ KHÁCH MUA THÀNH CÔNG</b>",
+        TELEGRAM_MOODS.confirm,
+        "",
+        `<b>${escapeTelegramHtml(truncateTelegramText(sale.product_name, 300))}</b>`,
+        `□ <b>Số lượng:</b> ${sale.quantity ?? 1}`,
+        `✓ ${status}`,
+      ].join("\n"),
+      replyMarkup: { inline_keyboard: [[{
+        text: "♡ Xem & mua sản phẩm",
+        callback_data: `product:${telegramProductIdentifier(product)}`,
+        style: "success",
+      }]] },
+      parseMode: "HTML",
+    };
+  }
   if (delivery.event_type === "ADMIN_BROADCAST") {
     if (delivery.payload.kind === "AUTO_PRODUCT_PROMOTION" && delivery.shop_product_id) {
       const product = await deps.getProduct(delivery.shop_product_id);
       if (!product || product.stock_status !== "AVAILABLE") return null;
-      const stock = telegramStockLine(product);
+      const stock = telegramStockLine(product)?.replace(/^□ /, "");
       return {
         text: [
           scheduledPromotionHeading(delivery.event_id),
+          TELEGRAM_MOODS.browse,
           "",
-          `${TELEGRAM_ICONS.product} <b>${escapeTelegramHtml(product.name)}</b>`,
+          `<b>${escapeTelegramHtml(product.name)}</b>`,
           ...(stock ? [stock.replace("<b>Kho sẵn:</b>", "<b>Kho sẵn hiện tại:</b>")] : []),
-          `${TELEGRAM_ICONS.price} <b>Giá bán:</b> ${formatTelegramVnd(product.sell_price)}`,
+          `<b>Giá bán:</b> ${formatTelegramVnd(product.sell_price)}`,
         ].join("\n"),
         replyMarkup: productKeyboard(product, true),
         parseMode: "HTML",
@@ -113,16 +155,17 @@ async function buildNotificationMessage(
       const product = await deps.getProduct(delivery.shop_product_id);
       if (!product) return null;
       const available = product.stock_status === "AVAILABLE";
-      const stock = telegramStockLine(product);
+      const stock = telegramStockLine(product)?.replace(/^□ /, "");
       return {
         text: [
           "🆕 <b>SẢN PHẨM MỚI</b>",
+          TELEGRAM_MOODS.welcome,
           "",
-          `${TELEGRAM_ICONS.product} <b>${escapeTelegramHtml(product.name)}</b>`,
-          `${TELEGRAM_ICONS.price} <b>Giá bán:</b> ${formatTelegramVnd(product.sell_price)}`,
+          `<b>${escapeTelegramHtml(product.name)}</b>`,
+          `<b>Giá bán:</b> ${formatTelegramVnd(product.sell_price)}`,
           available
-            ? `${TELEGRAM_ICONS.available} <b>Tình trạng:</b> Sẵn sàng`
-            : `${TELEGRAM_ICONS.unavailable} <b>Tình trạng:</b> Tạm hết hàng`,
+            ? "<b>Tình trạng:</b> Sẵn sàng"
+            : "<b>Tình trạng:</b> Tạm hết hàng",
           ...(stock ? [stock] : []),
         ].join("\n"),
         replyMarkup: productKeyboard(product, available),
@@ -137,29 +180,34 @@ async function buildNotificationMessage(
     if (!delivery.shop_product_id) return null;
     const product = await deps.getProduct(delivery.shop_product_id);
     if (!product) return null;
+    if (product.latest_stock_event_id !== undefined && product.latest_stock_event_id !== delivery.event_id) return null;
     const available = product.stock_status === "AVAILABLE";
-    const currentStock = payloadStockCount(delivery.payload, "current_stock")
-      ?? (product.stock_known ? product.stock_quantity : null);
+    const currentStock = (product.stock_known ? product.stock_quantity : null)
+      ?? payloadStockCount(delivery.payload, "current_stock");
     const addedQuantity = payloadStockCount(delivery.payload, "added_quantity");
     if (delivery.event_type === "PRODUCT_BACK_IN_STOCK" && !available) return null;
     if (delivery.event_type === "PRODUCT_OUT_OF_STOCK" && available) return null;
     return available
       ? {
           text: [
-            `${TELEGRAM_ICONS.available} <b>${escapeTelegramHtml(product.name)} đã có hàng</b>`,
+            `<b>${escapeTelegramHtml(product.name)} đã có hàng</b>`,
+            TELEGRAM_MOODS.success,
+            "",
             ...(addedQuantity && addedQuantity > 0
-              ? [`${TELEGRAM_ICONS.stock} <b>Thêm:</b> ${addedQuantity}`]
+              ? [`<b>Thêm:</b> ${addedQuantity}`]
               : []),
             ...(currentStock !== null
-              ? [`${TELEGRAM_ICONS.stock} <b>Kho sẵn hiện tại:</b> ${currentStock}`]
+              ? [`<b>Kho sẵn hiện tại:</b> ${currentStock}`]
               : []),
+            `<b>Giá bán:</b> ${formatTelegramVnd(product.sell_price)}`,
           ].join("\n"),
           replyMarkup: productKeyboard(product, true),
           parseMode: "HTML",
         }
       : {
           text: [
-            `${TELEGRAM_ICONS.unavailable} <b>${escapeTelegramHtml(product.name)} tạm hết hàng</b>`,
+            `<b>${escapeTelegramHtml(product.name)} tạm hết hàng</b>`,
+            TELEGRAM_MOODS.empty,
             "",
             "Bot sẽ báo khi sản phẩm có hàng trở lại.",
           ].join("\n"),
@@ -179,6 +227,25 @@ async function buildNotificationMessage(
   if (!order) return null;
   const menuKeyboard = deliveredOrderKeyboard();
 
+  if (delivery.event_type === "ORDER_EXPIRED") {
+    // A late payment may have moved the order into review since it expired.
+    if (order.status !== "DA_HUY" || order.payment_status !== "CANCELLED" || order.payment_review_required) return null;
+    return {
+      text: [
+        "◷ <b>QR HẾT HẠN</b>",
+        "ʕ ᵔᴥᵔ ʔ",
+        "",
+        `⌗ <b>Mã đơn:</b> <code>${escapeTelegramHtml(order.order_code)}</code>`,
+        `<b>${escapeTelegramHtml(order.product_name)}</b>`,
+        "",
+        "Đã hết 3 phút thanh toán. Đơn chưa thanh toán đã được hủy.",
+        "Bạn chọn mua lại để tạo QR mới nhé ♡",
+      ].join("\n"),
+      parseMode: "HTML",
+      replyMarkup: { inline_keyboard: [[{ text: "♡ Chọn mua lại", callback_data: "products", style: "success" }]] },
+    };
+  }
+
   if (delivery.event_type === "ORDER_DELIVERED") {
     if (order.status !== "DA_GIAO_HANG") return null;
     const telegramUserId = Number(delivery.telegram_user_id);
@@ -193,11 +260,19 @@ async function buildNotificationMessage(
       throw new Error("TELEGRAM_DELIVERY_NOT_READY");
     }
     return {
+      card: true,
       text: deliveredOrderMessage({
         orderCode: order.order_code,
         productName: order.product_name,
         deliveryText: protectedDelivery.text,
+        quantity: order.quantity ?? 1,
+        unitIndex: protectedDelivery.additionalTexts?.length ? 1 : undefined,
+        partCount: (protectedDelivery.additionalTexts?.length ?? 0) + 1,
       }),
+      additionalTexts: protectedDelivery.additionalTexts?.map((deliveryText, index) => deliveredOrderMessage({
+        orderCode: order.order_code, productName: order.product_name, deliveryText,
+        quantity: order.quantity ?? 1, unitIndex: index + 2, partCount: (protectedDelivery.additionalTexts?.length ?? 0) + 1,
+      })),
       replyMarkup: menuKeyboard,
       parseMode: "HTML",
     };
@@ -216,6 +291,7 @@ async function buildNotificationMessage(
       throw new Error("TELEGRAM_DELIVERY_NOT_READY");
     }
     return {
+      card: true,
       text: deliveredOrderMessage({
         orderCode: order.order_code,
         productName: order.product_name,
@@ -248,9 +324,10 @@ function isPermanentTelegramError(error: unknown) {
 export async function processTelegramNotificationBatch(
   limit = 25,
   overrides: Partial<TelegramNotificationWorkerDependencies> = {},
+  orderCode?: string,
 ) {
   const deps = { ...defaultDependencies, ...overrides };
-  const deliveries = await deps.claim(limit);
+  const deliveries = orderCode ? await deps.claim(limit, orderCode) : await deps.claim(limit);
   const result = { claimed: deliveries.length, sent: 0, retried: 0, blocked: 0, skipped: 0 };
 
   for (const delivery of deliveries) {
@@ -261,10 +338,15 @@ export async function processTelegramNotificationBatch(
         result.skipped += 1;
         continue;
       }
-      await deps.send(Number(delivery.chat_id), message.text, {
-        replyMarkup: message.replyMarkup,
-        parseMode: message.parseMode,
-      });
+      for (const text of [message.text, ...message.additionalTexts ?? []]) {
+        const options = { replyMarkup: message.replyMarkup, parseMode: message.parseMode };
+        const photo = message.card ? telegramCardPhoto(text) : undefined;
+        if (photo) {
+          try { await deps.sendPhoto(Number(delivery.chat_id), photo, text, options); continue; }
+          catch (error) { if (isPermanentTelegramError(error)) throw error; }
+        }
+        await deps.send(Number(delivery.chat_id), text, options);
+      }
       await deps.markSent(delivery.id);
       result.sent += 1;
     } catch (error) {
@@ -283,4 +365,16 @@ export async function processTelegramNotificationBatch(
     }
   }
   return result;
+}
+
+export function processTelegramNotificationEvent(eventId: string, limit = 25) {
+  return processTelegramNotificationBatch(limit, {
+    claim: (batchLimit) => claimTelegramNotificationDeliveries(batchLimit, undefined, eventId),
+  });
+}
+
+export function processTelegramExpirationNotifications(limit = 25) {
+  return processTelegramNotificationBatch(limit, {
+    claim: (batchLimit) => claimTelegramNotificationDeliveries(batchLimit, undefined, undefined, "ORDER_EXPIRED"),
+  });
 }

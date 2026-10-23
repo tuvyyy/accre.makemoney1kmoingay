@@ -1,4 +1,5 @@
 export type FulfillmentInput = {
+  quantity?: number;
   orderId: string;
   orderCode: string;
   shopProductId: string;

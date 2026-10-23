@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { changeCustomerPassword } from "@/lib/auth/customer";
 import { createCustomerSession, getCustomerSession, requireCsrf, setSessionCookies } from "@/lib/auth/session";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
+import { cookies } from "next/headers";
+import { OTP_DEVICE_COOKIE } from "@/lib/otp/portal-policy";
+import { clientAddress } from "@/lib/security/request";
 
 export async function POST(request: Request) {
   const blocked = await requireCsrf(request, "customer");
@@ -15,8 +18,9 @@ export async function POST(request: Request) {
   const newPassword = typeof body?.newPassword === "string" ? body.newPassword : "";
   const changed = await changeCustomerPassword(session.customer_id, currentPassword, newPassword);
   if (!changed) return NextResponse.json({ ok: false, message: "Unable to change password" }, { status: 401 });
-  const rotated = await createCustomerSession(session.customer_id);
+  const rotated = await createCustomerSession(session.customer_id, { ip: clientAddress(request), userAgent: request.headers.get("user-agent"), deviceToken: (await cookies()).get(OTP_DEVICE_COOKIE)?.value });
   const response = NextResponse.json({ ok: true });
   setSessionCookies(response, "customer", rotated.rawToken, rotated.csrfToken);
+  if ("deviceToken" in rotated && typeof rotated.deviceToken === "string") response.cookies.set(OTP_DEVICE_COOKIE, rotated.deviceToken, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 365 * 86400 });
   return response;
 }

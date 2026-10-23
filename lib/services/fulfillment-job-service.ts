@@ -47,12 +47,12 @@ function readRemainingProviderBalance(rawResponse: unknown) {
   return Number.isFinite(balance) ? balance : null;
 }
 
-function readActualProviderCost(rawResponse: unknown) {
+function readActualProviderCost(rawResponse: unknown, quantity = 1) {
   if (!rawResponse || typeof rawResponse !== "object") return null;
   const pricing = (rawResponse as { pricing?: { total_amount?: unknown; unit_price?: unknown } }).pricing;
   const viotpPrice = (rawResponse as { data?: { Price?: unknown } }).data?.Price;
   const paymentAmount = (rawResponse as { payment?: { amount?: unknown } }).payment?.amount;
-  const value = pricing?.total_amount ?? pricing?.unit_price ?? paymentAmount ?? viotpPrice;
+  const value = pricing?.total_amount ?? (pricing?.unit_price == null ? undefined : Number(pricing.unit_price) * quantity) ?? paymentAmount ?? viotpPrice;
   const cost = typeof value === "number" ? value : Number(value);
   return Number.isFinite(cost) && cost >= 0 ? cost : null;
 }
@@ -479,10 +479,11 @@ export async function processFulfillmentJob(jobId?: string, actor = "WORKER") {
   try {
     const adapter = getProductProviderAdapter(order.provider_code);
     const result = await adapter.fulfillOrder({
+      quantity: order.quantity ?? 1,
       orderId: order.id, orderCode: order.order_code, shopProductId: order.shop_product_id,
       providerProductId: order.provider_product_id, providerCode: order.provider_code,
       externalProductId: order.external_product_id, productName: order.product_name,
-      sellPrice: Number(order.sell_price), costPrice: Number(order.cost_price),
+      sellPrice: Number(order.sell_price) / (order.quantity ?? 1), costPrice: Number(order.cost_price) / (order.quantity ?? 1),
       customerName: order.customer_name, customerContact: order.customer_contact,
       idempotencyKey: job.idempotency_key,
       checkpoint: providerCheckpoint(job),
@@ -491,12 +492,13 @@ export async function processFulfillmentJob(jobId?: string, actor = "WORKER") {
     unknownContext.providerReportedSuccess = result.success;
     unknownContext.responseReceived = true;
     const remainingBalance = readRemainingProviderBalance(result.rawResponse);
-    const actualProviderCost = readActualProviderCost(result.rawResponse);
+    const quantity = order.quantity ?? 1;
+    const actualProviderCost = readActualProviderCost(result.rawResponse, quantity);
     if (actualProviderCost !== null) {
       await database()`
-        update private.provider_products set cost_price = ${actualProviderCost}, updated_at = now()
+        update private.provider_products set cost_price = ${actualProviderCost / quantity}, updated_at = now()
         where id = ${order.provider_product_id}
-          and cost_price is distinct from ${actualProviderCost}
+          and cost_price is distinct from ${actualProviderCost / quantity}
       `;
     }
     if (result.pending) {
@@ -520,7 +522,19 @@ export async function processFulfillmentJob(jobId?: string, actor = "WORKER") {
         result.retryAfterSeconds,
       );
     }
-    const encrypted = encryptDeliveryData(result.deliveryData);
+    const units = result.deliveryData.content.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    const deliveryData = quantity > 1 && units.length === quantity
+      ? { ...result.deliveryData, quantity, items: units.map((content) => ({ content })) }
+      : result.deliveryData;
+    const encrypted = encryptDeliveryData(deliveryData);
+    if (quantity > 1 && units.length !== quantity) {
+      // Preserve received goods for admin reconciliation; never retry a purchase
+      // reported successful or mark a partial bundle as completely delivered.
+      await database()`update private.orders set delivery_ciphertext = ${encrypted.ciphertext},
+        delivery_iv = ${encrypted.iv}, delivery_auth_tag = ${encrypted.authTag}, delivery_key_version = ${encrypted.keyVersion}
+        where id = ${order.id}`;
+      throw new Error("PROVIDER_DELIVERY_QUANTITY_MISMATCH");
+    }
     await withTransaction(async (tx) => {
       const [updated] = await tx<Order[]>`
         update private.orders set status = 'DA_GIAO_HANG', delivery_ciphertext = ${encrypted.ciphertext},

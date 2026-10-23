@@ -48,6 +48,7 @@ async function telegramJsonRequest<T>(
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
       cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
     },
   );
 
@@ -101,7 +102,7 @@ export async function telegramRequest<T>(
 
 async function telegramMultipartRequest<T>(method: string, body: FormData): Promise<T> {
   const response = await fetch(`https://api.telegram.org/bot${telegramToken()}/${method}`, {
-    method: "POST", body, cache: "no-store",
+    method: "POST", body, cache: "no-store", signal: AbortSignal.timeout(20_000),
   });
   const payload = await response.json().catch(() => null) as TelegramApiResponse<T> | null;
   if (!response.ok || !payload?.ok || payload.result === undefined) {
@@ -134,7 +135,7 @@ export function sendTelegramPhoto(
 ) {
   const body = new FormData();
   body.set("chat_id", String(chatId));
-  body.set("caption", caption.slice(0, 1024));
+  body.set("caption", caption);
   body.set("photo", new Blob([new Uint8Array(photo)], { type: "image/png" }), options.filename ?? "payos-qr.png");
   if (options.replyMarkup) body.set("reply_markup", JSON.stringify(options.replyMarkup));
   if (options.parseMode) body.set("parse_mode", options.parseMode);

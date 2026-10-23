@@ -3,6 +3,7 @@ import "server-only";
 import {
   getActiveProductsForTelegram,
   getProductBySlugForTelegram,
+  getProductByIdForTelegram,
 } from "@/lib/db";
 import { upsertTelegramUser } from "@/lib/db/telegram-notifications";
 import {
@@ -23,6 +24,9 @@ import {
   getTelegramOrderView,
   getTelegramOrdersView,
   retryTelegramPayment,
+  submitTelegramCheckoutEmail,
+  cancelTelegramEmailCheckout,
+  selectTelegramPurchaseQuantity,
 } from "./commerce";
 import {
   backToProductsKeyboard,
@@ -42,6 +46,7 @@ import {
   supportMessage,
 } from "./messages";
 import { resolveTelegramProduct } from "./products";
+import { telegramCardPhoto } from "./card-banner";
 import type {
   InlineKeyboardMarkup,
   TelegramCallbackQuery,
@@ -55,8 +60,10 @@ type MessageOptions = {
 };
 
 type TelegramRouterDependencies = {
+  registrationReady?: Promise<unknown>;
   getActiveProducts: typeof getActiveProductsForTelegram;
   getProductBySlug: typeof getProductBySlugForTelegram;
+  getProductById: typeof getProductByIdForTelegram;
   sendMessage: typeof sendTelegramMessage;
   sendPhoto: typeof sendTelegramPhoto;
   setMessageReaction?: typeof setMessageReaction;
@@ -72,11 +79,15 @@ type TelegramRouterDependencies = {
   checkPayment: typeof checkTelegramPayment;
   registerUser: typeof upsertTelegramUser;
   appUrl?: string;
+  submitEmail: typeof submitTelegramCheckoutEmail;
+  cancelEmail: typeof cancelTelegramEmailCheckout;
+  selectQuantity: typeof selectTelegramPurchaseQuantity;
 };
 
 const defaultDependencies: TelegramRouterDependencies = {
   getActiveProducts: getActiveProductsForTelegram,
   getProductBySlug: getProductBySlugForTelegram,
+  getProductById: getProductByIdForTelegram,
   sendMessage: sendTelegramMessage,
   sendPhoto: sendTelegramPhoto,
   setMessageReaction,
@@ -92,6 +103,9 @@ const defaultDependencies: TelegramRouterDependencies = {
   checkPayment: checkTelegramPayment,
   registerUser: upsertTelegramUser,
   appUrl: process.env.NEXT_PUBLIC_APP_URL,
+  submitEmail: submitTelegramCheckoutEmail,
+  cancelEmail: cancelTelegramEmailCheckout,
+  selectQuantity: selectTelegramPurchaseQuantity,
 };
 
 function logTelegramError(context: string, update: TelegramUpdate, error: unknown) {
@@ -192,25 +206,29 @@ async function displayCommerceView(
   const message = callback.message;
   if (!message) return;
 
+  await dependencies.registrationReady;
   if (!view.photo) {
     await updateCallbackMessage(callback, view.text, {
       replyMarkup: view.replyMarkup,
       parseMode: view.parseMode,
     }, dependencies);
+    await displayAdditionalMessages(message.chat.id, view, dependencies);
     return;
   }
 
-  if (isMediaMessage(message)) {
+  const hasCardBanner = message.photo?.some((photo) => photo.width && photo.height && photo.width / photo.height > 5);
+  if (view.photoKind === "CARD" && hasCardBanner) {
     await updateCallbackMessage(callback, view.text, {
       replyMarkup: view.replyMarkup,
       parseMode: view.parseMode,
     }, dependencies);
+    await displayAdditionalMessages(message.chat.id, view, dependencies);
     return;
   }
 
-  await updateCallbackMessage(callback, "Đã tạo đơn. Mã QR thanh toán ở tin nhắn bên dưới.", {
-    replyMarkup: { inline_keyboard: [] },
-  }, dependencies);
+  const transition = view.photoKind === "CARD"
+    ? hideCallbackActions(callback, dependencies)
+    : updateCallbackMessage(callback, "Đã tạo đơn. Mã QR thanh toán ở tin nhắn bên dưới.", { replyMarkup: { inline_keyboard: [] } }, dependencies).catch(() => {});
   try {
     await dependencies.sendPhoto(message.chat.id, view.photo, view.text, {
       replyMarkup: view.replyMarkup,
@@ -221,6 +239,20 @@ async function displayCommerceView(
       replyMarkup: view.fallbackReplyMarkup ?? view.replyMarkup,
       parseMode: view.parseMode,
     });
+  } finally {
+    await transition;
+  }
+  await displayAdditionalMessages(message.chat.id, view, dependencies);
+}
+
+async function displayAdditionalMessages(chatId: number, view: TelegramCommerceView, dependencies: TelegramRouterDependencies) {
+  for (const text of view.additionalMessages ?? []) {
+    const photo = telegramCardPhoto(text);
+    const options = { replyMarkup: view.replyMarkup, parseMode: view.parseMode };
+    if (photo) {
+      try { await dependencies.sendPhoto(chatId, photo, text, options); continue; } catch { /* text fallback below */ }
+    }
+    await dependencies.sendMessage(chatId, text, options);
   }
 }
 
@@ -245,7 +277,16 @@ async function handleCallback(
     // Non-blocking animation
   }
 
-  if (data === "products" || data.startsWith("product:") || /^(buy|confirm|pay|check):/.test(data)) {
+  if (data.startsWith("confirm:")) {
+    const [, checkoutId, rawQuantity] = data.split(":");
+    const busy = setBusyState(callback, dependencies).catch(() => {});
+    const view = await dependencies.confirmPurchase({ checkoutId: checkoutId ?? "", user: callback.from, ...(rawQuantity !== undefined ? { quantity: Number(rawQuantity) } : {}) });
+    await displayCommerceView(callback, view, dependencies);
+    await busy;
+    if (!view.photo) await dependencies.editReplyMarkup(callback.message.chat.id, callback.message.message_id, view.replyMarkup).catch(() => {});
+    return;
+  }
+  if (data === "products" || data.startsWith("product:") || /^(buy|pay|check):/.test(data)) {
     await setBusyState(callback, dependencies);
   }
   if (data === "orders" || data === "menu" || data === "support") {
@@ -310,10 +351,18 @@ async function handleCallback(
     return;
   }
 
-  if (data.startsWith("confirm:")) {
-    const view = await dependencies.confirmPurchase({
-      checkoutId: data.slice("confirm:".length),
-      user: callback.from,
+  if (/^qty(?:-ok)?:/.test(data)) {
+    const [action, checkoutId, quantity] = data.split(":");
+    const view = await dependencies.selectQuantity({
+      checkoutId: checkoutId ?? "", quantity: Number(quantity), confirm: action === "qty-ok", user: callback.from,
+    });
+    await displayCommerceView(callback, view, dependencies);
+    return;
+  }
+
+  if (data.startsWith("cancel-email:")) {
+    const view = await dependencies.cancelEmail({
+      checkoutId: data.slice("cancel-email:".length), user: callback.from,
     });
     await displayCommerceView(callback, view, dependencies);
     return;
@@ -340,10 +389,10 @@ function isKnownCallback(data: string) {
     || data === "orders"
     || data === "support"
     || data === "menu"
-    || /^(product|buy|confirm|order|pay|check):/.test(data);
+    || /^(product|buy|confirm|order|pay|check|cancel-email|qty|qty-ok):/.test(data);
 }
 
-export async function handleTelegramUpdate(
+async function routeTelegramUpdate(
   update: TelegramUpdate,
   overrides: Partial<TelegramRouterDependencies> = {},
 ) {
@@ -351,34 +400,11 @@ export async function handleTelegramUpdate(
   const callback = update.callback_query;
   const data = callback?.data ?? "";
 
-  if (callback) {
-    const privateChatRequired = callback.message?.chat.type
-      && callback.message.chat.type !== "private";
-    try {
-      await dependencies.answerCallback(
-        callback.id,
-        privateChatRequired
-          ? "Vui lòng thao tác trong chat riêng với bot."
-          : isKnownCallback(data) ? undefined : "Thao tác không còn khả dụng.",
-      );
-    } catch (error) {
-      logTelegramError("callback_acknowledgement", update, error);
-    }
-    if (data === "noop") return;
-  }
+  if (data === "noop") return;
 
   const chat = callback?.message?.chat ?? update.message?.chat;
-  const telegramUser = callback?.from ?? update.message?.from;
   if (chat?.type && chat.type !== "private") {
     return;
-  }
-
-  if (chat?.type === "private" && telegramUser) {
-    try {
-      await dependencies.registerUser({ user: telegramUser, chatId: chat.id });
-    } catch (error) {
-      logTelegramError("user_registration", update, error);
-    }
   }
 
   if (callback) {
@@ -477,7 +503,30 @@ export async function handleTelegramUpdate(
       });
       return;
     }
+    if (message.from && message.chat.type === "private" && !text.startsWith("/")) {
+      const view = await dependencies.submitEmail({ text, user: message.from, chatId: message.chat.id });
+      if (view) await dependencies.sendMessage(message.chat.id, view.text, {
+        replyMarkup: view.replyMarkup, parseMode: view.parseMode,
+      });
+    }
   } catch (error) {
     logTelegramError("message", update, error);
   }
+}
+
+export async function handleTelegramUpdate(update: TelegramUpdate, overrides: Partial<TelegramRouterDependencies> = {}) {
+  const dependencies = { ...defaultDependencies, ...overrides };
+  const callback = update.callback_query;
+  const chat = callback?.message?.chat ?? update.message?.chat;
+  const user = callback?.from ?? update.message?.from;
+  // Acknowledgement, registration and checkout are independent. Keep them alive
+  // for the full request without adding each network round trip to QR latency.
+  const acknowledge = callback ? dependencies.answerCallback(callback.id,
+    chat?.type && chat.type !== "private" ? "Vui lòng thao tác trong chat riêng với bot."
+      : isKnownCallback(callback.data ?? "") ? undefined : "Thao tác không còn khả dụng.",
+  ).catch((error) => logTelegramError("callback_acknowledgement", update, error)) : Promise.resolve();
+  const register = chat?.type === "private" && user && callback?.data !== "noop"
+    ? dependencies.registerUser({ user, chatId: chat.id }).catch((error) => logTelegramError("user_registration", update, error))
+    : Promise.resolve();
+  await Promise.all([acknowledge, register, routeTelegramUpdate(update, { ...dependencies, registrationReady: register })]);
 }

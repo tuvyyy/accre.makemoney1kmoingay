@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { database } from "@/lib/database";
+import { withDatabaseReadRetry } from "@/lib/database";
 
 export async function GET() {
   try {
-    const [result] = await database()<{
+    const [result] = await withDatabaseReadRetry((sql) => sql<{
       reachable: number;
       runtime_role: boolean;
     }[]>`
@@ -11,7 +11,7 @@ export async function GET() {
         current_user = session_user
           and current_user ~ '^botacc_runtime_login(_[a-z0-9_]+)?$'
           and pg_has_role(current_user, 'app_runtime', 'member') as runtime_role
-    `;
+    `);
 
     return NextResponse.json(
       {

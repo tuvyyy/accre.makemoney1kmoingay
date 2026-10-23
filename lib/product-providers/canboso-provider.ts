@@ -133,7 +133,7 @@ export const canbosoProvider: ProductProviderAdapter = {
     const body = JSON.stringify({
       key: env.canbosoApiKey,
       product_id: input.externalProductId,
-      quantity: 1,
+      quantity: input.quantity ?? 1,
       customer_email: customerEmail(input),
     });
 

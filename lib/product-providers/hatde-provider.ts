@@ -90,7 +90,7 @@ export const hatdeProvider: ProductProviderAdapter = {
     const endpoint = new URL("/openapi/v1/orders", env.hatdeApiBaseUrl);
     const body = JSON.stringify({
       product_code: input.externalProductId,
-      quantity: 1,
+      quantity: input.quantity ?? 1,
       customer_email: customerEmail(input),
       external_order_ref: input.orderCode,
     });

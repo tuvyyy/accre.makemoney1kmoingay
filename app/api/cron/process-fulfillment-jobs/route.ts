@@ -6,6 +6,7 @@ import {
   recoverStaleFulfillmentLocks,
 } from "@/lib/services/fulfillment-job-service";
 import { runAdminAlertCycle } from "@/lib/services/admin-alert-service";
+import { scheduleTelegramOrderNotifications } from "@/lib/telegram/order-notifications";
 
 export async function POST(request: Request) {
   const authError = requireCronSecret(request);
@@ -23,6 +24,7 @@ export async function POST(request: Request) {
       jobId: job.id,
       result: await processFulfillmentJob(job.id, "CRON"),
     });
+    scheduleTelegramOrderNotifications({ orderCode: job.order_code });
   }
 
   // Notify the operator immediately after a failed or ambiguous fulfillment

@@ -1069,3 +1069,275 @@
     transition: none;
   }
 }
+
+/* ==========================================================================
+   OTP Portal Vintage Custom Theme Styles
+   ========================================================================== */
+
+.otpAlert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 14px;
+  border: 1px solid rgba(167, 92, 81, 0.7);
+  border-radius: 8px;
+  color: #f7b4a8;
+  background: rgba(167, 92, 81, 0.18);
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+.otpDisplayBox {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 6px;
+  padding: 16px;
+  border: 1px solid rgba(184, 149, 91, 0.38);
+  border-radius: 10px;
+  background: rgba(23, 19, 15, 0.75);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.otpAccountRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-family: var(--font-vintage-mono), Consolas, monospace;
+  font-size: 0.82rem;
+}
+
+.otpAccountLabel {
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.otpAccountEmail {
+  max-width: 280px;
+  overflow: hidden;
+  color: var(--gold-light);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.otpDigitsBox {
+  padding: 16px 14px;
+  border: 1px solid rgba(184, 149, 91, 0.52);
+  border-radius: 8px;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(184, 149, 91, 0.08), transparent 45%),
+    rgba(32, 26, 20, 0.95);
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.4),
+    0 4px 12px rgba(0, 0, 0, 0.15);
+  text-align: center;
+  user-select: all;
+}
+
+.otpDigitsRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-family: var(--font-vintage-mono), Consolas, monospace;
+}
+
+.otpDigitPart {
+  color: #f5dfb8;
+  font-size: clamp(2rem, 4.5vw, 2.75rem);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  text-shadow: 0 0 20px rgba(208, 174, 114, 0.35);
+  transition: color 240ms ease;
+}
+
+.otpDigitDivider {
+  color: var(--gold);
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1;
+  opacity: 0.8;
+}
+
+.otpExpired {
+  color: #e58778 !important;
+  text-shadow: 0 0 14px rgba(229, 135, 120, 0.3) !important;
+}
+
+.otpTimerRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding-inline: 4px;
+}
+
+.otpProgressTrack {
+  height: 5px;
+  flex: 1;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(184, 149, 91, 0.18);
+}
+
+.otpProgressFill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 1s linear, background-color 300ms ease;
+}
+
+.otpProgressHealthy {
+  background: linear-gradient(90deg, #536952, #7a9c78);
+  box-shadow: 0 0 8px rgba(122, 156, 120, 0.5);
+}
+
+.otpProgressWarning {
+  background: linear-gradient(90deg, #b8955b, #e7c890);
+  box-shadow: 0 0 8px rgba(231, 200, 144, 0.5);
+}
+
+.otpProgressDanger {
+  background: linear-gradient(90deg, #875039, #c45b4c);
+  box-shadow: 0 0 8px rgba(196, 91, 76, 0.5);
+}
+
+.otpTimeText {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--paper-muted);
+  font-family: var(--font-vintage-mono), Consolas, monospace;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.otpTimeExpired {
+  color: #e58778;
+}
+
+.otpEmptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0;
+}
+
+.otpEmptyDots {
+  color: rgba(208, 174, 114, 0.32);
+  font-family: var(--font-vintage-mono), Consolas, monospace;
+  font-size: 2rem;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  line-height: 1;
+}
+
+.otpEmptyHelper {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.otpCopyButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 48px;
+  padding-inline: 18px;
+  border: 1px solid var(--gold-line);
+  border-radius: 8px;
+  color: var(--paper-light);
+  background: rgba(184, 149, 91, 0.12);
+  font-family: var(--font-vintage-body), "Be Vietnam Pro", sans-serif;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    transform 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.otpCopyButton:hover:not(:disabled) {
+  border-color: var(--gold-light);
+  color: #fff;
+  background: rgba(184, 149, 91, 0.22);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22);
+}
+
+.otpCopyButton:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.otpCopyButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.42;
+}
+
+.otpCopied {
+  border-color: rgba(100, 119, 91, 0.9);
+  color: #f1e5cf;
+  background: var(--success);
+  box-shadow: 0 4px 14px rgba(83, 105, 82, 0.35);
+}
+
+.otpCopied:hover:not(:disabled) {
+  background: #536952;
+}
+
+.otpZaloLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px;
+  border: 1px solid rgba(184, 149, 91, 0.45);
+  border-radius: 999px;
+  color: var(--gold-light);
+  background: rgba(184, 149, 91, 0.08);
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease,
+    color 160ms ease,
+    transform 160ms ease;
+}
+
+.otpZaloLink:hover {
+  border-color: var(--gold-light);
+  color: var(--paper-light);
+  background: rgba(184, 149, 91, 0.18);
+  transform: translateY(-1px);
+}
+
+.otpPulseDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--gold-light);
+  box-shadow: 0 0 8px var(--gold-light);
+  animation: otpPulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes otpPulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.85);
+  }
+}
+

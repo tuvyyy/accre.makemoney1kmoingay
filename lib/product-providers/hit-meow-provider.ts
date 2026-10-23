@@ -80,7 +80,7 @@ export const hitMeowProvider: ProductProviderAdapter = {
       body: JSON.stringify({
         key: env.hitMeowApiKey,
         product_id: input.externalProductId,
-        quantity: 1,
+        quantity: input.quantity ?? 1,
       }),
     });
 

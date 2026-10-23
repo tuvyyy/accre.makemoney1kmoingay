@@ -19,14 +19,14 @@ describe("security boundaries", () => {
       route.indexOf("confirmPaymentAndCreateFulfillmentJob"),
     );
     expect(route).toContain('processFulfillmentJob(result.fulfillmentJob.id, "PAYOS_WEBHOOK_KICK")');
-    expect(route).toContain("processTelegramNotificationBatch(10)");
+    expect(route).toMatch(/processTelegramNotificationBatch\(\d+, \{\}, result\.orderCode\)/);
   });
 
   it("reconciles local payment tests through an authenticated payOS lookup", () => {
     const service = read("lib/payments/payos-service.ts");
     const route = read("app/api/orders/[code]/payos/reconcile/route.ts");
-    expect(service).toContain("paymentRequests.get(order.payos_order_code)");
-    expect(service.indexOf("paymentRequests.get(order.payos_order_code)")).toBeLessThan(service.indexOf("return processVerifiedPayOSWebhook(verifiedData"));
+    expect(service).toContain("paymentRequests.get(order.payos_order_code, requestOptions)");
+    expect(service.indexOf("paymentRequests.get(order.payos_order_code, requestOptions)")).toBeLessThan(service.indexOf("return processVerifiedPayOSWebhook(verifiedData"));
     expect(route).toContain("getPublicOrderByCode");
     expect(route).toContain("requirePreauthCsrf");
     expect(route).toContain("consumeRateLimit");

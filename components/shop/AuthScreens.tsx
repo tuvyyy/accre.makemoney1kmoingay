@@ -29,6 +29,8 @@ import { VintageFrame } from "@/components/vintage/VintageFrame";
 import { InlineLoader } from "@/components/loading/InlineLoader";
 import { preauthCsrfHeader } from "@/lib/client/csrf";
 import { cn } from "@/lib/utils";
+import { normalizePhone } from "@/lib/otp/portal-policy";
+import { OtpPreviewBanner } from "@/components/otp/OtpMaintenance";
 import type { PaymentSettings } from "@/types";
 
 type Errors = Record<string, string>;
@@ -300,38 +302,48 @@ function SubmitButton({
   );
 }
 
-export function LoginScreen() {
+export function LoginScreen({ otpPortal = false, maintenancePreview = false }: { otpPortal?: boolean; maintenancePreview?: boolean }) {
   const router = useRouter();
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [pass, setPass] = useState("");
   const [errors, setErrors] = useState<Errors>({});
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
 
   useAuthViewportLock();
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const next: Errors = {};
-    if (!email.trim() || !email.includes("@")) next.email = "Email không hợp lệ";
+    if (otpPortal ? !normalizePhone(identifier) : !identifier.trim() || !identifier.includes("@")) {
+      next.contact = otpPortal ? "Số điện thoại không hợp lệ" : "Email không hợp lệ";
+    }
     if (pass.length < 12) next.pass = "Mật khẩu tối thiểu 12 ký tự";
     setErrors(next);
     if (Object.keys(next).length) return;
 
     setLoading(true);
-    const response = await fetch("/api/auth/login", {
-      method: "POST",
-      headers: { "content-type": "application/json", ...await preauthCsrfHeader() },
-      body: JSON.stringify({ email, password: pass }),
-    });
-    const result = await response.json().catch(() => ({ message: "Đăng nhập thất bại" }));
-    setLoading(false);
-    if (!response.ok) {
-      setErrors({ pass: result.message ?? "Email hoặc mật khẩu không đúng" });
-      return;
+    try {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...await preauthCsrfHeader() },
+        body: JSON.stringify({ ...(otpPortal ? { phone: identifier, rememberMe } : { email: identifier }), password: pass }),
+      });
+      const result = await response.json().catch(() => ({ message: "Đăng nhập thất bại" }));
+      if (!response.ok) {
+        setErrors({ pass: result.message ?? "Thông tin đăng nhập không đúng" });
+        return;
+      }
+      setSuccess(true);
+      // A full navigation avoids reusing /otp redirects prefetched before login.
+      if (otpPortal) window.location.replace("/otp");
+      else router.replace("/");
+    } catch {
+      setErrors({ pass: "Không thể kết nối. Vui lòng thử lại." });
+    } finally {
+      setLoading(false);
     }
-    setSuccess(true);
-    router.replace("/");
   }
 
   return (
@@ -354,7 +366,9 @@ export function LoginScreen() {
                   <span className={loginStyles.introDiamond} />
                 </div>
                 <p className={loginStyles.introBody}>
-                  Đăng nhập để xem lịch sử mua, theo dõi đơn hàng và quản lý tài khoản.
+                  {otpPortal
+                    ? "Đăng nhập để lấy OTP cho tài khoản được shop cấp."
+                    : "Đăng nhập để xem lịch sử mua, theo dõi đơn hàng và quản lý tài khoản."}
                 </p>
               </section>
 
@@ -368,20 +382,21 @@ export function LoginScreen() {
                         Đăng ký ngay
                       </Link>
                     </p>
+                    {maintenancePreview && <OtpPreviewBanner />}
                   </div>
 
                   <form className={loginStyles.authForm} onSubmit={submit}>
                     <TextInput
-                      autoComplete="email"
-                      error={errors.email}
-                      label="Email"
+                      autoComplete={otpPortal ? "username" : "email"}
+                      error={errors.contact}
+                      label={otpPortal ? "Số điện thoại Zalo" : "Email"}
                       onChange={(value) => {
-                        setEmail(value);
-                        setErrors((current) => ({ ...current, email: "" }));
+                        setIdentifier(value);
+                        setErrors((current) => ({ ...current, contact: "" }));
                       }}
-                      placeholder="Nhập email của bạn"
-                      type="email"
-                      value={email}
+                      placeholder={otpPortal ? "Nhập SĐT Zalo của bạn" : "Nhập email của bạn"}
+                      type={otpPortal ? "tel" : "email"}
+                      value={identifier}
                       vintage
                     />
                     <div>
@@ -397,11 +412,17 @@ export function LoginScreen() {
                         vintage
                       />
                       <div className={loginStyles.forgotRow}>
-                        <Link className={loginStyles.forgotLink} href="/forgot-password">
+                        {otpPortal ? <a className={loginStyles.forgotLink} href="https://zalo.me/0368878419" target="_blank" rel="noopener noreferrer">Quên mật khẩu?</a> : <Link className={loginStyles.forgotLink} href="/forgot-password">
                           Quên mật khẩu?
-                        </Link>
+                        </Link>}
                       </div>
                     </div>
+                    {otpPortal && (
+                      <label className={loginStyles.termsLabel}>
+                        <input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} className={loginStyles.termsCheckbox} />
+                        <span className={loginStyles.termsCopy}>Ghi nhớ đăng nhập trong 30 ngày</span>
+                      </label>
+                    )}
                     <SubmitButton
                       label="Đăng nhập"
                       loading={loading}
@@ -415,16 +436,20 @@ export function LoginScreen() {
                   <div aria-hidden="true" className={loginStyles.divider}>
                     <span className={loginStyles.dividerLine} />
                     <span className={loginStyles.dividerDiamond} />
-                    <span className={loginStyles.dividerText}>Hoặc</span>
+                    <span className={loginStyles.dividerText}>{otpPortal ? "Hỗ trợ" : "Hoặc"}</span>
                     <span className={loginStyles.dividerDiamond} />
                     <span className={loginStyles.dividerLine} />
                   </div>
 
-                  <p className={loginStyles.comingSoon}>
+                  {otpPortal ? (
+                    <p className={loginStyles.comingSoon}>
+                      <a className={loginStyles.registerLink} href="https://zalo.me/0368878419" target="_blank" rel="noopener noreferrer">Liên hệ shop qua Zalo</a>
+                    </p>
+                  ) : <p className={loginStyles.comingSoon}>
                     Đăng nhập bằng{" "}
                     <span className={loginStyles.comingSoonAccent}>Telegram</span> ·{" "}
                     <span className={loginStyles.comingSoonAccent}>Zalo</span> · Sắp ra mắt
-                  </p>
+                  </p>}
                 </div>
               </section>
             </div>
@@ -435,10 +460,10 @@ export function LoginScreen() {
   );
 }
 
-export function RegisterScreen() {
+export function RegisterScreen({ otpPortal = false, maintenancePreview = false }: { otpPortal?: boolean; maintenancePreview?: boolean }) {
   const router = useRouter();
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [contact, setContact] = useState("");
   const [pass, setPass] = useState("");
   const [confirm, setConfirm] = useState("");
   const [agreed, setAgreed] = useState(false);
@@ -456,7 +481,9 @@ export function RegisterScreen() {
     event.preventDefault();
     const next: Errors = {};
     if (!name.trim()) next.name = "Vui lòng nhập họ tên";
-    if (!email.includes("@")) next.email = "Email không hợp lệ";
+    if (otpPortal ? !normalizePhone(contact) : !contact.includes("@")) {
+      next.contact = otpPortal ? "Số điện thoại không hợp lệ" : "Email không hợp lệ";
+    }
     if (pass.length < 12) next.pass = "Tối thiểu 12 ký tự";
     if (confirm !== pass) next.confirm = "Mật khẩu không khớp";
     if (!agreed) next.agree = "Vui lòng đồng ý điều khoản";
@@ -464,19 +491,24 @@ export function RegisterScreen() {
     if (Object.keys(next).length) return;
 
     setLoading(true);
-    const response = await fetch("/api/auth/register", {
-      method: "POST",
-      headers: { "content-type": "application/json", ...await preauthCsrfHeader() },
-      body: JSON.stringify({ name, email, password: pass }),
-    });
-    const result = await response.json().catch(() => ({ message: "Đăng ký thất bại" }));
-    setLoading(false);
-    if (!response.ok) {
-      setErrors({ email: result.message ?? "Không thể đăng ký" });
-      return;
+    try {
+      const response = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...await preauthCsrfHeader() },
+        body: JSON.stringify({ name, ...(otpPortal ? { phone: contact } : { email: contact }), password: pass }),
+      });
+      const result = await response.json().catch(() => ({ message: "Đăng ký thất bại" }));
+      if (!response.ok) {
+        setErrors({ contact: result.message ?? "Không thể đăng ký" });
+        return;
+      }
+      setSuccess(true);
+      if (!otpPortal) window.setTimeout(() => router.replace("/login"), 1200);
+    } catch {
+      setErrors({ contact: "Không thể kết nối. Vui lòng thử lại." });
+    } finally {
+      setLoading(false);
     }
-    setSuccess(true);
-    window.setTimeout(() => router.replace("/login"), 1200);
   }
 
   return (
@@ -504,8 +536,9 @@ export function RegisterScreen() {
                   <span className={loginStyles.introDiamond} />
                 </div>
                 <p className={loginStyles.introBody}>
-                  Tạo tài khoản để mua sản phẩm, theo dõi đơn hàng và quản lý bảo hành
-                  tại một nơi.
+                  {otpPortal
+                    ? "Đăng ký bằng SĐT Zalo. Shop duyệt tài khoản và cấp gói trước khi bạn đăng nhập lấy OTP."
+                    : "Tạo tài khoản để mua sản phẩm, theo dõi đơn hàng và quản lý bảo hành tại một nơi."}
                 </p>
 
                 <div className={loginStyles.registerBenefits}>
@@ -538,6 +571,7 @@ export function RegisterScreen() {
                         Đăng nhập
                       </Link>
                     </p>
+                    {maintenancePreview && <OtpPreviewBanner />}
                   </div>
 
                   <form
@@ -557,16 +591,16 @@ export function RegisterScreen() {
                       vintage
                     />
                     <TextInput
-                      autoComplete="email"
-                      error={errors.email}
-                      label="Email"
+                      autoComplete={otpPortal ? "tel" : "email"}
+                      error={errors.contact}
+                      label={otpPortal ? "Số điện thoại Zalo" : "Email"}
                       onChange={(value) => {
-                        setEmail(value);
-                        clear("email");
+                        setContact(value);
+                        clear("contact");
                       }}
-                      placeholder="Nhập email của bạn"
-                      type="email"
-                      value={email}
+                      placeholder={otpPortal ? "Nhập SĐT Zalo của bạn" : "Nhập email của bạn"}
+                      type={otpPortal ? "tel" : "email"}
+                      value={contact}
                       vintage
                     />
 
@@ -638,8 +672,12 @@ export function RegisterScreen() {
                     {success ? (
                       <p aria-live="polite" className={loginStyles.registerSuccess}>
                         Admin cần duyệt tài khoản trước khi bạn có thể đăng nhập.
+                        {otpPortal && <> <Link href="/login" className={loginStyles.registerLink}>Về đăng nhập</Link></>}
                       </p>
                     ) : null}
+                    {otpPortal && <p className={loginStyles.comingSoon}>
+                      <a className={loginStyles.registerLink} href="https://zalo.me/0368878419" target="_blank" rel="noopener noreferrer">Liên hệ shop qua Zalo</a>
+                    </p>}
                   </form>
                 </div>
               </section>

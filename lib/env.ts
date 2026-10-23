@@ -9,7 +9,8 @@ function csv(value: string | undefined) {
 
 export const env = {
   databaseUrl: process.env.DATABASE_URL ?? "",
-  databasePoolSize: Math.max(1, Math.min(10, Number(process.env.DATABASE_POOL_SIZE ?? "5"))),
+  databasePoolSize: Number.isFinite(Number(process.env.DATABASE_POOL_SIZE)) && Number(process.env.DATABASE_POOL_SIZE) > 0
+    ? Math.max(1, Math.min(10, Math.floor(Number(process.env.DATABASE_POOL_SIZE)))) : 5,
   sumistoreApiKey: process.env.SUMISTORE_API_KEY ?? "",
   sumistoreApiId:
     process.env.SUMISTORE_API_ID ?? process.env.SUMISTORE_API_KEY ?? "",

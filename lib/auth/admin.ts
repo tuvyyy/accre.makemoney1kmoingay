@@ -1,6 +1,6 @@
 import "server-only";
 import * as OTPAuth from "otpauth";
-import { database } from "@/lib/database";
+import { withDatabaseReadRetry } from "@/lib/database";
 import { decryptServerSecret } from "@/lib/security/crypto";
 import { verifyPassword } from "@/lib/security/password";
 
@@ -18,13 +18,13 @@ type AdminAuthRow = {
 };
 
 export async function authenticateAdminPassword(email: string, password: string) {
-  const [admin] = await database()<AdminAuthRow[]>`
+  const [admin] = await withDatabaseReadRetry((sql) => sql<AdminAuthRow[]>`
     select id, email, password_hash, role, session_version, mfa_enabled,
       totp_secret_ciphertext, totp_secret_iv, totp_secret_auth_tag, totp_key_version
     from private.admin_users
     where lower(email) = lower(${email}) and is_active = true
     limit 1
-  `;
+  `);
   if (!admin?.password_hash || !(await verifyPassword(admin.password_hash, password))) return null;
   return admin;
 }
@@ -48,10 +48,10 @@ export function verifyAdminTotp(admin: AdminAuthRow, token: string) {
 }
 
 export async function getAdminAuthRow(adminId: string) {
-  const [admin] = await database()<AdminAuthRow[]>`
+  const [admin] = await withDatabaseReadRetry((sql) => sql<AdminAuthRow[]>`
     select id, email, password_hash, role, session_version, mfa_enabled,
       totp_secret_ciphertext, totp_secret_iv, totp_secret_auth_tag, totp_key_version
     from private.admin_users where id = ${adminId} and is_active = true
-  `;
+  `);
   return admin ?? null;
 }

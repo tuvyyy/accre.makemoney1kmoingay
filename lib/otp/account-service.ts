@@ -2,6 +2,8 @@ import "server-only";
 import { database, withTransaction, withDatabaseReadRetry } from "@/lib/database";
 import { encryptTotpSecret } from "@/lib/security/crypto";
 import { parseTotpInput } from "@/lib/otp/totp-service";
+import { saveMonitorPassword } from "@/lib/chatgpt-monitor/service";
+import { validateMonitorPassword } from "@/lib/chatgpt-monitor/import";
 
 export type AccountStatus = "ACTIVE" | "DISABLED" | "DEAD";
 
@@ -77,9 +79,13 @@ export async function updateAccount(
     maxUsers?: number;
     status?: AccountStatus;
     newTotpInput?: string;
+    chatgptPassword?: string;
   },
 ): Promise<boolean> {
+  const password = validateMonitorPassword(input.chatgptPassword);
   return withTransaction(async (tx) => {
+    const [account] = await tx<{ normalized_email: string }[]>`select normalized_email from otp.accounts where id=${accountId} for update`;
+    if (!account) return false;
     if (input.newTotpInput && input.newTotpInput.trim()) {
       const parsedTotp = parseTotpInput(input.newTotpInput);
       const encrypted = encryptTotpSecret(parsedTotp.secretBase32);
@@ -113,6 +119,7 @@ export async function updateAccount(
       `;
     }
 
+    if (password !== null) await saveMonitorPassword(tx, accountId, account.normalized_email, password);
     return true;
   });
 }

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getOrderAuthorization } from "@/lib/auth/order-access";
 import { requirePreauthCsrf } from "@/lib/auth/session";
 import { getPublicOrderByCode } from "@/lib/db";
-import { reconcilePayOSPaymentForOrder } from "@/lib/payments/payos-service";
+import { reconcileAndDispatchPayOSPayment as reconcilePayOSPaymentForOrder } from "@/lib/services/payment-reconciliation-service";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
 import { clientAddress } from "@/lib/security/request";
 

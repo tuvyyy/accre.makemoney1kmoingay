@@ -16,6 +16,7 @@ export function AdminFulfillmentActions({
   fulfillmentType,
   fulfillmentStatus,
   orderCode,
+  quantity = 1,
   paymentProvider,
   paymentReviewRequired = false,
   status,
@@ -24,6 +25,7 @@ export function AdminFulfillmentActions({
   fulfillmentType: FulfillmentType;
   fulfillmentStatus?: FulfillmentJobStatus | null;
   orderCode: string;
+  quantity?: number;
   paymentProvider: string | null;
   paymentReviewRequired?: boolean;
   status: OrderStatus;
@@ -32,6 +34,7 @@ export function AdminFulfillmentActions({
   const [deliveryContent, setDeliveryContent] = useState("");
   const [message, setMessage] = useState("");
   const [savingDelivery, setSavingDelivery] = useState(false);
+  const [deliveredOrderCode, setDeliveredOrderCode] = useState<string | null>(null);
   const [checkingPayment, setCheckingPayment] = useState(false);
   const [reconciliationReason, setReconciliationReason] = useState("");
   const [reconciliationDelivery, setReconciliationDelivery] = useState("");
@@ -47,10 +50,10 @@ export function AdminFulfillmentActions({
   const manualDeliveryBlock = getManualDeliveryBlock(activeFulfillmentStatus);
   const isDeferredAutomaticOrder = (fulfillmentType === "API" || fulfillmentType === "LOCAL_INVENTORY")
     && (status === "DA_THANH_TOAN" || status === "DANG_XU_LY" || status === "CHO_XU_LY_THU_CONG" || status === "LOI_API");
-  const canDeliverManually = !paymentReviewRequired && !manualDeliveryBlock && ((fulfillmentType === "MANUAL"
+  const canDeliverManually = deliveredOrderCode !== orderCode && !paymentReviewRequired && !manualDeliveryBlock && ((fulfillmentType === "MANUAL"
     && (status === "DA_THANH_TOAN" || status === "DANG_XU_LY" || status === "CHO_XU_LY_THU_CONG" || status === "LOI_API"))
     || isDeferredAutomaticOrder);
-  const canQueueAutomatically = !paymentReviewRequired && !manualDeliveryBlock && fulfillmentType === "API"
+  const canQueueAutomatically = deliveredOrderCode !== orderCode && !paymentReviewRequired && !manualDeliveryBlock && fulfillmentType === "API"
     && (status === "DA_THANH_TOAN" || status === "CHO_XU_LY_THU_CONG" || status === "LOI_API");
 
   function refreshPage() {
@@ -161,22 +164,29 @@ export function AdminFulfillmentActions({
     }
     setSavingDelivery(true);
     setMessage("");
-    const response = await fetch(`/api/admin/orders/${encodeURIComponent(orderCode)}/delivery`, {
-      body: JSON.stringify({ content: deliveryContent.trim() }),
-      headers: { "content-type": "application/json", ...csrfHeader("admin_csrf") },
-      method: "PUT",
-    });
-    const payload = await response.json().catch(() => ({}));
-    setSavingDelivery(false);
-    setMessage(payload.message ?? (response.ok ? "Đã giao hàng cho khách" : "Không thể giao hàng"));
-    if (response.ok) {
-      setDeliveryContent("");
+    try {
+      const response = await fetch(`/api/admin/orders/${encodeURIComponent(orderCode)}/delivery`, {
+        body: JSON.stringify({ content: deliveryContent.trim() }),
+        headers: { "content-type": "application/json", ...csrfHeader("admin_csrf") },
+        method: "PUT",
+      });
+      const payload = await response.json().catch(() => ({}));
+      setMessage(payload.message ?? (response.ok ? "Đã lưu giao hàng. Đang gửi thông báo cho khách." : "Không thể giao hàng"));
+      if (response.ok && payload.ok !== false) {
+        setDeliveredOrderCode(orderCode);
+        setDeliveryContent("");
+        refreshPage();
+      }
+    } catch {
+      setMessage("Chưa nhận được phản hồi. Đang tải lại trạng thái đơn để kiểm tra kết quả.");
       refreshPage();
+    } finally {
+      setSavingDelivery(false);
     }
   }
 
   const manualDelivery = <div className="grid gap-3">
-    <div><p className="font-bold text-ink">Nội dung giao cho khách</p><p className="mt-1 text-sm text-slate-600">Nhập tài khoản, mật khẩu, link kích hoạt hoặc hướng dẫn. Nội dung chỉ hiện cho khách của đơn này.</p></div>
+    <div><p className="font-bold text-ink">Nội dung giao cho khách · Số lượng: {quantity}</p><p className="mt-1 text-sm text-slate-600">Nhập đủ tài khoản, mật khẩu, link kích hoạt hoặc hướng dẫn theo số lượng khách mua. Nội dung chỉ hiện cho khách của đơn này.</p></div>
     <textarea
       className="min-h-32 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-ink outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
       maxLength={10_000}
@@ -289,7 +299,7 @@ export function AdminFulfillmentActions({
       {canDeliverManually ? (fulfillmentType === "MANUAL" ? <div className="rounded-md border border-emerald-200 bg-emerald-50/40 p-4">{manualDelivery}</div> : <details className="group rounded-md border border-slate-200 bg-slate-50"><summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-semibold text-slate-600"><span className="flex-1">Hoặc giao thủ công nếu nguồn không thể xử lý</span><span className="text-xs text-slate-400 group-open:hidden">Mở</span><span className="hidden text-xs text-slate-400 group-open:inline">Đóng</span></summary><div className="border-t border-slate-200 bg-white p-4">{manualDelivery}</div></details>) : null}
 
       {status === "DANG_GOI_API" ? <p className="rounded-md bg-blue-50 px-4 py-3 text-sm font-semibold text-blue-700">Hệ thống đang gọi API nguồn, chưa cần thao tác.</p> : null}
-      {status === "DA_GIAO_HANG" ? <p className="rounded-md bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">Đơn đã giao thành công, không còn việc cần xử lý.</p> : null}
+      {status === "DA_GIAO_HANG" || deliveredOrderCode === orderCode ? <p className="rounded-md bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">Đã lưu giao hàng thành công.</p> : null}
       {!paymentReviewRequired && (status === "DA_HUY" || status === "DA_HOAN_TIEN") ? <p className="rounded-md bg-slate-100 px-4 py-3 text-sm font-semibold text-slate-600">Đơn đã kết thúc, không thể giao thêm.</p> : null}
       {message ? <p className="rounded-md border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700">{message}</p> : null}
     </div>

@@ -36,8 +36,8 @@ describe("order inventory holds", () => {
     expect(expirationService).toContain("payment_expires_at <= now()");
     expect(expirationService).toContain("releaseVoucherForOrderInTransaction");
     expect(expirationService).toContain("releaseLocalInventoryForOrder");
-    expect(expirationWorker).toContain("reconcilePayOSPaymentForOrder");
-    expect(expirationWorker.indexOf("reconcilePayOSPaymentForOrder"))
+    expect(expirationWorker).toContain("reconcileAndDispatchPayOSPayment");
+    expect(expirationWorker.indexOf("reconcileAndDispatchPayOSPayment"))
       .toBeLessThan(expirationWorker.indexOf("expireUnpaidOrder(order.order_code"));
     expect(expirationWorker).toContain("Never release a PayOS order when the authoritative remote check fails");
     expect(expirationRoute).toContain("requireCronSecret(request)");

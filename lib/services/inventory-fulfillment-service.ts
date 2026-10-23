@@ -51,28 +51,29 @@ export async function fulfillOrderFromLocalInventory(input: {
       throw new Error("Local inventory order is missing its shop product snapshot");
     }
 
-    await refreshLocalInventoryTelegramStock(tx, order.shop_product_id);
-
-    let [item] = await tx<InventoryCipherRow[]>`
+    const quantity = order.quantity ?? 1;
+    let items = Array.from(await tx<InventoryCipherRow[]>`
       select id, status, delivery_ciphertext, delivery_iv, delivery_auth_tag, delivery_key_version
       from private.product_inventory_items
       where reserved_order_id = ${order.id}
+        and status = 'RESERVED'
       for update
-    `;
+    `);
 
-    if (!item) {
-      [item] = await tx<InventoryCipherRow[]>`
+    if (items.length < quantity) {
+      const available = await tx<InventoryCipherRow[]>`
         select id, status, delivery_ciphertext, delivery_iv, delivery_auth_tag, delivery_key_version
         from private.product_inventory_items
         where shop_product_id = ${order.shop_product_id}
           and status = 'AVAILABLE'
         order by created_at, id
         for update skip locked
-        limit 1
+        limit ${quantity - items.length}
       `;
+      items = [...items, ...available];
     }
 
-    if (!item) {
+    if (items.length !== quantity) {
       const safeNote = "Hết hàng trong kho nội bộ.";
       await tx`
         update private.orders set status = 'CHO_XU_LY_THU_CONG', note = ${safeNote}, updated_at = now()
@@ -98,7 +99,7 @@ export async function fulfillOrderFromLocalInventory(input: {
       return { ok: false as const, code: "LOCAL_INVENTORY_OUT_OF_STOCK", status: "WAITING_FOR_ADMIN", message: safeNote };
     }
 
-    if (item.status === "AVAILABLE") {
+    for (const item of items.filter((candidate) => candidate.status === "AVAILABLE")) {
       const [reserved] = await tx<{ id: string }[]>`
         update private.product_inventory_items
         set status = 'RESERVED', reserved_order_id = ${order.id}, reserved_at = now()
@@ -113,15 +114,21 @@ export async function fulfillOrderFromLocalInventory(input: {
       });
     }
 
-    const payload = decryptDeliveryData({
-      ciphertext: item.delivery_ciphertext,
-      iv: item.delivery_iv,
-      authTag: item.delivery_auth_tag,
-      keyVersion: item.delivery_key_version,
+    const item = items[0];
+    const inventoryItemIds = items.map((candidate) => candidate.id);
+    const payloads = items.map((candidate) => {
+      const payload = decryptDeliveryData({
+        ciphertext: candidate.delivery_ciphertext, iv: candidate.delivery_iv,
+        authTag: candidate.delivery_auth_tag, keyVersion: candidate.delivery_key_version,
+      });
+      if (typeof payload.content !== "string" || !payload.content.trim()) throw new Error("Inventory delivery payload is invalid");
+      return payload;
     });
-    if (typeof payload.content !== "string" || !payload.content.trim()) {
-      throw new Error("Inventory delivery payload is invalid");
-    }
+    const payload = quantity === 1 ? payloads[0] : {
+      type: "LOCAL_INVENTORY_BUNDLE", quantity,
+      content: payloads.map((entry, index) => `Tài khoản ${index + 1}/${quantity}\n${entry.content}`).join("\n\n"),
+      items: payloads.map((entry) => ({ content: entry.content })),
+    };
     const encryptedOrderDelivery = encryptDeliveryData(payload);
 
     const [updated] = await tx<Order[]>`
@@ -137,14 +144,14 @@ export async function fulfillOrderFromLocalInventory(input: {
     `;
     if (!updated) throw new Error("Order changed before local inventory delivery commit");
 
-    const [deliveredItem] = await tx<{ id: string }[]>`
+    const deliveredItems = await tx<{ id: string }[]>`
       update private.product_inventory_items
       set status = 'DELIVERED', delivered_order_id = ${order.id}, delivered_at = now()
-      where id = ${item.id} and reserved_order_id = ${order.id}
+      where id in ${tx(inventoryItemIds)} and reserved_order_id = ${order.id}
         and status in ('RESERVED', 'DELIVERED')
       returning id
     `;
-    if (!deliveredItem) throw new Error("Reserved inventory item could not be delivered");
+    if (deliveredItems.length !== quantity) throw new Error("Reserved inventory items could not all be delivered");
 
     await tx`
       update private.fulfillment_jobs set status = 'SUCCESS', response_received_at = now(),
@@ -154,17 +161,17 @@ export async function fulfillOrderFromLocalInventory(input: {
     `;
     await createOriginalFulfillmentRecord(tx, {
       orderId: order.id,
-      metadata: { inventoryItemId: item.id, fulfillmentJobId: input.job.id, source: "LOCAL_INVENTORY" },
+      metadata: { inventoryItemId: item.id, inventoryItemIds, quantity, fulfillmentJobId: input.job.id, source: "LOCAL_INVENTORY" },
     });
     await tx`
       insert into private.order_events (order_id, order_code, action, old_status, new_status, actor, metadata)
       values (${order.id}, ${order.order_code}, 'FULFILLMENT_SUCCESS', ${order.status}, 'DA_GIAO_HANG',
-        ${input.actor}, ${tx.json({ inventoryItemId: item.id, source: "LOCAL_INVENTORY" })})
+        ${input.actor}, ${tx.json({ inventoryItemId: item.id, inventoryItemIds, quantity, source: "LOCAL_INVENTORY" })})
     `;
     await writeAuditLog({
       eventType: "INVENTORY_ITEM_DELIVERED", actorType: "SYSTEM", orderId: order.id,
       outcome: "SUCCESS", entityType: "INVENTORY_ITEM", entityId: item.id,
-      metadata: { inventoryItemId: item.id, shopProductId: order.shop_product_id, orderId: order.id, orderCode: order.order_code }, sql: tx,
+      metadata: { inventoryItemId: item.id, inventoryItemIds, quantity, shopProductId: order.shop_product_id, orderId: order.id, orderCode: order.order_code }, sql: tx,
     });
     await refreshLocalInventoryTelegramStock(tx, order.shop_product_id);
     return { ok: true as const, status: "SUCCESS", inventoryItemId: item.id, message: "Order delivered from local inventory" };

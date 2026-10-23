@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="160" viewBox="0 0 1024 160">
+  <rect width="1024" height="160" fill="#f4f7f1"/>
+  <path d="M32 24H992M32 136H992" stroke="#d7e3ce" stroke-width="2"/>
+  <circle cx="82" cy="80" r="35" fill="#e3ecd9"/>
+  <path d="M82 56L88 74L106 80L88 86L82 104L76 86L58 80L76 74Z" fill="#749163"/>
+  <text x="142" y="91" font-family="Georgia,serif" font-size="46" font-weight="700" fill="#293b26">ACC RE</text>
+  <text x="962" y="86" text-anchor="end" font-family="Arial,sans-serif" font-size="21" letter-spacing="5" fill="#749163">DIGITAL SHOP</text>
+</svg>

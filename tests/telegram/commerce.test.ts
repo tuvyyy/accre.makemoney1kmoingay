@@ -6,6 +6,8 @@ import {
   confirmTelegramPurchase,
   getTelegramOrderView,
   getTelegramOrdersView,
+  submitTelegramCheckoutEmail,
+  selectTelegramPurchaseQuantity,
   type TelegramCommerceDependencies,
 } from "@/lib/telegram/commerce";
 import { productDetailKeyboard } from "@/lib/telegram/keyboards";
@@ -82,9 +84,12 @@ function dependencies(): Partial<TelegramCommerceDependencies> {
       .mockResolvedValue([activeProduct]),
     getProductBySlug: vi.fn<TelegramCommerceDependencies["getProductBySlug"]>()
       .mockResolvedValue(activeProduct),
+    getProductById: vi.fn<TelegramCommerceDependencies["getProductById"]>().mockResolvedValue(activeProduct),
+    getCheckout: vi.fn<TelegramCommerceDependencies["getCheckout"]>().mockResolvedValue(checkout()),
+    setCheckoutQuantity: vi.fn<TelegramCommerceDependencies["setCheckoutQuantity"]>().mockImplementation(async (input) => checkout({ quantity: input.quantity, quantity_confirmed: input.confirmed })),
     createOrder: vi.fn<TelegramCommerceDependencies["createOrder"]>()
       .mockResolvedValue({
-        order: { id: order().id, order_code: ORDER_CODE } as Awaited<ReturnType<TelegramCommerceDependencies["createOrder"]>>["order"],
+        order: { ...order(), payos_checkout_url: null } as Awaited<ReturnType<TelegramCommerceDependencies["createOrder"]>>["order"],
         accessToken: "not-used-by-telegram",
       }),
     createPayment: vi.fn<TelegramCommerceDependencies["createPayment"]>()
@@ -116,12 +121,121 @@ function dependencies(): Partial<TelegramCommerceDependencies> {
       remaining: 7,
     }),
     appUrl: "https://accre.example",
+    requestCheckoutEmail: vi.fn().mockResolvedValue(checkout({ awaiting_email: true })),
+    getCheckoutAwaitingEmail: vi.fn().mockResolvedValue(null),
+    saveCheckoutEmail: vi.fn().mockResolvedValue(checkout({ recipient_email: "buyer@gmail.com" })),
+    cancelCheckoutEmail: vi.fn().mockResolvedValue(undefined),
   };
 }
 
 const user = { id: 12345, first_name: "Nguyễn", last_name: "An", username: "accre_customer" };
 
 describe("Telegram Phase 2 commerce", () => {
+  it("persists a quantity selection, then confirms its exact total before creating a QR", async () => {
+    const deps = dependencies();
+    await selectTelegramPurchaseQuantity({ checkoutId: CHECKOUT_ID, quantity: 3, confirm: false, user }, deps);
+    expect(deps.setCheckoutQuantity).toHaveBeenCalledWith({ checkoutId: CHECKOUT_ID, telegramUserId: user.id, quantity: 3, confirmed: false });
+    const view = await selectTelegramPurchaseQuantity({ checkoutId: CHECKOUT_ID, quantity: 3, confirm: true, user }, deps);
+    expect(view.text).toContain("165.000đ");
+    expect(view.text).toContain("<b>Số lượng:</b> 3");
+    expect(view.replyMarkup.inline_keyboard.flat()).toContainEqual(expect.objectContaining({ callback_data: `confirm:${CHECKOUT_ID}:3` }));
+    expect(deps.createOrder).not.toHaveBeenCalled();
+    expect(deps.createPayment).not.toHaveBeenCalled();
+  });
+
+  it.each([0, -1, 1.5, 11, NaN, Infinity])("rejects an invalid quantity %s before accessing or changing a checkout", async (quantity) => {
+    const deps = dependencies();
+    await selectTelegramPurchaseQuantity({ checkoutId: CHECKOUT_ID, quantity, confirm: false, user }, deps);
+    await confirmTelegramPurchase({ checkoutId: CHECKOUT_ID, quantity, user }, deps);
+    expect(deps.setCheckoutQuantity).not.toHaveBeenCalled();
+    expect(deps.claimCheckout).not.toHaveBeenCalled();
+    expect(deps.createOrder).not.toHaveBeenCalled();
+  });
+
+  it("rejects quantities above current stock without persisting them or creating orders", async () => {
+    const deps = dependencies();
+    vi.mocked(deps.getProductById!).mockResolvedValue(product({ stock_known: true, stock_quantity: 2 }));
+    const view = await selectTelegramPurchaseQuantity({ checkoutId: CHECKOUT_ID, quantity: 3, confirm: true, user }, deps);
+    expect(view.text).toContain("không đủ");
+    expect(deps.setCheckoutQuantity).not.toHaveBeenCalled();
+    expect(deps.createOrder).not.toHaveBeenCalled();
+  });
+
+  it("uses the quantity stored in the claimed checkout, never a client supplied price", async () => {
+    const deps = dependencies();
+    vi.mocked(deps.claimCheckout!).mockResolvedValue({ state: "CLAIMED", checkout: checkout({ quantity: 3, quantity_confirmed: true }) });
+    await confirmTelegramPurchase({ checkoutId: CHECKOUT_ID, quantity: 3, user }, deps);
+    expect(deps.claimCheckout).toHaveBeenCalledWith(CHECKOUT_ID, user.id, 3);
+    expect(deps.createOrder).toHaveBeenCalledWith(expect.objectContaining({ quantity: 3 }), null, null, { salesChannel: "TELEGRAM" });
+  });
+
+  it("returns a stale confirmation to quantity selection instead of charging a changed quantity", async () => {
+    const deps = dependencies();
+    vi.mocked(deps.claimCheckout!).mockResolvedValue({ state: "QUANTITY_REQUIRED", checkout: checkout({ quantity: 3 }) });
+    const view = await confirmTelegramPurchase({ checkoutId: CHECKOUT_ID, quantity: 1, user }, deps);
+    expect(view.text).toContain("CHỌN SỐ LƯỢNG");
+    expect(deps.createOrder).not.toHaveBeenCalled();
+    expect(deps.createPayment).not.toHaveBeenCalled();
+  });
+  it("asks for the recipient email before confirming an EMAIL product", async () => {
+    const deps = dependencies();
+    vi.mocked(deps.getProductBySlug!).mockResolvedValue(product({ name: "Gemini 12 tháng", checkout_input_mode: "EMAIL" }));
+    vi.mocked(deps.getProductById!).mockResolvedValue(product({ name: "Gemini 12 tháng", checkout_input_mode: "EMAIL" }));
+    const first = await beginTelegramPurchase({ productIdentifier: "gemini", user, chatId: 12345 }, deps);
+    expect(first.text).toContain("CHỌN SỐ LƯỢNG");
+    const view = await selectTelegramPurchaseQuantity({ checkoutId: CHECKOUT_ID, quantity: 1, confirm: true, user }, deps);
+    expect(view.text).toContain("EMAIL NHẬN HÀNG");
+    expect(deps.requestCheckoutEmail).toHaveBeenCalledWith(CHECKOUT_ID, user.id);
+    expect(deps.createOrder).not.toHaveBeenCalled();
+    expect(deps.createPayment).not.toHaveBeenCalled();
+  });
+
+  it("stores an email only for the owned active prompt and shows a purchase confirmation", async () => {
+    const deps = dependencies();
+    vi.mocked(deps.getCheckoutAwaitingEmail!).mockResolvedValue(checkout({ awaiting_email: true }));
+    vi.mocked(deps.getProductById!).mockResolvedValue(product({ name: "Gemini 12 tháng", checkout_input_mode: "EMAIL" }));
+    const view = await submitTelegramCheckoutEmail({ text: " Buyer@Gmail.com ", user, chatId: 12345 }, deps);
+    expect(deps.getCheckoutAwaitingEmail).toHaveBeenCalledWith(user.id, 12345);
+    expect(deps.saveCheckoutEmail).toHaveBeenCalledWith({ checkoutId: CHECKOUT_ID, telegramUserId: user.id, chatId: 12345, email: "buyer@gmail.com" });
+    expect(view?.text).toContain("<code>buyer@gmail.com</code>");
+    expect(view?.replyMarkup.inline_keyboard.flat()).toContainEqual(expect.objectContaining({ callback_data: `confirm:${CHECKOUT_ID}` }));
+    expect(deps.createOrder).not.toHaveBeenCalled();
+  });
+
+  it("keeps an invalid email at the input step without creating an order", async () => {
+    const deps = dependencies();
+    vi.mocked(deps.getCheckoutAwaitingEmail!).mockResolvedValue(checkout({ awaiting_email: true }));
+    const view = await submitTelegramCheckoutEmail({ text: "not-an-email", user, chatId: 12345 }, deps);
+    expect(view?.text).toContain("Email chưa hợp lệ");
+    expect(deps.saveCheckoutEmail).not.toHaveBeenCalled();
+    expect(deps.createOrder).not.toHaveBeenCalled();
+  });
+
+  it("ignores email messages without an owned pending prompt", async () => {
+    const deps = dependencies();
+    await expect(submitTelegramCheckoutEmail({ text: "buyer@gmail.com", user, chatId: 12345 }, deps)).resolves.toBeNull();
+    expect(deps.saveCheckoutEmail).not.toHaveBeenCalled();
+  });
+
+  it("creates a Gemini order using the confirmed email while retaining its Telegram ownership marker", async () => {
+    const deps = dependencies();
+    vi.mocked(deps.claimCheckout!).mockResolvedValue({ state: "CLAIMED", checkout: checkout({ status: "PROCESSING", recipient_email: "buyer@gmail.com" }) });
+    vi.mocked(deps.getProductById!).mockResolvedValue(product({ name: "Gemini 12 tháng", checkout_input_mode: "EMAIL" }));
+    await confirmTelegramPurchase({ checkoutId: CHECKOUT_ID, user }, deps);
+    expect(deps.createOrder).toHaveBeenCalledWith(expect.objectContaining({ customer_contact: "buyer@gmail.com", customer_note: `Telegram checkout ${CHECKOUT_ID}` }), null, null, { salesChannel: "TELEGRAM" });
+    expect(deps.completeCheckout).toHaveBeenCalled();
+    expect(deps.createPayment).toHaveBeenCalledWith(ORDER_CODE);
+  });
+
+  it("recovers legacy Gemini confirmation buttons by requesting email instead of failing checkout", async () => {
+    const deps = dependencies();
+    vi.mocked(deps.getProductById!).mockResolvedValue(product({ name: "Gemini 12 tháng", checkout_input_mode: "EMAIL" }));
+    const view = await confirmTelegramPurchase({ checkoutId: CHECKOUT_ID, user }, deps);
+    expect(view.text).toContain("EMAIL NHẬN HÀNG");
+    expect(deps.requestCheckoutEmail).toHaveBeenCalledWith(CHECKOUT_ID, user.id);
+    expect(deps.createOrder).not.toHaveBeenCalled();
+    expect(deps.failCheckout).not.toHaveBeenCalled();
+  });
   it("shows Buy only for a product the current catalog considers purchasable", () => {
     const availableButtons = productDetailKeyboard(product()).inline_keyboard.flat();
     const unavailableButtons = productDetailKeyboard(product({ stock_status: "OUT_OF_STOCK" })).inline_keyboard.flat();
@@ -138,8 +252,8 @@ describe("Telegram Phase 2 commerce", () => {
       chatId: 12345,
     }, deps);
 
-    expect(view.text).toContain("XÁC NHẬN MUA HÀNG");
-    expect(view.replyMarkup.inline_keyboard[0]?.[0]?.callback_data).toBe(`confirm:${CHECKOUT_ID}`);
+    expect(view.text).toContain("CHỌN SỐ LƯỢNG");
+    expect(view.replyMarkup.inline_keyboard.flat()).toContainEqual(expect.objectContaining({ callback_data: `qty-ok:${CHECKOUT_ID}:1` }));
     expect(deps.createOrder).not.toHaveBeenCalled();
   });
 
@@ -170,7 +284,11 @@ describe("Telegram Phase 2 commerce", () => {
       orderCode: ORDER_CODE,
     }));
     expect(deps.createPayment).toHaveBeenCalledWith(ORDER_CODE);
-    expect(view.replyMarkup.inline_keyboard.flat().some((button) => "url" in button)).toBe(false);
+    expect(deps.getActiveProducts).not.toHaveBeenCalled();
+    expect(deps.getProductById).toHaveBeenCalledWith(product().id);
+    expect(deps.getProductBySlug).not.toHaveBeenCalled();
+    expect(deps.getOrderForUser).not.toHaveBeenCalled();
+    expect(view.replyMarkup.inline_keyboard.flat().some((button) => button.callback_data === `check:${ORDER_CODE}`)).toBe(false);
   });
 
   it("uses a native QR photo with a formatted caption and no fallback payment button", async () => {
@@ -187,8 +305,11 @@ describe("Telegram Phase 2 commerce", () => {
     expect(view.text).toContain("<b>QUÉT QR ĐỂ THANH TOÁN</b>");
     expect(view.text).toContain(`<b>Mã đơn:</b> <code>${ORDER_CODE}</code>`);
     expect(view.text).toContain("<b>Số tiền:</b> <b>55.000đ</b>");
+    expect(view.text).toContain("<b>Ngân hàng:</b> <code>970422</code>");
+    expect(view.text).toContain("<b>Số tài khoản:</b> <code>123456789</code>");
+    expect(view.text).not.toContain("Chủ tài khoản");
     expect(view.replyMarkup.inline_keyboard.flat().some((button) => "url" in button)).toBe(false);
-    expect(view.fallbackReplyMarkup?.inline_keyboard.flat().some((button) => "url" in button)).toBe(false);
+    expect(view.fallbackReplyMarkup?.inline_keyboard.flat().some((button) => "url" in button)).toBe(true);
     expect(view.replyMarkup.inline_keyboard.flat().some((button) => button.callback_data === `check:${ORDER_CODE}`)).toBe(false);
   });
 
@@ -234,7 +355,7 @@ describe("Telegram Phase 2 commerce", () => {
     expect(deps.createPayment).toHaveBeenCalledWith(ORDER_CODE);
   });
 
-  it("does not expose payment fallback or retry buttons", async () => {
+  it("offers a payment fallback and retry when PayOS or QR rendering fails", async () => {
     const deps = dependencies();
     vi.mocked(deps.createPayment!).mockRejectedValue(new Error("PayOS temporarily unavailable"));
     vi.mocked(deps.getOrderForUser!).mockResolvedValue(order({
@@ -243,8 +364,8 @@ describe("Telegram Phase 2 commerce", () => {
 
     const view = await getTelegramOrderView({ orderCode: ORDER_CODE, user }, deps);
 
-    expect(view.replyMarkup.inline_keyboard.flat().some((button) => Boolean(button.url))).toBe(false);
-    expect(view.replyMarkup.inline_keyboard.flat().some((button) => button.callback_data?.startsWith("pay:"))).toBe(false);
+    expect(view.replyMarkup.inline_keyboard.flat().some((button) => Boolean(button.url))).toBe(true);
+    expect(view.replyMarkup.inline_keyboard.flat().some((button) => button.callback_data === `pay:${ORDER_CODE}`)).toBe(true);
   });
 
   it("uses authenticated PayOS reconciliation and never marks payment itself", async () => {

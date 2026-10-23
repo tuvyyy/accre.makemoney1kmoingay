@@ -18,6 +18,7 @@ import {
   VoucherOrderError,
 } from "@/lib/services/voucher-service";
 import { reserveLocalInventoryForOrder } from "@/lib/services/order-inventory-reservation";
+import { validOrderQuantity } from "@/lib/order-quantity";
 
 type PublicShopProductRow = {
   id: string; name: string; slug: string; description: string | null;
@@ -28,6 +29,7 @@ type PublicShopProductRow = {
   show_on_web: boolean; show_on_telegram: boolean;
   checkout_input_mode?: string;
   is_featured: boolean;
+  max_purchase_quantity?: number;
   created_at: string; updated_at: string;
 };
 
@@ -82,6 +84,7 @@ function normalizePublicProduct(row: PublicShopProductRow): Product {
     show_on_web: row.show_on_web, show_on_telegram: row.show_on_telegram,
     checkout_input_mode: resolveCheckoutInputMode(row.checkout_input_mode, row.name),
     is_featured: row.is_featured,
+    max_purchase_quantity: row.max_purchase_quantity ?? 10,
     created_at: row.created_at, updated_at: row.updated_at,
   } as Product;
 }
@@ -164,6 +167,7 @@ export function toPublicOrder(order: Order, includeDelivery = false): PublicOrde
     customer_contact: maskContact(order.customer_contact),
     customer_note: order.customer_note ?? null,
     product_name: order.product_name,
+    quantity: order.quantity ?? 1,
     product_description: order.product_description ?? null,
     list_price: order.list_price_snapshot,
     discount_amount: order.discount_amount,
@@ -219,7 +223,7 @@ export function isProductVisibleOnChannel(
     : product.show_on_telegram === true;
 }
 
-async function getActiveProductsForChannel(channel: ProductSalesChannel): Promise<Product[]> {
+async function getActiveProductsForChannel(channel: ProductSalesChannel, filter?: { slug?: string; id?: string }): Promise<Product[]> {
   if (!hasDatabaseConfig()) {
     return fallbackProducts.filter(
       (product) => isProductVisibleOnChannel(product, channel)
@@ -233,6 +237,7 @@ async function getActiveProductsForChannel(channel: ProductSalesChannel): Promis
   try {
     const rows = await withDatabaseReadRetry((sql) => sql<PublicShopProductRow[]>`
       select sp.id, sp.name, sp.slug, sp.description, sp.sell_price, sp.created_at, sp.updated_at,
+        case when p.code = 'VIOTP' then 1 else 10 end as max_purchase_quantity,
         nullif(to_jsonb(sp)->>'compare_at_price', '')::numeric as compare_at_price,
         coalesce(pp.raw_data->>'image_url', pp.raw_data->>'thumbnail_url') as image_url,
         coalesce(pp.raw_data->>'category_name', pp.raw_data->>'category') as category,
@@ -300,6 +305,8 @@ async function getActiveProductsForChannel(channel: ProductSalesChannel): Promis
       left join private.provider_products pp on pp.id = sp.provider_product_id
       left join private.providers p on p.id = pp.provider_id
       where sp.is_active = true
+        and (${filter?.slug ?? null}::text is null or sp.slug = ${filter?.slug ?? null})
+        and (${filter?.id ?? null}::uuid is null or sp.id = ${filter?.id ?? null}::uuid)
         and (
           (${channel} = 'WEB' and coalesce((to_jsonb(sp)->>'show_on_web')::boolean, true))
           or (${channel} = 'TELEGRAM' and coalesce((to_jsonb(sp)->>'show_on_telegram')::boolean, false))
@@ -344,8 +351,14 @@ export async function getProductBySlug(slug: string) {
 }
 
 export async function getProductBySlugForTelegram(slug: string) {
-  const products = await getActiveProductsForTelegram();
+  const products = await getActiveProductsForChannel("TELEGRAM", { slug });
   return products.find((product) => product.slug === slug) ?? null;
+}
+
+export async function getProductByIdForTelegram(id: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const products = await getActiveProductsForChannel("TELEGRAM", { id });
+  return products.find((product) => product.id === id) ?? null;
 }
 
 export async function getSettings(): Promise<AppSettings> {
@@ -871,6 +884,8 @@ export async function createOrder(
   tracking?: TrackingContext | null,
   options: { salesChannel?: ProductSalesChannel } = {},
 ) {
+  const quantity = input.quantity ?? 1;
+  if (!validOrderQuantity(quantity)) throw new Error("INVALID_ORDER_QUANTITY");
   const settings = await getSettings();
   if (settings.maintenance_mode || !settings.allow_new_orders) throw new Error("Shop is not accepting new orders");
   return withTransaction(async (tx) => {
@@ -903,6 +918,13 @@ export async function createOrder(
     if (!product) {
       throw new Error("Sản phẩm vừa hết hàng hoặc đã ngừng bán. Vui lòng quay lại chọn sản phẩm khác.");
     }
+    if (quantity > 1 && product.provider_code === "VIOTP") throw new Error("Sản phẩm này hỗ trợ một phiên mỗi đơn.");
+    const sourceStock = product.provider_product?.raw_data;
+    const stockStats = sourceStock?.stats && typeof sourceStock.stats === "object" ? sourceStock.stats as Record<string, unknown> : null;
+    const stockValue = sourceStock?.stock ?? sourceStock?.quantity ?? stockStats?.available ?? sourceStock?.available;
+    const knownStock = typeof stockValue === "number" || (typeof stockValue === "string" && /^\d+(\.\d+)?$/.test(stockValue)) ? Number(stockValue) : NaN;
+    if (product.fulfillment_type !== "LOCAL_INVENTORY" && typeof knownStock === "number"
+      && Number.isFinite(knownStock) && knownStock < quantity) throw new Error("Số lượng vượt quá tồn kho hiện tại.");
     const checkoutInputMode = resolveCheckoutInputMode(product.checkout_input_mode, product.name);
     const submittedName = input.customer_name.trim();
     const submittedContact = input.customer_contact.trim().toLowerCase();
@@ -916,7 +938,7 @@ export async function createOrder(
     }
     const orderCustomerName = submittedName || "Khách lẻ";
     const orderCustomerContact = submittedContact || "Không lưu";
-    const listPrice = Math.round(toNumber(product.sell_price));
+    const listPrice = Math.round(toNumber(product.sell_price)) * quantity;
     if (!Number.isSafeInteger(listPrice) || listPrice < 0) {
       throw new Error("Giá sản phẩm hiện tại không hợp lệ.");
     }
@@ -949,15 +971,15 @@ export async function createOrder(
                 shop_product_id, provider_product_id, provider_id, external_product_id,
                 product_name, list_price_snapshot, discount_amount, voucher_id,
                 voucher_code_snapshot, sell_price, cost_price, warranty_policy_snapshot,
-                payment_content, payment_expires_at, status, fulfillment_type
+                payment_content, payment_expires_at, status, fulfillment_type, quantity
               ) values (
                 ${orderCode}, ${customerId ?? null}, ${tracking.visitorId}, ${tracking.sessionId},
                 ${orderCustomerName}, ${orderCustomerContact}, ${input.customer_note ?? null},
                 ${product.id}, ${product.provider_product?.id ?? null}, ${product.provider_id}, ${product.external_product_id},
                 ${product.name}, ${listPrice}, ${discountAmount}, ${voucherId},
-                ${voucherCode}, ${finalAmount}, ${toNumber(product.cost_price)}, ${product.warranty_policy},
+                ${voucherCode}, ${finalAmount}, ${toNumber(product.cost_price) * quantity}, ${product.warranty_policy},
                 ${orderCode}, now() + (${ORDER_PAYMENT_HOLD_TTL_SECONDS} * interval '1 second'),
-                'CHO_THANH_TOAN', ${product.fulfillment_type}
+                'CHO_THANH_TOAN', ${product.fulfillment_type}, ${quantity}
               ) returning *
             `
           : await tx<EncryptedOrderRow[]>`
@@ -966,14 +988,14 @@ export async function createOrder(
                 shop_product_id, provider_product_id, provider_id, external_product_id,
                 product_name, list_price_snapshot, discount_amount, voucher_id,
                 voucher_code_snapshot, sell_price, cost_price, warranty_policy_snapshot,
-                payment_content, payment_expires_at, status, fulfillment_type
+                payment_content, payment_expires_at, status, fulfillment_type, quantity
               ) values (
                 ${orderCode}, ${customerId ?? null}, ${orderCustomerName}, ${orderCustomerContact}, ${input.customer_note ?? null},
                 ${product.id}, ${product.provider_product?.id ?? null}, ${product.provider_id}, ${product.external_product_id},
                 ${product.name}, ${listPrice}, ${discountAmount}, ${voucherId},
-                ${voucherCode}, ${finalAmount}, ${toNumber(product.cost_price)}, ${product.warranty_policy},
+                ${voucherCode}, ${finalAmount}, ${toNumber(product.cost_price) * quantity}, ${product.warranty_policy},
                 ${orderCode}, now() + (${ORDER_PAYMENT_HOLD_TTL_SECONDS} * interval '1 second'),
-                'CHO_THANH_TOAN', ${product.fulfillment_type}
+                'CHO_THANH_TOAN', ${product.fulfillment_type}, ${quantity}
               ) returning *
             `;
         if (product.fulfillment_type === "LOCAL_INVENTORY") {
@@ -982,6 +1004,7 @@ export async function createOrder(
             orderCode: order.order_code,
             orderId: order.id,
             shopProductId: product.id,
+            quantity,
           });
         }
         if (reservationId) {

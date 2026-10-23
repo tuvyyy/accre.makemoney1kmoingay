@@ -1,5 +1,5 @@
 import "server-only";
-import { getActiveProductsForTelegram, getProductBySlugForTelegram } from "@/lib/db";
+import { getActiveProductsForTelegram, getProductBySlugForTelegram, getProductByIdForTelegram } from "@/lib/db";
 import type { Product } from "@/types/products";
 
 export function telegramProductIdentifier(product: Pick<Product, "id" | "slug">) {
@@ -18,7 +18,8 @@ export async function resolveTelegramProduct(
   dependencies: {
     getActiveProducts: typeof getActiveProductsForTelegram;
     getProductBySlug: typeof getProductBySlugForTelegram;
-  } = { getActiveProducts: getActiveProductsForTelegram, getProductBySlug: getProductBySlugForTelegram },
+    getProductById?: typeof getProductByIdForTelegram;
+  } = { getActiveProducts: getActiveProductsForTelegram, getProductBySlug: getProductBySlugForTelegram, getProductById: getProductByIdForTelegram },
 ) {
   if (!identifier.startsWith("id_")) {
     const product = await dependencies.getProductBySlug(identifier);
@@ -27,6 +28,7 @@ export async function resolveTelegramProduct(
 
   const productId = identifier.slice(3);
   if (!productId || Buffer.byteLength(productId, "utf8") > 53) return null;
+  if (dependencies.getProductById) return dependencies.getProductById(productId);
   const products = await dependencies.getActiveProducts();
   const match = products.find((product) => product.id === productId);
   if (!match?.is_active || match.show_on_telegram !== true) return null;

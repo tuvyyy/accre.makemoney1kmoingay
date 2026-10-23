@@ -25,6 +25,7 @@ export type ShopProduct = {
 };
 
 export type Product = ShopProduct & {
+  max_purchase_quantity?: number;
   provider_id: string | null;
   external_product_id: string | null;
   category: string | null;

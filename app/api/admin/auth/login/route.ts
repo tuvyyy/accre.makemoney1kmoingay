@@ -4,8 +4,21 @@ import { createAdminSession, requirePreauthCsrf, setSessionCookies } from "@/lib
 import { writeAuditLog } from "@/lib/security/audit";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
 import { clientAddress, enforceRequestBodyLimit } from "@/lib/security/request";
+import { isDatabaseUnavailableError } from "@/lib/database";
 
 export async function POST(request: Request) {
+  try {
+    return await login(request);
+  } catch (error) {
+    if (!isDatabaseUnavailableError(error)) throw error;
+    console.error("Admin login database unavailable", { code: (error as { code?: string }).code });
+    return NextResponse.json({ ok: false, message: "Hệ thống đăng nhập đang kết nối lại. Bạn thử lại sau vài giây nhé." }, {
+      status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "5" },
+    });
+  }
+}
+
+async function login(request: Request) {
   const blocked = enforceRequestBodyLimit(request, 8 * 1024) ?? await requirePreauthCsrf(request);
   if (blocked) return blocked;
   const ip = clientAddress(request);

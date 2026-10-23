@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdminApi, requireEmergencyServerSecret } from "@/lib/api-auth";
 import { processFulfillmentJob } from "@/lib/services/fulfillment-job-service";
+import { scheduleTelegramOrderNotifications } from "@/lib/telegram/order-notifications";
 
 export async function POST(
   request: Request,
@@ -14,6 +15,7 @@ export async function POST(
 
   const { id } = await params;
   const result = await processFulfillmentJob(id, "ADMIN");
+  scheduleTelegramOrderNotifications({ fulfillmentJobId: id });
 
   return NextResponse.json({ ok: true, result });
 }

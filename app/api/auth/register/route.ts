@@ -6,21 +6,35 @@ import { consumeRateLimit } from "@/lib/security/rate-limit";
 import { clientAddress, enforceRequestBodyLimit } from "@/lib/security/request";
 import { applyTrackingCookies, resolveTrackingContext } from "@/lib/tracking/visitor";
 import { hasTrackingSchema } from "@/lib/tracking/schema";
+import { otpPortalEnabled, normalizePhone } from "@/lib/otp/portal-policy";
+import { createPhoneCustomer, PortalInputError } from "@/lib/otp/portal-service";
+import { portalError } from "@/lib/otp/portal-http";
+import { requireOtpAvailability } from "@/lib/otp/maintenance";
 
 export async function POST(request: Request) {
+  const portal = otpPortalEnabled();
+  if (portal) {
+    const maintenance = await requireOtpAvailability();
+    if (maintenance) return maintenance;
+  }
   const blocked = enforceRequestBodyLimit(request, 12 * 1024) ?? await requirePreauthCsrf(request);
   if (blocked) return blocked;
   const ip = clientAddress(request);
   const userAgent = request.headers.get("user-agent");
   const limit = await consumeRateLimit({ scope: "customer-register", subject: ip, limit: 5, windowSeconds: 3600 });
   if (!limit.allowed) return NextResponse.json({ ok: false, message: "Unable to register" }, { status: 429 });
-  const body = await request.json().catch(() => null) as { name?: unknown; email?: unknown; password?: unknown } | null;
+  const body = await request.json().catch(() => null) as { name?: unknown; email?: unknown; phone?: unknown; password?: unknown } | null;
   const name = typeof body?.name === "string" ? body.name.trim() : "";
   const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = typeof body?.password === "string" ? body.password : "";
-  if (name.length < 2 || name.length > 100 || !email.includes("@")) return NextResponse.json({ ok: false, message: "Unable to register" }, { status: 400 });
+  const phone = normalizePhone(typeof body?.phone === "string" ? body.phone : "");
+  if (name.length < 2 || name.length > 100 || (portal ? !phone : !email.includes("@"))) {
+    return NextResponse.json({ ok: false, message: portal ? "Nhập họ tên và SĐT hợp lệ." : "Unable to register" }, { status: 400 });
+  }
   try {
-    const customer = await registerCustomer({ name, email, password });
+    const customer = portal
+      ? await createPhoneCustomer(name, phone ?? "", password, "PENDING")
+      : await registerCustomer({ name, email, password });
     const tracking = await hasTrackingSchema()
       ? await resolveTrackingContext(request, { landingPath: "/register" })
       : null;
@@ -39,6 +53,10 @@ export async function POST(request: Request) {
     return response;
   } catch (error) {
     await writeAuditLog({ eventType: "CUSTOMER_REGISTER_FAILURE", actorType: "ANONYMOUS", outcome: "FAILURE", ip, userAgent });
+    if (portal) {
+      if (error instanceof PortalInputError) return NextResponse.json({ ok: false, message: error.message }, { status: 400 });
+      return portalError(error);
+    }
     return NextResponse.json({ ok: false, message: error instanceof Error && error.message.startsWith("Password") ? error.message : "Unable to register" }, { status: 400 });
   }
 }

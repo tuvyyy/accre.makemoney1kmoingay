@@ -15,6 +15,7 @@ import {
 } from "@/lib/services/voucher-service";
 import { expireUnpaidOrder } from "@/lib/services/order-expiration-service";
 import { releaseLocalInventoryForOrder } from "@/lib/services/order-inventory-reservation";
+import { paymentDescriptionForOrder } from "@/lib/payments/payment-description";
 
 export const PAYOS_PAYMENT_TTL_SECONDS = ORDER_PAYMENT_HOLD_TTL_SECONDS;
 
@@ -31,7 +32,7 @@ function toNumber(value: unknown) {
 }
 
 function appUrl() { return env.appUrl.replace(/\/+$/, "") || "http://localhost:3000"; }
-function shortDescription(order: Order) { return order.order_code.length <= 25 ? order.order_code : `DH${order.order_code.replace(/[^0-9A-Z]/gi, "").slice(-12)}`; }
+function shortDescription(order: Order) { return paymentDescriptionForOrder(order.id); }
 function payosOrderCodeFromNow() { return Date.now() * 100 + Math.floor(Math.random() * 100); }
 export function generatePayOSOrderCode() { return payosOrderCodeFromNow(); }
 
@@ -66,10 +67,15 @@ export async function createPayOSPaymentForOrder(orderCode: string): Promise<Pub
       orderCode: payosOrderCode,
       amount,
       description: shortDescription(order),
-      items: [{ name: order.product_name.slice(0, 120), price: amount, quantity: 1 }],
+      items: amount % (order.quantity ?? 1) === 0
+        ? [{ name: order.product_name.slice(0, 120), price: amount / (order.quantity ?? 1), quantity: order.quantity ?? 1 }]
+        : [{ name: `${order.product_name} × ${order.quantity ?? 1}`.slice(0, 120), price: amount, quantity: 1 }],
       returnUrl: `${baseUrl}/order/${encodeURIComponent(order.order_code)}`,
       cancelUrl: `${baseUrl}/order/${encodeURIComponent(order.order_code)}/payment?cancelled=1`,
-    });
+      expiredAt: Math.floor((order.payment_expires_at
+        ? new Date(order.payment_expires_at).getTime()
+        : Date.now() + PAYOS_PAYMENT_TTL_SECONDS * 1000) / 1000),
+    }, { timeout: 12_000, maxRetries: 0 });
     try {
       const [updated] = await database()<Order[]>`
         update private.orders set payment_provider = 'PAYOS', payment_status = 'PENDING',
@@ -77,6 +83,7 @@ export async function createPayOSPaymentForOrder(orderCode: string): Promise<Pub
           payos_qr_code = ${paymentLink.qrCode ?? null}, payos_payment_link_id = ${paymentLink.paymentLinkId ?? null},
           payos_bank_code = ${paymentLink.bin ?? null}, payos_account_number = ${paymentLink.accountNumber ?? null},
           payos_account_name = ${paymentLink.accountName ?? null}, payos_description = ${paymentLink.description ?? shortDescription(order)},
+          payment_content = ${paymentLink.description ?? shortDescription(order)},
           payment_expires_at = coalesce(payment_expires_at, now() + (${PAYOS_PAYMENT_TTL_SECONDS} * interval '1 second')),
           updated_at = now()
         where id = ${order.id} and status = 'CHO_THANH_TOAN' and payos_order_code is null
@@ -139,7 +146,8 @@ export async function reconcilePayOSPaymentForOrder(orderCode: string) {
   }
   if (!order.payos_order_code) return { ok: true, status: "PENDING", message: "Payment link is not ready" };
 
-  let payment = await getPayOSClient().paymentRequests.get(order.payos_order_code);
+  const requestOptions = { timeout: 5_000, maxRetries: 0 };
+  let payment = await getPayOSClient().paymentRequests.get(order.payos_order_code, requestOptions);
   if (payment.status !== "PAID" && paymentDeadlinePassed(order)) {
     const terminalUnpaidStatuses = new Set(["CANCELLED", "EXPIRED", "FAILED"]);
     if (payment.status === "PENDING") {
@@ -147,12 +155,13 @@ export async function reconcilePayOSPaymentForOrder(orderCode: string) {
         payment = await getPayOSClient().paymentRequests.cancel(
           order.payos_order_code,
           "Hết thời hạn thanh toán 3 phút",
+          requestOptions,
         );
       } catch {
         // A payment can arrive between the authoritative GET and cancellation.
         // Read PayOS once more and never cancel locally unless PayOS confirms a
         // terminal unpaid state.
-        payment = await getPayOSClient().paymentRequests.get(order.payos_order_code);
+        payment = await getPayOSClient().paymentRequests.get(order.payos_order_code, requestOptions);
       }
     }
     if (payment.status === "PAID") {
@@ -186,7 +195,10 @@ export async function reconcilePayOSPaymentForOrder(orderCode: string) {
   });
 }
 
-export async function reconcilePendingTelegramPayOSPayments(limit = 5) {
+export async function reconcilePendingTelegramPayOSPayments(
+  limit = 5,
+  reconcile = reconcilePayOSPaymentForOrder,
+) {
   const boundedLimit = Math.max(1, Math.min(limit, 10));
   const orders = await database()<Array<{ order_code: string }>>`
     select target_order.order_code
@@ -214,7 +226,7 @@ export async function reconcilePendingTelegramPayOSPayments(limit = 5) {
 
   for (const order of orders) {
     try {
-      const result = await reconcilePayOSPaymentForOrder(order.order_code);
+      const result = await reconcile(order.order_code);
       results.push({
         orderCode: order.order_code,
         ok: result.ok,
@@ -252,6 +264,17 @@ function webhookPayloadHash(rawPayload: unknown) {
 }
 
 export async function processVerifiedPayOSWebhook(verifiedData: WebhookData, rawPayload: unknown) {
+  // payOS sends this documented fixture when registering a webhook:
+  // https://payos.vn/docs/api/ (Confirm webhook). Verify its signature first,
+  // then acknowledge it without recording fictitious money or a refund review.
+  if (verifiedData.orderCode === 123 && verifiedData.amount === 3000
+    && verifiedData.description === "VQRIO123"
+    && verifiedData.accountNumber === "12345678"
+    && verifiedData.reference === "TF230204212323"
+    && verifiedData.paymentLinkId === "124c33293c43417ab7879e14c8d9eb18"
+    && verifiedData.code === "00") {
+    return { ok: true, status: "WEBHOOK_TEST", message: "payOS webhook validation acknowledged" };
+  }
   const transactionId = webhookTransactionId(verifiedData);
   const sql = database();
   const [receipt] = await sql<{ id: string }[]>`

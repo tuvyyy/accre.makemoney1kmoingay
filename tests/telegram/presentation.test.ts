@@ -11,7 +11,6 @@ import {
   startMessage,
 } from "@/lib/telegram/messages";
 import type { Product } from "@/types/products";
-import { TELEGRAM_CUSTOM_EMOJI_IDS } from "@/lib/telegram/icons";
 
 function product(overrides: Partial<Product> = {}): Product {
   return {
@@ -63,7 +62,8 @@ describe("Telegram shop presentation", () => {
     expect(buttons[0]).not.toHaveProperty("icon_custom_emoji_id");
     expect(buttons[1]).not.toHaveProperty("icon_custom_emoji_id");
     expect(buttons.at(-2)).toMatchObject({ text: "🔄 Cập nhật danh sách", style: "primary" });
-    expect(buttons.at(-1)).toMatchObject({ text: "🏠 Trang chính", style: "danger" });
+    expect(buttons.at(-1)).toMatchObject({ text: "🏠 Trang chính" });
+    expect(buttons.at(-1)).not.toHaveProperty("style");
   });
 
   it("uses the full safe Telegram button width for long product names", () => {
@@ -81,13 +81,12 @@ describe("Telegram shop presentation", () => {
     expect(message).toContain("GPT Plus &amp; Cloud &lt;VIP&gt;");
     expect(message.match(/THÔNG TIN SẢN PHẨM/g)).toHaveLength(1);
     expect(message).toContain("&#8226; Hàng <b>full quota</b>");
-    expect(message).toContain(`<tg-emoji emoji-id="${TELEGRAM_CUSTOM_EMOJI_IDS.available}">✅</tg-emoji>`);
+    expect(message).toContain("◇ <b>Tình trạng:</b> Sẵn sàng");
     expect(message).toContain("<b>Tình trạng:</b> Sẵn sàng");
     expect(message).toContain("<b>Kho sẵn:</b> 9");
     expect(message).toContain("<b>Bảo hành:</b> Bảo hành 24h");
-    expect(message).toContain("<blockquote>");
-    expect(message).not.toContain("<blockquote expandable>");
-    expect(message).toContain("</blockquote>");
+    expect(message).toContain("(づ ◕‿◕)づ");
+    expect(message).toContain("<blockquote>&#8226; Hàng <b>full quota</b>");
   });
 
   it("shows full product context when Buy is opened from a promotion", () => {
@@ -96,8 +95,8 @@ describe("Telegram shop presentation", () => {
     expect(message).toContain("<b>Kho sẵn:</b> 9");
     expect(message).toContain("<b>Bảo hành:</b> Bảo hành 24h");
     expect(message).toContain("<b>THÔNG TIN SẢN PHẨM</b>");
+    expect(message).toContain("ฅ (• ɪ •) ฅ");
     expect(message).toContain("<blockquote>");
-    expect(message).not.toContain("<blockquote expandable>");
   });
 
   it("blocks Buy for unavailable products without product-follow controls", () => {
@@ -107,7 +106,8 @@ describe("Telegram shop presentation", () => {
     expect(buttons.some((button) => button.callback_data?.startsWith("buy:"))).toBe(false);
     expect(buttons.some((button) => button.callback_data?.startsWith("follow:"))).toBe(false);
     expect(buttons.some((button) => button.callback_data?.startsWith("unfollow:"))).toBe(false);
-    expect(productDetailMessage(unavailable)).toContain(`<tg-emoji emoji-id="${TELEGRAM_CUSTOM_EMOJI_IDS.unavailable}">⛔️</tg-emoji>`);
+    expect(productDetailMessage(unavailable)).toContain("◇ <b>Tình trạng:</b> Tạm hết hàng");
+    expect(productDetailMessage(unavailable)).toContain("□ <b>Kho sẵn:</b> 9");
     expect(productDetailMessage(unavailable)).toContain("<b>Tình trạng:</b> Tạm hết hàng");
   });
 });

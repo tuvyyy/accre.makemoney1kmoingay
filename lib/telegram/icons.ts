@@ -36,6 +36,40 @@ export const TELEGRAM_ICONS = {
   warranty: telegramCustomEmoji(TELEGRAM_CUSTOM_EMOJI_IDS.warranty, "🛡️"),
 } as const;
 
+// Plain Unicode works across Telegram clients without requiring Premium emoji.
+export const TELEGRAM_MOODS = {
+  welcome: "(づ ◕‿◕)づ",
+  browse: "ʕ ᵔᴥᵔ ʔ",
+  confirm: "ฅ (• ɪ •) ฅ",
+  waiting: "(｡•́‿•̀｡)",
+  success: "(ﾉ◕ヮ◕)ﾉ*:･ﾟ✧",
+  support: "(´ (00) ˋ)",
+  empty: "(｡•́︿•̀｡)",
+} as const;
+
+export const TELEGRAM_SECTION_MARK = "୨୧";
+
+export const TELEGRAM_LINE_ICONS = {
+  status: "◇",
+  stock: "□",
+} as const;
+
+export const TELEGRAM_DELIVERY_ICONS = {
+  success: "✦",
+  replacement: "↺",
+  order: "⌗",
+  product: "◇",
+  account: "○",
+  password: "⌘",
+  twoFactor: "✧",
+  text: "≡",
+  link: "↗",
+  note: "✎",
+  content: "□",
+  thanks: "❀",
+  home: "⌂",
+} as const;
+
 export function stripTelegramCustomEmoji(value: string) {
   return value.replace(/<tg-emoji\s+emoji-id="\d+">([^<]+)<\/tg-emoji>/g, "$1");
 }

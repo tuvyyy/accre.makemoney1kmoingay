@@ -92,7 +92,7 @@ export const lehaiPremiumProvider: ProductProviderAdapter = {
       },
       body: JSON.stringify({
         product_id: input.externalProductId,
-        quantity: 1,
+        quantity: input.quantity ?? 1,
         idempotency_key: input.idempotencyKey,
         ...(email ? { customer_email: email } : {}),
       }),

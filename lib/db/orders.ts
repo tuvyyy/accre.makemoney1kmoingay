@@ -90,7 +90,7 @@ export async function getAdminOrders() {
     select
       id, order_code, customer_id, customer_name, customer_contact, customer_note,
       product_id, shop_product_id, provider_product_id, provider_id, external_product_id,
-      product_name, list_price_snapshot, discount_amount, voucher_id,
+      product_name, quantity, list_price_snapshot, discount_amount, voucher_id,
       voucher_code_snapshot, sell_price, cost_price, profit, warranty_policy_snapshot,
       payment_content, payment_provider, payment_status, payment_review_required, payment_review_reason, paid_amount, paid_at,
       status, fulfillment_type, note, delivered_at, warranty_started_at,
@@ -134,7 +134,7 @@ export async function getAdminOrdersPage(query: AdminOrderListQuery): Promise<Ad
       select
         o.id, o.order_code, o.customer_id, o.customer_name, o.customer_contact, o.customer_note,
         o.product_id, o.shop_product_id, o.provider_product_id, o.provider_id, o.external_product_id,
-        o.product_name, o.list_price_snapshot, o.discount_amount, o.voucher_id,
+        o.product_name, o.quantity, o.list_price_snapshot, o.discount_amount, o.voucher_id,
         o.voucher_code_snapshot, o.sell_price, o.cost_price, o.profit, o.warranty_policy_snapshot,
         o.payment_content, o.payment_provider, o.payment_status, o.payment_review_required,
         o.payment_review_reason, o.paid_amount, o.paid_at, o.payos_order_code,
@@ -203,7 +203,7 @@ export async function getAdminOrdersPage(query: AdminOrderListQuery): Promise<Ad
       select
         id, order_code, customer_id, customer_name, customer_contact, customer_note,
         product_id, shop_product_id, provider_product_id, provider_id, external_product_id,
-        product_name, list_price_snapshot, discount_amount, voucher_id, voucher_code_snapshot,
+        product_name, quantity, list_price_snapshot, discount_amount, voucher_id, voucher_code_snapshot,
         sell_price, cost_price, profit, warranty_policy_snapshot, payment_content,
         payment_provider, payment_status, payment_review_required, payment_review_reason,
         paid_amount, paid_at, payos_order_code, status, fulfillment_type, note, delivered_at,

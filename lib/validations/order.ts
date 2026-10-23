@@ -4,6 +4,7 @@ export type CreateOrderInput = {
   customer_contact: string;
   customer_note?: string | null;
   voucher_code?: string | null;
+  quantity?: number;
 };
 
 export type OrderValidationResult =
@@ -20,6 +21,10 @@ export function validateCreateOrderInput(input: unknown): OrderValidationResult 
   }
 
   const record = input as Record<string, unknown>;
+  if (record.quantity !== undefined && (typeof record.quantity !== "number"
+    || !Number.isInteger(record.quantity) || record.quantity < 1 || record.quantity > 10)) {
+    return { ok: false, message: "Số lượng phải là số nguyên từ 1 đến 10" };
+  }
   const product_slug = asString(record.product_slug);
   const customer_name = asString(record.customer_name);
   const customer_contact = asString(record.customer_contact);
@@ -59,6 +64,7 @@ export function validateCreateOrderInput(input: unknown): OrderValidationResult 
       customer_contact,
       customer_note: customer_note || null,
       voucher_code: voucher_code || null,
+      ...(record.quantity !== undefined ? { quantity: record.quantity as number } : {}),
     },
   };
 }

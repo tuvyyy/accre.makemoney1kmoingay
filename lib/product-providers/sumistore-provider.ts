@@ -104,7 +104,7 @@ export const sumistoreProvider: ProductProviderAdapter = {
     const endpoint = new URL("/api/tele-product/buy", env.sumistoreApiBaseUrl);
     const body = JSON.stringify({
       id: input.externalProductId,
-      quantity: 1,
+      quantity: input.quantity ?? 1,
     });
     const timestamp = Math.floor(Date.now() / 1000);
     const nonce = randomUUID().replaceAll("-", "");

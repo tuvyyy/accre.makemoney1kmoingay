@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAdminApi } from "@/lib/api-auth";
 import { getAdminSession } from "@/lib/auth/session";
 import { enforceRequestBodyLimit } from "@/lib/security/request";
+import { scheduleTelegramOrderNotifications } from "@/lib/telegram/order-notifications";
 import {
   reconcileUnknownFulfillment,
   type FulfillmentReconciliationOutcome,
@@ -56,6 +57,7 @@ export async function POST(
       providerOrderId,
       reason,
     });
+    scheduleTelegramOrderNotifications({ orderCode: code });
     return NextResponse.json({ ok: true, result });
   } catch (error) {
     const code = error instanceof Error ? error.message : "RECONCILIATION_FAILED";
