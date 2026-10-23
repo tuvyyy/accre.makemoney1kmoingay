@@ -1,4 +1,4 @@
-import { LoginScreen } from "@/components/shop/AuthScreens";
+import { MinimalCustomerAuth } from "@/components/shop/MinimalCustomerAuth";
 import { otpPortalEnabled } from "@/lib/otp/portal-policy";
 import { otpMaintenanceAccess } from "@/lib/otp/maintenance";
 import { OtpMaintenance } from "@/components/otp/OtpMaintenance";
@@ -9,6 +9,9 @@ export default async function LoginPage() {
   const access = portal ? await otpMaintenanceAccess() : "open";
   if (access === "blocked") return <OtpMaintenance />;
   return (
-    <LoginScreen otpPortal={portal} maintenancePreview={access === "preview"} />
+    <MinimalCustomerAuth
+      otpPortal={portal}
+      maintenancePreview={access === "preview"}
+    />
   );
 }

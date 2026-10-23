@@ -230,6 +230,7 @@ try {
     DEV_BYPASS_ADMIN_AUTH: maintenance ? "false" : "true",
     OTP_LOCAL_PREVIEW: "true",
     OTP_CUSTOMER_PORTAL_ENABLED: "true",
+    STOREFRONT_MAINTENANCE_MODE: "true",
     OTP_MAINTENANCE_MODE: String(maintenance),
     OTP_ENCRYPTION_KEY_V1: otpKey.toString("base64"),
     DELIVERY_ENCRYPTION_KEY_V1: randomBytes(32).toString("base64"),

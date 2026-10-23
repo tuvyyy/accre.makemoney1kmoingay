@@ -2,6 +2,24 @@
 
 Phạm vi được chốt: tự ghi **khách, thiết bị/hồ sơ trình duyệt, phiên đăng nhập web, ngày giờ đăng nhập và yêu cầu OTP cho acc nào**. Chủ shop tự so sánh với Active sessions của ChatGPT rồi tự thu hồi. Nhật ký không khẳng định thời điểm đăng nhập ChatGPT hay tự gán mã phiên ChatGPT.
 
+## Chỉ mở đăng ký, đăng nhập, OTP và admin
+
+Hai trang `/register` và `/login` dùng một form tối giản: tên (khi đăng ký), SĐT Zalo, mật khẩu và xác nhận mật khẩu. Bỏ phần giới thiệu, trang trí lớn và thông tin bán hàng. Tài khoản tự đăng ký chờ shop duyệt; tài khoản do shop tạo tại `/admin/users` được duyệt ngay.
+
+`STOREFRONT_MAINTENANCE_MODE=true` khóa trang chủ và mọi trang ngoài `/login`, `/register`, `/otp`, các đường dẫn admin và tài nguyên giao diện cần thiết. Mặc định cửa hàng đóng khi biến này chưa có; chỉ đặt `false` khi sẵn sàng công khai bán hàng. Khách tự nhập link sản phẩm, checkout, đơn hàng, tài khoản hay đường dẫn lạ đều nhận giao diện bảo trì với HTTP 503, không cache, có nút vào đăng nhập/OTP. API sản phẩm, đơn hàng, tài khoản mua hàng, voucher và cấu hình bán hàng cũng bị chặn. API admin, xác thực, OTP, cron và webhook giữ các cơ chế xác thực vốn có.
+
+Cấu hình cho luồng hiện tại khi triển khai (sau khi áp dụng migration 072):
+
+```dotenv
+OTP_CUSTOMER_PORTAL_ENABLED=true
+OTP_MAINTENANCE_MODE=false
+STOREFRONT_MAINTENANCE_MODE=true
+```
+
+Hai chế độ bảo trì độc lập: `STOREFRONT_MAINTENANCE_MODE` đóng cửa hàng nhưng vẫn cho khách đăng nhập/lấy OTP; `OTP_MAINTENANCE_MODE` là công tắc dừng riêng cả OTP khi cần sửa hệ thống OTP. Không bật công tắc thứ hai trong luồng đang cho khách lấy OTP bình thường.
+
+Kiểm tra cửa hàng đóng bằng `node scripts/check-storefront-maintenance-local.mjs`; kiểm tra đăng ký/duyệt/đăng nhập/lấy OTP và admin tự tạo khách bằng `node scripts/check-otp-portal-ui.mjs`. Tất cả chỉ chạy trên database thử ở 127.0.0.1. Chưa triển khai lên web thật.
+
 ## Bảo trì khi nâng cấp trên web thật
 
 Đặt `OTP_MAINTENANCE_MODE=true` trong môi trường Production rồi deploy bản có chức năng này. Mặc định cờ tắt. Bảo trì áp dụng khu vực OTP và, khi bật luồng mới, hai trang đăng ký/đăng nhập dùng chung. Không thay đổi danh mục, đơn hàng, thanh toán hay worker.

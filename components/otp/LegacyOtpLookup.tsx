@@ -329,9 +329,9 @@ export default function PublicOtpLookupPage({
                 {/* Account identifier / Waiting status */}
                 <div
                   className="flex h-5 items-center justify-center truncate text-center font-mono text-[11px] sm:text-xs font-semibold text-[#d0ae72]/85"
-                  title={lastRequestedEmail || "Chưa có mã"}
+                  title={lastRequestedEmail || undefined}
                 >
-                  {lastRequestedEmail || "Chưa có mã"}
+                  {lastRequestedEmail || ""}
                 </div>
 
                 {/* Digits Display Panel */}
