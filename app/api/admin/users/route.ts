@@ -29,7 +29,6 @@ export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => null);
     const created = await createPhoneCustomer(
-      typeof body?.name === "string" ? body.name : "",
       typeof body?.phone === "string" ? body.phone : "",
       typeof body?.password === "string" ? body.password : "",
       "APPROVED",

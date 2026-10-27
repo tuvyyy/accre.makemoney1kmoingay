@@ -1,5 +1,5 @@
 export function otpPortalEnabled() {
-  return process.env.OTP_CUSTOMER_PORTAL_ENABLED === "true";
+  return process.env.OTP_CUSTOMER_PORTAL_ENABLED !== "false";
 }
 
 export const OTP_DEVICE_COOKIE =

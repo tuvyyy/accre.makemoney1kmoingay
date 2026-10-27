@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { GlobalLoader } from "@/components/loading/GlobalLoader";
 import styles from "@/components/loading/loading.module.css";
 
@@ -8,9 +9,12 @@ const DISPLAY_DURATION_MS = 480;
 const EXIT_DURATION_MS = 160;
 
 export function CustomerInitialLoader() {
+  const pathname = usePathname();
+  const hasAuthEntrance = pathname === "/login" || pathname === "/register";
   const [phase, setPhase] = useState<"visible" | "leaving" | "hidden">("visible");
 
   useEffect(() => {
+    if (hasAuthEntrance) return;
     const preventScroll = (event: Event) => event.preventDefault();
     let listenersActive = true;
 
@@ -41,9 +45,9 @@ export function CustomerInitialLoader() {
       window.clearTimeout(hideTimer);
       releaseScroll();
     };
-  }, []);
+  }, [hasAuthEntrance]);
 
-  if (phase === "hidden") return null;
+  if (hasAuthEntrance || phase === "hidden") return null;
 
   return (
     <div

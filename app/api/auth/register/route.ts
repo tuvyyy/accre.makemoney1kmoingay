@@ -7,7 +7,9 @@ import { clientAddress, enforceRequestBodyLimit } from "@/lib/security/request";
 import { applyTrackingCookies, resolveTrackingContext } from "@/lib/tracking/visitor";
 import { hasTrackingSchema } from "@/lib/tracking/schema";
 import { otpPortalEnabled, normalizePhone } from "@/lib/otp/portal-policy";
-import { createPhoneCustomer, PortalInputError } from "@/lib/otp/portal-service";
+import { PortalInputError } from "@/lib/otp/portal-service";
+import { registerEmailVerifiedCustomer } from "@/lib/auth/registration-email";
+import { registrationEmailToken, REGISTRATION_EMAIL_COOKIE } from "@/lib/auth/registration-email-policy";
 import { portalError } from "@/lib/otp/portal-http";
 import { requireOtpAvailability } from "@/lib/otp/maintenance";
 
@@ -23,17 +25,18 @@ export async function POST(request: Request) {
   const userAgent = request.headers.get("user-agent");
   const limit = await consumeRateLimit({ scope: "customer-register", subject: ip, limit: 5, windowSeconds: 3600 });
   if (!limit.allowed) return NextResponse.json({ ok: false, message: "Unable to register" }, { status: 429 });
-  const body = await request.json().catch(() => null) as { name?: unknown; email?: unknown; phone?: unknown; password?: unknown } | null;
+  const body = await request.json().catch(() => null) as { name?: unknown; email?: unknown; phone?: unknown; password?: unknown; code?: unknown } | null;
   const name = typeof body?.name === "string" ? body.name.trim() : "";
   const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = typeof body?.password === "string" ? body.password : "";
   const phone = normalizePhone(typeof body?.phone === "string" ? body.phone : "");
-  if (name.length < 2 || name.length > 100 || (portal ? !phone : !email.includes("@"))) {
-    return NextResponse.json({ ok: false, message: portal ? "Nhập họ tên và SĐT hợp lệ." : "Unable to register" }, { status: 400 });
+  if (portal ? !phone : name.length < 2 || name.length > 100 || !email.includes("@")) {
+    return NextResponse.json({ ok: false, message: portal ? "Nhập SĐT hợp lệ." : "Unable to register" }, { status: 400 });
   }
   try {
     const customer = portal
-      ? await createPhoneCustomer(name, phone ?? "", password, "PENDING")
+      ? await registerEmailVerifiedCustomer({ phone: phone ?? "", email, password,
+        code: typeof body?.code === "string" ? body.code.trim() : "", token: registrationEmailToken(request) })
       : await registerCustomer({ name, email, password });
     const tracking = await hasTrackingSchema()
       ? await resolveTrackingContext(request, { landingPath: "/register" })
@@ -46,9 +49,13 @@ export async function POST(request: Request) {
     });
     const response = NextResponse.json({
       ok: true,
-      pendingApproval: true,
-      message: "Đăng ký thành công. Tài khoản đang chờ admin duyệt.",
-    });
+      pendingApproval: customer.approval_status === "PENDING",
+      message: customer.approval_status === "PENDING"
+        ? "Đăng ký thành công. Tài khoản đang chờ admin duyệt."
+        : "Đăng ký thành công. Bạn có thể đăng nhập ngay.",
+    }, { headers: { "Cache-Control": "no-store" } });
+    if (portal) response.cookies.set(REGISTRATION_EMAIL_COOKIE, "", { httpOnly: true,
+      secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 0 });
     if (tracking) applyTrackingCookies(response, tracking);
     return response;
   } catch (error) {

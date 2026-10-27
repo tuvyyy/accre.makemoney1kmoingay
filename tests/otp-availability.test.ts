@@ -1,28 +1,39 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ request: vi.fn() }));
-vi.mock("@/lib/otp/authorization", () => ({ requestPublicOtp: mocks.request }));
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+const mocks = vi.hoisted(() => ({ publicOtp: vi.fn(), identity: vi.fn() }));
+vi.mock("@/lib/otp/authorization", () => ({
+  requestPublicOtp: mocks.publicOtp,
+}));
+vi.mock("@/lib/otp/portal-http", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/otp/portal-http")>()),
+  portalIdentity: mocks.identity,
+}));
 import { POST } from "@/app/api/otp/route";
 
-describe("public OTP availability", () => {
-  beforeEach(() => { vi.clearAllMocks(); });
-  const request = () => new Request("https://example.com/api/otp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "test@example.invalid" }) });
-  it("returns the real remaining TOTP window", async () => {
-    mocks.request.mockResolvedValue({ ok: true, code: "123456", secondsRemaining: 4 });
-    const response = await POST(request());
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ code: "123456", secondsRemaining: 4 });
-  });
-  it("returns a retryable message during a database outage without leaking account data", async () => {
-    mocks.request.mockRejectedValue(Object.assign(new Error("private database details"), { code: "57014" }));
-    const logger = vi.spyOn(console, "error").mockImplementation(() => {});
-    try {
-      const response = await POST(request());
-      expect(response.status).toBe(503);
-      expect(response.headers.get("retry-after")).toBe("5");
-      const body = await response.text();
-      expect(body).toContain("SERVICE_UNAVAILABLE");
-      expect(body).not.toContain("private database details");
-      expect(body).not.toContain("123456");
-    } finally { logger.mockRestore(); }
-  });
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubEnv("OTP_MAINTENANCE_MODE", "false");
+  mocks.identity.mockResolvedValue(null);
+});
+afterEach(() => vi.unstubAllEnvs());
+
+describe("OTP always requires customer authentication", () => {
+  it.each(["", "false", "true"])(
+    "never falls back to public OTP with portal configuration %s",
+    async (flag) => {
+      vi.stubEnv("OTP_CUSTOMER_PORTAL_ENABLED", flag);
+      const response = await POST(
+        new Request("https://example.invalid/api/otp", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ email: "known-account@preview.invalid" }),
+        }),
+      );
+      expect(response.status).toBe(401);
+      const body = await response.json();
+      expect(body.error).toBe("LOGIN_REQUIRED");
+      expect(body.code).toBeUndefined();
+      expect(mocks.publicOtp).not.toHaveBeenCalled();
+      expect(response.headers.get("cache-control")).toBe("no-store");
+    },
+  );
 });

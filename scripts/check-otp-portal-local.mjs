@@ -3,12 +3,14 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
+import { latestRegistrationCode } from "./lib/registration-email-fixture.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const stateDir = path.join(root, ".secrets/otp-portal-preview");
 const state = JSON.parse(
   await readFile(path.join(stateDir, "connection.json"), "utf8"),
 );
+assert.equal(state.emailDelivery ?? "local", "local", "Automated registration tests require the fake SMTP preview, without --gmail.");
 for (const address of [state.ownerUrl, state.runtimeUrl]) {
   const url = new URL(address);
   assert.equal(url.hostname, "127.0.0.1");
@@ -276,22 +278,29 @@ try {
   );
   const phone = `09${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`;
   const created = await admin.request("/api/admin/users", {
-    name: "Khách tạo bằng SĐT",
     phone: `+84${phone.slice(1)}`,
     password,
   });
   assert.equal(created.status, 200);
   assert.equal(created.data.data.phone, phone);
+  assert.equal(created.data.data.name, phone);
   assert.equal(created.data.data.approval_status, "APPROVED");
   assert.equal((await new Client().login(phone)).status, 200);
   passed("Admin tạo bằng SĐT +84, khách đăng nhập bằng SĐT 0 tương ứng");
   const registered = new Client();
   const registrationPhone = `08${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`;
+  const registrationEmail = `register-${registrationPhone}@preview.invalid`;
+  const codeSent = await registered.request("/api/auth/register/email-code",
+    { phone: registrationPhone, email: registrationEmail },
+    { headers: { "x-csrf-token": await registered.preauth() } });
+  assert.equal(codeSent.status, 200);
+  const registrationCode = await latestRegistrationCode(registrationEmail);
   const registration = await registered.request(
     "/api/auth/register",
     {
-      name: "Khách tự đăng ký",
       phone: registrationPhone,
+      email: registrationEmail,
+      code: registrationCode,
       password,
       approval: "APPROVED",
     },
@@ -303,8 +312,9 @@ try {
   const duplicate = await registered.request(
     "/api/auth/register",
     {
-      name: "Khách trùng SĐT",
       phone: `+84${registrationPhone.slice(1)}`,
+      email: registrationEmail,
+      code: registrationCode,
       password,
     },
     { headers: { "x-csrf-token": await registered.preauth() } },

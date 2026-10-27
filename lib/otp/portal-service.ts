@@ -1,4 +1,5 @@
 import "server-only";
+import { customerApprovalRequired } from "@/lib/auth/customer-approval-policy";
 import { database, withTransaction } from "@/lib/database";
 import {
   hashPassword,
@@ -28,14 +29,20 @@ export async function authenticatePortalCustomer(
   >`
     select id,name,email,phone,approval_status,is_active,password_hash from private.customers
     where phone=${phone} limit 1`;
-  return customer?.password_hash &&
-    (await verifyPassword(customer.password_hash, password))
-    ? customer
-    : null;
+  if (!customer?.password_hash || !(await verifyPassword(customer.password_hash, password))) return null;
+  if (!customerApprovalRequired() && customer.approval_status === "PENDING" && customer.is_active) {
+    // Only verified, active pending accounts qualify. Never revive a rejected
+    // or suspended customer, and never bypass password/email verification.
+    const [approved] = await database()<PortalCustomer[]>`
+      update private.customers set approval_status='APPROVED',approved_at=now(),updated_at=now()
+      where id=${customer.id} and approval_status='PENDING' and is_active=true and email_verified_at is not null
+      returning id,name,email,phone,approval_status,is_active`;
+    if (approved) return approved;
+  }
+  return customer;
 }
 
 export async function createPhoneCustomer(
-  name: string,
   rawPhone: string,
   password: string,
   approval: "PENDING" | "APPROVED",
@@ -43,19 +50,17 @@ export async function createPhoneCustomer(
   const phone = normalizePhone(rawPhone);
   if (
     !phone ||
-    name.trim().length < 2 ||
-    name.length > 100 ||
     !validatePassword(password)
   ) {
     throw new PortalInputError(
-      "Nhập tên, SĐT hợp lệ và mật khẩu từ 12–128 ký tự.",
+      "Nhập SĐT hợp lệ và mật khẩu từ 12–128 ký tự.",
     );
   }
   const passwordHash = await hashPassword(password);
   try {
     const [row] = await database()<PortalCustomer[]>`
       insert into private.customers(name,contact,phone,password_hash,password_changed_at,is_active,approval_status,approved_at)
-      values(${name.trim()},${phone},${phone},${passwordHash},now(),true,${approval},
+      values(${phone},${phone},${phone},${passwordHash},now(),true,${approval},
         case when ${approval}='APPROVED' then now() else null end)
       returning id,name,email,phone,approval_status,is_active`;
     return row;

@@ -50,6 +50,7 @@ export function AdminUserOtpDetails({
   const data = loadedKey === queryKey ? stored : empty;
   const approved =
     customer.approval_status === "APPROVED" && customer.is_active;
+  const customerLabel = [...new Set([customer.name, customer.contact || customer.email].filter(Boolean))].join(" · ") || "—";
 
   const load = useCallback(
     async (signal: AbortSignal) => {
@@ -135,7 +136,7 @@ export function AdminUserOtpDetails({
 
   async function copyEvent(event: PortalEvent) {
     const text = [
-      `Khách: ${customer.name || "—"} · ${customer.contact || customer.email || ""}`,
+      `Khách: ${customerLabel}`,
       `Acc: ${event.account_email || "—"}`,
       `Thiết bị web: ${event.device_type} · ${event.browser} / ${event.os}`,
       `Mã thiết bị: ${event.device_id}`,

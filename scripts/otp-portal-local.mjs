@@ -6,9 +6,23 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 import { hash } from "@node-rs/argon2";
+import { startLocalSmtp } from "./lib/local-smtp.mjs";
+import { parseEnv } from "node:util";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const maintenance = process.argv.includes("--maintenance");
+const gmail = process.argv.includes("--gmail");
+let gmailSettings = null;
+let approvalRequired = true; // Automated fixtures retain the manual-approval checks.
+if (gmail) {
+  const configured = parseEnv(await readFile(path.join(root, ".env.local"), "utf8"));
+  if (configured.SMTP_HOST !== "smtp.gmail.com" || !configured.SMTP_USER?.endsWith("@gmail.com")
+    || !configured.SMTP_PASS || !configured.AUTH_EMAIL_FROM || !["465", "587"].includes(configured.SMTP_PORT || "465")) {
+    throw new Error("Chưa có cấu hình Gmail. Chạy node scripts/configure-registration-gmail.mjs trước.");
+  }
+  gmailSettings = Object.fromEntries(["AUTH_EMAIL_FROM", "SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS"].map(key => [key, configured[key] || ""]));
+  approvalRequired = configured.CUSTOMER_APPROVAL_REQUIRED !== "false";
+}
 const stateDir = path.join(
   root,
   ".secrets",
@@ -28,6 +42,7 @@ let started = false;
 let child;
 let owner;
 let cleaning = false;
+let mail;
 function docker(args, options = {}) {
   const result = spawnSync("docker", args, {
     encoding: "utf8",
@@ -43,6 +58,7 @@ async function cleanup() {
   cleaning = true;
   if (child && !child.killed) child.kill();
   if (owner) await owner.end({ timeout: 1 }).catch(() => {});
+  if (mail) await mail.close();
   if (started) docker(["rm", "-f", container]); // Only the container created by this process.
 }
 process.on("SIGINT", () => {
@@ -108,6 +124,7 @@ try {
       "utf8",
     ),
   );
+  await owner.unsafe(await readFile(path.join(root, "supabase/migrations/073_registration_email_verification.sql"), "utf8"));
   // SQL literal contains only locally generated hex, never application secrets.
   await owner.unsafe(
     `create role otp_runtime login inherit password '${runtimePassword}'; grant app_runtime to otp_runtime`,
@@ -172,6 +189,7 @@ try {
   }
   const appUrl = `http://127.0.0.1:${port}`;
   await mkdir(stateDir, { recursive: true });
+  if (!gmail) mail = await startLocalSmtp(path.join(stateDir, "emails.json"));
   await writeFile(
     path.join(stateDir, "connection.json"),
     JSON.stringify({
@@ -182,6 +200,8 @@ try {
       customers,
       accounts,
       previewAdmin,
+      emailDelivery: gmail ? "gmail" : "local",
+      approvalRequired,
     }),
     { mode: 0o600 },
   );
@@ -237,14 +257,22 @@ try {
     PROVIDER_FULFILLMENT_ENABLED: "false",
     TELEGRAM_PRODUCT_PROMOTIONS_ENABLED: "false",
     NEXT_TELEMETRY_DISABLED: "1",
+    AUTH_EMAIL_FROM: "acc re <shop@preview.invalid>",
+    SMTP_HOST: "127.0.0.1",
+    SMTP_PORT: String(mail?.port || "465"),
+    CUSTOMER_APPROVAL_REQUIRED: String(approvalRequired),
   });
+  if (gmailSettings) Object.assign(localEnv, gmailSettings);
   console.log(`BẢN THỬ RIÊNG · ${appUrl}/otp · Admin: ${appUrl}/admin/users`);
   console.log(
     `SĐT giả để thử: 0900000001 (A) / 0900000002 (B) / 0900000003 (chờ duyệt) · Mật khẩu: ${password}`,
   );
   console.log(
-    "Database chỉ trên máy, dữ liệu giả. Không nạp khóa thật, không chạy worker. Ctrl+C để dừng và xóa container thử.",
+    gmail
+      ? "Database chỉ trên máy, dữ liệu giả. Chỉ nạp cấu hình Gmail, không nạp khóa dịch vụ khác, không chạy worker. Ctrl+C để dừng bản thử."
+      : "Database chỉ trên máy, dữ liệu giả. Không nạp khóa thật, không chạy worker. Ctrl+C để dừng và xóa container thử.",
   );
+  if (gmail) console.log("GỬI EMAIL THẬT BẰNG GMAIL: khách bấm nhận mã sẽ nhận thư thật. Database và acc vẫn là dữ liệu thử riêng.");
   child = spawn(
     process.execPath,
     [

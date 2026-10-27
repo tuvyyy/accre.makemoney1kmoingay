@@ -169,8 +169,7 @@ export function AdminUsersManager({
         {showCreate && <form id="create-customer" onSubmit={createCustomer} className="space-y-4 rounded-md border border-slate-200 bg-white p-5">
           <h2 className="font-bold text-ink">Tạo tài khoản bằng SĐT Zalo</h2>
           <p className="text-sm text-slate-500">Tài khoản do bạn tạo được duyệt ngay. Sau đó cấp acc và hạn sử dụng cho khách.</p>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <label className="space-y-1 text-sm">Tên khách<input name="name" autoComplete="off" required minLength={2} maxLength={100} className="h-11 w-full rounded-md border border-slate-300 px-3" /></label>
+          <div className="grid gap-3 sm:grid-cols-2">
             <label className="space-y-1 text-sm">Số điện thoại Zalo<input name="phone" type="tel" autoComplete="off" required maxLength={20} className="h-11 w-full rounded-md border border-slate-300 px-3" /></label>
             <label className="space-y-1 text-sm">Mật khẩu ban đầu<input name="password" type="password" autoComplete="new-password" required minLength={12} maxLength={128} className="h-11 w-full rounded-md border border-slate-300 px-3" placeholder="Tối thiểu 12 ký tự" /></label>
           </div>
@@ -216,7 +215,7 @@ export function AdminUsersManager({
       </div>
       {otpPortal && selectedCustomer && <section id="customer-otp-details" className="scroll-mt-24 space-y-4 rounded-md border border-slate-300 bg-slate-50 p-4">
         <div className="flex items-start justify-between gap-3">
-          <div><h2 className="text-lg font-bold text-ink">Gói OTP và nhật ký</h2><p className="mt-1 text-sm text-slate-600">{selectedCustomer.name || "Chưa đặt tên"} · {selectedCustomer.contact || selectedCustomer.email}</p></div>
+          <div><h2 className="text-lg font-bold text-ink">Gói OTP và nhật ký</h2><p className="mt-1 text-sm text-slate-600">{[...new Set([selectedCustomer.name, selectedCustomer.contact || selectedCustomer.email].filter(Boolean))].join(" · ") || "Chưa đặt tên"}</p></div>
           <button type="button" onClick={() => setSelectedCustomerId(null)} className="rounded-md border bg-white px-3 py-2 text-sm">Đóng chi tiết</button>
         </div>
         <AdminUserOtpDetails key={`${selectedCustomer.id}:${otpRevision}`} customer={selectedCustomer} canWrite={canWrite} />

@@ -29,10 +29,11 @@ export function enforceSameOrigin(request: Request) {
 
   try {
     const originUrl = new URL(origin);
-    const expected = new URL(env.appUrl);
-    const allowedHost = process.env.NODE_ENV === "production" ? expected.host : host;
+    const production = process.env.NODE_ENV === "production";
+    // Local previews use their actual host/port, without requiring a production URL.
+    const allowedHost = production ? new URL(env.appUrl).host : host;
 
-    if (originUrl.host !== allowedHost || (process.env.NODE_ENV === "production" && originUrl.protocol !== "https:")) {
+    if (!["http:", "https:"].includes(originUrl.protocol) || originUrl.host !== allowedHost || (production && originUrl.protocol !== "https:")) {
       return NextResponse.json({ ok: false, message: "Cross-origin request blocked" }, { status: 403 });
     }
   } catch {

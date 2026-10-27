@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import postgres from "postgres";
+import { latestRegistrationCode } from "./lib/registration-email-fixture.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const state = JSON.parse(
@@ -13,6 +14,7 @@ const state = JSON.parse(
     "utf8",
   ),
 );
+assert.equal(state.emailDelivery ?? "local", "local", "Automated registration tests require the fake SMTP preview, without --gmail.");
 assert.equal(new URL(state.appUrl).hostname, "127.0.0.1");
 assert.match(state.container, /^accre-otp-preview-[0-9a-f]{8}$/);
 const localDatabase = new URL(state.ownerUrl);
@@ -61,6 +63,11 @@ try {
   assert.equal(page.url(), `${state.appUrl}/login`);
   assert.equal(await page.locator('[name="deviceLabel"]').count(), 0);
   assert.equal(await page.locator('input[type="email"]').count(), 0);
+  const loginCard = page.getByRole("region", { name: "Đăng nhập", exact: true });
+  const loginBox = await loginCard.boundingBox();
+  assert.ok(loginBox.y >= 0 && loginBox.y + loginBox.height <= 1024);
+  await page.getByText("Đang mở kho lưu trữ", { exact: false }).waitFor({ state: "hidden" });
+  await page.screenshot({ path: path.join(out, "login-desktop.png"), fullPage: true });
   assert.equal(
     await page
       .getByRole("link", { name: "Liên hệ shop qua Zalo" })
@@ -127,7 +134,7 @@ try {
   await phone.goto(`${state.appUrl}/login`, { waitUntil: "networkidle" });
   assert.ok(
     await phone
-      .getByRole("heading", { name: "Đăng nhập", exact: true })
+      .getByRole("region", { name: "Đăng nhập", exact: true })
       .isVisible(),
   );
   assert.ok(
@@ -135,6 +142,7 @@ try {
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   );
+  await phone.getByText("Đang mở kho lưu trữ", { exact: false }).waitFor({ state: "hidden" });
   await phone.screenshot({
     path: path.join(out, "login-mobile.png"),
     fullPage: true,
@@ -159,9 +167,11 @@ try {
   await phone.goto(`${state.appUrl}/otp`, { waitUntil: "networkidle" });
   assert.equal(phone.url(), `${state.appUrl}/login`);
   await phone.getByRole("link", { name: "Đăng ký ngay", exact: true }).click();
-  await phone.getByRole("heading", { name: "Tạo tài khoản" }).waitFor();
+  await phone.getByRole("heading", { name: "Tạo kết nối mới." }).waitFor();
   assert.ok(await phone.getByLabel("Số điện thoại Zalo").isVisible());
-  assert.equal(await phone.locator('input[type="email"]').count(), 0);
+  assert.equal(await phone.locator('input[type="email"]').count(), 1);
+  assert.equal(await phone.locator('input[name="name"]').count(), 0);
+  assert.ok(await phone.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight));
   await phone.screenshot({
     path: path.join(out, "register-mobile.png"),
     fullPage: true,
@@ -170,27 +180,51 @@ try {
     "PASS: Điện thoại đăng nhập vào OTP cũ, đăng xuất về login; form đăng ký dùng SĐT.",
   );
   const signupPhone = `08${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`;
-  await phone
-    .getByLabel("Họ và tên", { exact: true })
-    .fill("Khách đăng ký giao diện cũ");
+  const registerPreview = await desktop.newPage();
+  await registerPreview.goto(`${state.appUrl}/register`, { waitUntil: "networkidle" });
+  await registerPreview.getByText("Đang mở kho lưu trữ", { exact: false }).waitFor({ state: "hidden" });
+  const registerCard = registerPreview.getByRole("region", { name: "Tạo tài khoản", exact: true });
+  const registerBox = await registerCard.boundingBox();
+  assert.ok(registerBox.y >= 0 && registerBox.y + registerBox.height <= 1024);
+  assert.ok(registerBox.width >= 400);
+  await registerPreview.getByLabel("Số điện thoại Zalo").fill("0900000099");
+  await registerPreview.getByLabel("Email nhận mã xác thực").fill("layout@preview.invalid");
+  await registerPreview.getByRole("button", { name: "Tiếp tục", exact: true }).click();
+  assert.ok(await registerPreview.getByText("Bản thử: mã gửi vào hộp thư giả.", { exact: true }).isVisible());
+  const passwordBox = await registerPreview.getByLabel("Mật khẩu", { exact: true }).boundingBox();
+  const confirmBox = await registerPreview.getByLabel("Xác nhận mật khẩu", { exact: true }).boundingBox();
+  assert.ok(Math.abs(passwordBox.y - confirmBox.y) < 1);
+  assert.equal(await registerPreview.locator('input[name="name"]').count(), 0);
+  await registerPreview.screenshot({ path: path.join(out, "register-desktop.png"), fullPage: true });
+  await registerPreview.close();
+  console.log("PASS: Form đăng ký theo bước, chữ lớn; desktop và mobile vừa màn hình.");
   await phone.getByLabel("Số điện thoại Zalo").fill(signupPhone);
+  const signupEmail = `ui-${signupPhone}@preview.invalid`;
+  await phone.getByLabel("Email nhận mã xác thực", { exact: true }).fill(signupEmail);
+  await phone.getByRole("button", { name: "Tiếp tục", exact: true }).click();
   await phone.getByLabel("Mật khẩu", { exact: true }).fill("OtpLocalTest!2026");
   await phone
     .getByLabel("Xác nhận mật khẩu", { exact: true })
     .fill("OtpLocalTest!2026");
   await phone.getByRole("checkbox").check();
   await phone
-    .getByRole("button", { name: "Tạo tài khoản", exact: true })
+    .getByRole("button", { name: "Nhận mã xác thực", exact: true })
     .click();
+  await phone.getByRole("heading", { name: "Kiểm tra email nhé.", exact: true }).waitFor();
+  assert.equal(await phone.locator('input[name="password"]').count(), 0);
+  assert.ok(await phone.getByRole("button", { name: /Gửi lại sau/ }).isDisabled());
+  await phone.screenshot({ path: path.join(out, "register-email-code-mobile.png"), fullPage: true });
+  await phone.getByLabel("Mã xác thực email", { exact: true }).fill(await latestRegistrationCode(signupEmail));
+  await phone.getByRole("button", { name: "Xác thực và đăng ký", exact: true }).click();
   await phone
-    .getByText("Admin cần duyệt tài khoản trước khi bạn có thể đăng nhập.", {
+    .getByText("Shop cần duyệt tài khoản trước khi bạn có thể đăng nhập.", {
       exact: false,
     })
     .waitFor();
   await phone.getByRole("link", { name: "Về đăng nhập", exact: true }).click();
   await phone.waitForURL(`${state.appUrl}/login`);
   await phone
-    .getByRole("heading", { name: "Đăng nhập", exact: true })
+    .getByRole("region", { name: "Đăng nhập", exact: true })
     .waitFor();
   await phone.getByLabel("Số điện thoại Zalo").fill(signupPhone);
   await phone.getByLabel("Mật khẩu", { exact: true }).fill("OtpLocalTest!2026");
@@ -198,6 +232,7 @@ try {
   await phone
     .getByText("Tài khoản đang chờ admin duyệt.", { exact: true })
     .waitFor();
+  await phone.getByRole("alertdialog").getByRole("button", { name: "Đã hiểu" }).click();
   const data = await (await fetch(`${state.appUrl}/api/admin/users`)).json();
   const customer = data.data.find((c) => c.contact === signupPhone);
   assert.ok(customer?.id);
@@ -247,9 +282,7 @@ try {
     .getByRole("button", { name: "Tạo tài khoản", exact: true })
     .click();
   const manualPhone = `07${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`;
-  await admin
-    .getByLabel("Tên khách", { exact: true })
-    .fill("Khách do admin tạo");
+  assert.equal(await admin.locator('#create-customer input[name="name"]').count(), 0);
   await admin
     .getByLabel("Số điện thoại Zalo", { exact: true })
     .fill(manualPhone);
@@ -270,7 +303,7 @@ try {
   assert.equal((await created.json()).data.approval_status, "APPROVED");
   await admin
     .locator("#customer-otp-details")
-    .getByText(manualPhone, { exact: false })
+    .getByText(manualPhone, { exact: true })
     .waitFor();
   await admin
     .getByLabel("Email acc cấp cho khách", { exact: true })
@@ -319,7 +352,11 @@ try {
     manualPage.getByRole("button", { name: "Lấy mã", exact: true }).click(),
   ]);
   assert.equal(manualOtp.status(), 200);
-  await admin.getByRole("button", { name: "Tải lại", exact: true }).click();
+  await admin.getByRole("button", { name: "Tải lại", exact: true }).click().catch(async error => {
+    console.error("Admin test URL:", admin.url());
+    await admin.screenshot({ path: path.join(out, "admin-test-failure.png"), fullPage: true });
+    throw error;
+  });
   await admin
     .getByRole("button", { name: "Sao chép thông tin", exact: true })
     .first()

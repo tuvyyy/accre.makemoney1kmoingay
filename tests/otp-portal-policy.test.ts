@@ -8,11 +8,13 @@ import {
 
 afterEach(() => vi.unstubAllEnvs());
 describe("OTP customer portal boundaries", () => {
-  it("requires explicit opt-in instead of changing the existing public deployment", () => {
+  it("enables customer login by default, including when configuration is missing", () => {
     vi.stubEnv("OTP_CUSTOMER_PORTAL_ENABLED", "");
-    expect(otpPortalEnabled()).toBe(false);
+    expect(otpPortalEnabled()).toBe(true);
     vi.stubEnv("OTP_CUSTOMER_PORTAL_ENABLED", "true");
     expect(otpPortalEnabled()).toBe(true);
+    vi.stubEnv("OTP_CUSTOMER_PORTAL_ENABLED", "false");
+    expect(otpPortalEnabled()).toBe(false);
   });
   it("normalizes the two supported Vietnam phone prefixes", () => {
     expect(normalizePhone("+84 912-345-678")).toBe("0912345678");
