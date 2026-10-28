@@ -6,9 +6,9 @@ declare global {
 }
 
 export async function hasCustomerApprovalSchema() {
-  if (globalThis.__customerApprovalSchemaAvailable !== undefined) {
-    return globalThis.__customerApprovalSchemaAvailable;
-  }
+  // A missing migration can be applied while a serverless instance stays warm.
+  // Cache success only, so that instance can discover the repaired schema.
+  if (globalThis.__customerApprovalSchemaAvailable === true) return true;
   const [row] = await database()<{ available: boolean }[]>`
     select exists (
       select 1 from information_schema.columns
@@ -16,6 +16,7 @@ export async function hasCustomerApprovalSchema() {
         and column_name = 'approval_status'
     ) as available
   `;
-  globalThis.__customerApprovalSchemaAvailable = Boolean(row?.available);
-  return globalThis.__customerApprovalSchemaAvailable;
+  const available = Boolean(row?.available);
+  if (available) globalThis.__customerApprovalSchemaAvailable = true;
+  return available;
 }

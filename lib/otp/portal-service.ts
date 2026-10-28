@@ -11,12 +11,23 @@ import { generateTotpCode } from "./totp-service";
 import { checkOtpRateLimits } from "@/lib/security/rate-limit";
 import { normalizePhone } from "./portal-policy";
 import type {
+  PortalAccountOption,
   PortalCustomer,
   PortalEvent,
   PortalGrant,
 } from "@/types/otp-portal";
 
 export class PortalInputError extends Error {}
+
+export async function listPortalAccountOptions(rawSearch = "") {
+  const search = rawSearch.trim().slice(0, 255);
+  const pattern = `%${search.replace(/[\\%_]/g, "\\$&")}%`;
+  const items = await database()<PortalAccountOption[]>`
+    select id,email,label from otp.accounts
+    where status='ACTIVE' and normalized_email ilike ${pattern}
+    order by normalized_email,id limit 31`;
+  return { items: items.slice(0, 30), hasMore: items.length > 30 };
+}
 
 export async function authenticatePortalCustomer(
   identifier: string,

@@ -8,9 +8,10 @@ import {
   type FormEvent,
 } from "react";
 import { csrfHeader } from "@/lib/client/csrf";
+import { OtpAccountSelect } from "@/components/admin/OtpAccountSelect";
 import { grantIsUsable, portalDate } from "@/lib/otp/portal-policy";
 import type { AdminCustomer } from "@/types";
-import type { PortalEvent, PortalGrant } from "@/types/otp-portal";
+import type { PortalAccountOption, PortalEvent, PortalGrant } from "@/types/otp-portal";
 
 type Data = { grants: PortalGrant[]; events: PortalEvent[]; hasMore: boolean };
 const empty: Data = { grants: [], events: [], hasMore: false };
@@ -39,6 +40,7 @@ export function AdminUserOtpDetails({
   const [loadedKey, setLoadedKey] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [selectedAccount, setSelectedAccount] = useState<PortalAccountOption | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const generation = useRef(0);
@@ -120,6 +122,10 @@ export function AdminUserOtpDetails({
 
   async function assign(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!selectedAccount) {
+      setError("Chọn một acc đang hoạt động trong kho trước khi lưu.");
+      return;
+    }
     const values = new FormData(event.currentTarget);
     const expires = new Date(`${values.get("expiresAt")}+07:00`);
     if (!Number.isFinite(expires.getTime())) {
@@ -129,7 +135,7 @@ export function AdminUserOtpDetails({
     await mutate({
       action: "ASSIGN",
       customerId: customer.id,
-      email: values.get("email"),
+      email: selectedAccount.email,
       expiresAt: expires.toISOString(),
     });
   }
@@ -176,22 +182,13 @@ export function AdminUserOtpDetails({
           onSubmit={assign}
           className="space-y-3 rounded-md border border-slate-200 bg-white p-4"
         >
-          <h3 className="font-bold">Cấp acc / gia hạn</h3>
+          <h3 className="font-bold">acc share</h3>
           <p className="text-xs text-slate-500">
             Cấp cho {customer.name || customer.contact}. Hạn hiển thị theo giờ
             Việt Nam (UTC+7).
           </p>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="space-y-1 text-xs">
-              Email acc cấp cho khách
-              <input
-                name="email"
-                type="email"
-                required
-                className={field}
-                placeholder="Email acc trong kho OTP"
-              />
-            </label>
+            <OtpAccountSelect value={selectedAccount} onSelect={setSelectedAccount} disabled={busy || !approved} />
             <label className="space-y-1 text-xs">
               Ngày giờ hết hạn (UTC+7)
               <input
@@ -202,7 +199,7 @@ export function AdminUserOtpDetails({
               />
             </label>
           </div>
-          <button disabled={busy || !approved} className={button}>
+          <button disabled={busy || !approved || !selectedAccount} className={button}>
             Lưu hạn sử dụng
           </button>
           {!approved && (

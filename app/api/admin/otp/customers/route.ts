@@ -31,6 +31,6 @@ export async function GET(request: Request) {
       { headers: portalHeaders },
     );
   } catch (error) {
-    return portalError(error);
+    return portalError(error, { admin: true, operation: "admin_customer_otp_details" });
   }
 }

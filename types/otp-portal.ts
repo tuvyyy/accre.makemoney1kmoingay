@@ -1,3 +1,9 @@
+export type PortalAccountOption = {
+  id: string;
+  email: string;
+  label: string | null;
+};
+
 export type PortalGrant = {
   id: string;
   customer_id: string;

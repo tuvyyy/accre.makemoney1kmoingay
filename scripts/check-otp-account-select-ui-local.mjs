@@ -1,0 +1,62 @@
+// Runs against the disposable OTP preview only; never against Vercel.
+import assert from 'node:assert/strict';
+import { readFile, mkdir } from 'node:fs/promises';
+import { chromium } from 'playwright';
+const state = JSON.parse(await readFile(new URL('../.secrets/otp-portal-preview/connection.json',import.meta.url),'utf8'));
+assert.equal(new URL(state.appUrl).hostname,'127.0.0.1');
+const browser = await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
+try {
+  const page = await browser.newPage({viewport:{width:1440,height:1000},locale:'vi-VN'});
+  const errors = [];
+  page.on('pageerror',error => errors.push(error.message));
+  await page.goto(`${state.appUrl}/admin/users`,{waitUntil:'networkidle',timeout:120000});
+  await page.getByRole('row').filter({hasText:'a@preview.invalid'})
+    .getByRole('button',{name:'Gói OTP & nhật ký',exact:true}).click();
+  await page.getByRole('heading',{name:'acc share',exact:true}).waitFor();
+  const combo = page.getByRole('combobox',{name:'Email acc cấp cho khách'});
+  const save = page.getByRole('button',{name:'Lưu hạn sử dụng',exact:true});
+  assert.ok(await save.isDisabled());
+  await combo.click();
+  await page.getByRole('option').first().waitFor();
+  const options = await page.getByRole('option').allTextContents();
+  assert.equal(options.length,3);
+  assert.ok(options.every(text=>!text.includes('disabled@')));
+  await combo.fill('SHAR');
+  await page.getByRole('option').filter({hasText:'shared@preview.invalid'}).waitFor();
+  assert.equal(await page.getByRole('option').count(),1);
+  await combo.press('Enter');
+  assert.equal(await combo.inputValue(),'shared@preview.invalid');
+  assert.equal(await combo.getAttribute('aria-expanded'),'false');
+  assert.ok(await save.isEnabled());
+  await combo.fill('disabled');
+  await page.getByText('Không có acc đang hoạt động khớp email này.',{exact:true}).waitFor();
+  assert.ok(await save.isDisabled());
+  await page.getByRole('button',{name:'Xóa acc đã chọn'}).click();
+  await page.getByRole('option').first().waitFor();
+  await combo.press('ArrowDown');
+  await combo.press('Enter');
+  assert.ok(await save.isEnabled());
+  // A deliberate API failure must show a retry, not a fabricated empty list.
+  await page.route('**/api/admin/otp/accounts/options?*',route=>route.fulfill({status:503,json:{message:'Lỗi thử nghiệm danh sách acc.'}}));
+  await combo.fill('failure');
+  await page.getByRole('alert').filter({hasText:'Lỗi thử nghiệm danh sách acc.'}).waitFor();
+  await page.unroute('**/api/admin/otp/accounts/options?*');
+  await page.getByRole('button',{name:'Thử lại',exact:true}).click();
+  await page.getByText('Không có acc đang hoạt động khớp email này.',{exact:true}).waitFor();
+  await combo.fill('shared');
+  await page.getByRole('option').filter({hasText:'shared@preview.invalid'}).click();
+  await page.getByLabel('Ngày giờ hết hạn (UTC+7)',{exact:true}).fill('2030-12-31T23:59');
+  await save.click();
+  await page.getByText('Đã cập nhật gói của khách.',{exact:true}).waitFor();
+  await combo.click();
+  await page.getByRole('option').first().waitFor();
+  await mkdir(new URL('../artifacts/otp-portal-preview/',import.meta.url),{recursive:true});
+  await page.screenshot({path:'artifacts/otp-portal-preview/acc-share-picker-desktop.png',fullPage:true});
+  await page.setViewportSize({width:390,height:844});
+  await combo.scrollIntoViewIfNeeded();
+  await page.screenshot({path:'artifacts/otp-portal-preview/acc-share-picker-mobile.png'});
+  const box = await page.getByRole('listbox').boundingBox();
+  assert.ok(box && box.x>=0 && box.x+box.width<=391,'Dropdown fits the mobile viewport');
+  assert.deepEqual(errors,[]);
+  console.log('PASS: active-only dropdown, partial/case-insensitive search, keyboard and mouse selection, invalid text blocks save, error/retry, actual grant save and mobile dropdown bounds.');
+} finally { await browser.close(); }

@@ -46,6 +46,6 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ ok: true }, { headers: portalHeaders });
   } catch (error) {
-    return portalError(error);
+    return portalError(error, { admin: true, operation: "admin_otp_grant_update" });
   }
 }
