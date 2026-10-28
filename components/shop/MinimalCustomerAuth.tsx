@@ -176,16 +176,16 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
     : "Chào mừng trở lại.";
   const description = success ? awaitingApproval ? "Tài khoản đang chờ shop xác nhận." : "Tài khoản của bạn đã được tạo."
     : pending ? `Nhập mã 6 chữ số đã gửi đến ${draft.email}.`
-    : register ? stage === "password" ? "Chọn mật khẩu từ 12 ký tự để tiếp tục." : "Bắt đầu bằng thông tin liên hệ của bạn."
+    : register ? stage === "password" ? "Chọn mật khẩu từ 12 ký tự để tiếp tục." : ""
     : "Đăng nhập để tiếp tục lấy OTP.";
+  const requiredMark = <span className={styles.required} aria-hidden="true"> *</span>;
 
   return (
     <div className={styles.formSurface}>
       <div className={styles.flow} data-stage={register ? stage : "login"}>
         <header className={styles.header}>
-          <p className={styles.formEyebrow}>{register ? "MỘT KHỞI ĐẦU MỚI" : "RẤT VUI ĐƯỢC GẶP LẠI BẠN"}</p>
           <h1 className={styles.heading}>{title}</h1>
-          <p className={styles.description}>{description}</p>
+          {description && <p className={styles.description}>{description}</p>}
         </header>
         {register && (
           <ol className={styles.steps} aria-label="Tiến trình đăng ký">
@@ -208,7 +208,7 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
           <form onSubmit={submit} className={styles.form} aria-busy={busy} key={stage}>
             <fieldset disabled={busy} className={styles.fields}>
               {pending ? (
-                <label className={styles.label}>Mã xác thực email
+                <label className={styles.label}>Mã xác thực email{requiredMark}
                   <input ref={firstField} name="code" type="text" inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6}
                     autoComplete="one-time-code" required className={`${styles.input} ${styles.codeInput}`} placeholder="000000" />
                 </label>
@@ -217,24 +217,24 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
                   <div className={styles.passwordRow}>
                     <PasswordField inputRef={firstField} value={draft.password} show={showPassword} onShow={() => setShowPassword(value => !value)}
                       onChange={password => setDraft(value => ({ ...value, password }))} register />
-                    <label className={styles.label}>Xác nhận mật khẩu
+                    <label className={styles.label}>Xác nhận mật khẩu{requiredMark}
                       <input name="confirm" type="password" minLength={12} maxLength={128} required autoComplete="new-password"
                         className={styles.input} placeholder="Nhập lại" value={draft.confirm} onChange={event => setDraft(value => ({ ...value, confirm: event.target.value }))} />
                     </label>
                   </div>
                   <label className={styles.checkbox}>
                     <input type="checkbox" name="agree" required checked={draft.agree} onChange={event => setDraft(value => ({ ...value, agree: event.target.checked }))} />
-                    Tôi đồng ý với điều khoản sử dụng của shop.
+                    <span>Tôi đồng ý với điều khoản sử dụng của shop.{requiredMark}</span>
                   </label>
                 </>
               ) : (
                 <>
-                  {register && !otpPortal && <label className={styles.label}>Họ và tên
+                  {register && !otpPortal && <label className={styles.label}>Họ và tên{requiredMark}
                     <input name="name" required minLength={2} maxLength={100} autoComplete="name" className={styles.input} placeholder="Tên của bạn"
                       value={draft.name} onChange={event => setDraft(value => ({ ...value, name: event.target.value }))} />
                   </label>}
                   <div className={styles.fieldGroup}>
-                  <label className={styles.label}>{otpPortal ? "Số điện thoại Zalo" : "Email"}
+                  <label className={styles.label}>{otpPortal ? "Số điện thoại Zalo" : "Email"}{register && otpPortal && <span className={styles.labelNote} aria-hidden="true"> (shop sẽ hỗ trợ qua số này)</span>}{requiredMark}
                     <input name="contact" type={otpPortal ? "tel" : "email"} required maxLength={otpPortal ? 20 : 255}
                       autoComplete={register ? otpPortal ? "tel" : "email" : "username"} className={styles.input} placeholder={otpPortal ? "Nhập SĐT Zalo" : "Nhập email"}
                       aria-invalid={register && (contactStatus === "duplicate" || (contactTouched && contactInvalid))}
@@ -245,7 +245,7 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
                   {register && <AvailabilityFeedback id="contact-availability" status={contactStatus} label={otpPortal ? "SĐT" : "Email"}
                     invalid={contactTouched && Boolean(draft.contact.trim()) && contactInvalid} />}
                   </div>
-                  {register && otpPortal && <div className={styles.fieldGroup}><label className={styles.label}>Email nhận mã xác thực
+                  {register && otpPortal && <div className={styles.fieldGroup}><label className={styles.label}>Email nhận mã xác thực{requiredMark}
                     <input name="email" type="email" autoComplete="email" required maxLength={254} className={styles.input} placeholder="Email của bạn"
                       aria-invalid={availability.emailStatus === "duplicate"} aria-describedby="email-availability"
                       onBlur={() => { if (availability.emailStatus === "error") void availability.check(); }}
@@ -280,12 +280,6 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
           </form>
         )}
       </div>
-      <footer className={styles.footer}>
-        <p className={styles.switch}>{register ? "Đã có tài khoản? " : "Chưa có tài khoản? "}
-          <Link href={register ? "/login" : "/register"} scroll={false} className={styles.link}>{register ? "Đăng nhập" : "Đăng ký ngay"}</Link>
-        </p>
-        <a className={styles.mobileSupport} href="https://zalo.me/0368878419" target="_blank" rel="noopener noreferrer">Liên hệ shop <ArrowUpRight size={14} /></a>
-      </footer>
       <AuthErrorDialog error={error} onClose={() => setError("")} />
     </div>
   );
@@ -303,7 +297,7 @@ function AvailabilityFeedback({ id, status, label, invalid = false }: { id: stri
 function PasswordField({ value, onChange, show, onShow, register = false, inputRef }: {
   value: string; onChange: (value: string) => void; show: boolean; onShow: () => void; register?: boolean; inputRef?: React.Ref<HTMLInputElement>;
 }) {
-  return <label className={styles.label}>Mật khẩu
+  return <label className={styles.label}>Mật khẩu<span className={styles.required} aria-hidden="true"> *</span>
     <span className={styles.passwordWrapper}>
       <input ref={inputRef} name="password" type={show ? "text" : "password"} minLength={register ? 12 : 1} maxLength={128} required
         autoComplete={register ? "new-password" : "current-password"} className={`${styles.input} ${styles.passwordInput}`}
