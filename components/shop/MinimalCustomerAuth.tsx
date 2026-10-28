@@ -18,6 +18,7 @@ type AuthConfig = {
   approvalRequired?: boolean;
 };
 type RegistrationStage = "contact" | "password" | "verify" | "success";
+type FieldAvailabilityStatus = AvailabilityStatus | "invalid";
 
 export function MinimalCustomerAuth(config: AuthConfig) {
   const register = usePathname() === "/register";
@@ -69,6 +70,7 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
   const [retryAfter, setRetryAfter] = useState(0);
   const [notice, setNotice] = useState("");
   const [contactTouched, setContactTouched] = useState(false);
+  const [emailTouched, setEmailTouched] = useState(false);
   const requestController = useRef<AbortController | null>(null);
   const firstField = useRef<HTMLInputElement>(null);
   const pending = stage === "verify";
@@ -78,6 +80,8 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
   });
   const contactStatus = otpPortal ? availability.phoneStatus : availability.emailStatus;
   const contactInvalid = otpPortal ? !availability.validPhone : !availability.validEmail;
+  const contactFeedback: FieldAvailabilityStatus = contactTouched && Boolean(draft.contact.trim()) && contactInvalid ? "invalid" : contactStatus;
+  const emailFeedback: FieldAvailabilityStatus = emailTouched && Boolean(draft.email.trim()) && !availability.validEmail ? "invalid" : availability.emailStatus;
   const canContinue = availability.ready && availability.validEmail
     && (!otpPortal || availability.validPhone)
     && (otpPortal ? availability.phoneStatus === "available" && availability.emailStatus === "available" : availability.emailStatus === "available" && draft.name.trim().length >= 2);
@@ -235,22 +239,29 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
                   </label>}
                   <div className={styles.fieldGroup}>
                   <label className={styles.label}>{otpPortal ? "Số điện thoại Zalo" : "Email"}{register && otpPortal && <span className={styles.labelNote} aria-hidden="true"> (shop sẽ hỗ trợ qua số này)</span>}{requiredMark}
+                    <span className={styles.validatedInput}>
                     <input name="contact" type={otpPortal ? "tel" : "email"} required maxLength={otpPortal ? 20 : 255}
-                      autoComplete={register ? otpPortal ? "tel" : "email" : "username"} className={styles.input} placeholder={otpPortal ? "Nhập SĐT Zalo" : "Nhập email"}
-                      aria-invalid={register && (contactStatus === "duplicate" || (contactTouched && contactInvalid))}
+                      autoComplete={register ? otpPortal ? "tel" : "email" : "username"} className={`${styles.input} ${register ? styles.checkedInput : ""}`} placeholder={otpPortal ? "Nhập SĐT Zalo" : "Nhập email"}
+                      data-availability={register ? contactFeedback : undefined}
+                      aria-invalid={register && (contactFeedback === "duplicate" || contactFeedback === "invalid")}
                       aria-describedby={register ? "contact-availability" : undefined}
                       onBlur={() => { if (register) { setContactTouched(true); if (contactStatus === "error") void availability.check(); } }}
                       value={draft.contact} onChange={event => setDraft(value => ({ ...value, contact: event.target.value }))} />
+                    {register && <AvailabilityIndicator status={contactFeedback} />}
+                    </span>
                   </label>
-                  {register && <AvailabilityFeedback id="contact-availability" status={contactStatus} label={otpPortal ? "SĐT" : "Email"}
-                    invalid={contactTouched && Boolean(draft.contact.trim()) && contactInvalid} />}
+                  {register && <AvailabilityFeedback id="contact-availability" status={contactFeedback} label={otpPortal ? "SĐT" : "Email"} />}
                   </div>
                   {register && otpPortal && <div className={styles.fieldGroup}><label className={styles.label}>Email nhận mã xác thực{requiredMark}
-                    <input name="email" type="email" autoComplete="email" required maxLength={254} className={styles.input} placeholder="Email của bạn"
-                      aria-invalid={availability.emailStatus === "duplicate"} aria-describedby="email-availability"
-                      onBlur={() => { if (availability.emailStatus === "error") void availability.check(); }}
+                    <span className={styles.validatedInput}>
+                    <input name="email" type="email" autoComplete="email" required maxLength={254} className={`${styles.input} ${styles.checkedInput}`} placeholder="Email của bạn"
+                      data-availability={emailFeedback}
+                      aria-invalid={emailFeedback === "duplicate" || emailFeedback === "invalid"} aria-describedby="email-availability"
+                      onBlur={() => { setEmailTouched(true); if (availability.emailStatus === "error") void availability.check(); }}
                       value={draft.email} onChange={event => setDraft(value => ({ ...value, email: event.target.value }))} />
-                  </label><AvailabilityFeedback id="email-availability" status={availability.emailStatus} label="Email" /></div>}
+                    <AvailabilityIndicator status={emailFeedback} />
+                    </span>
+                  </label><AvailabilityFeedback id="email-availability" status={emailFeedback} label="Email" /></div>}
                   {!register && <>
                     <PasswordField value={draft.password} show={showPassword} onShow={() => setShowPassword(value => !value)}
                       onChange={password => setDraft(value => ({ ...value, password }))} />
@@ -285,11 +296,21 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
   );
 }
 
-function AvailabilityFeedback({ id, status, label, invalid = false }: { id: string; status: AvailabilityStatus; label: string; invalid?: boolean }) {
-  return <span id={id} className={styles.fieldFeedback} data-status={invalid ? "duplicate" : status} aria-live="polite">
-    {invalid ? `${label} chưa đúng định dạng.` : status === "duplicate" ? <>{label} đã được đăng ký. <Link href="/login" scroll={false} className={styles.link}>Đăng nhập</Link></>
-      : status === "checking" ? <><LoaderCircle size={13} className={styles.spinner} /> Đang kiểm tra…</>
-      : status === "available" ? <><Check size={13} /> Có thể sử dụng</>
+function AvailabilityIndicator({ status }: { status: FieldAvailabilityStatus }) {
+  return <span className={styles.availabilityIcon} data-status={status} aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+      <circle className={styles.availabilityRing} cx="12" cy="12" r="8.5" />
+      <path className={styles.availabilityMark} pathLength="1" d={status === "available" ? "M5 12.5 9.5 17 19 7" : "M7 7 17 17 M17 7 7 17"} />
+    </svg>
+  </span>;
+}
+
+function AvailabilityFeedback({ id, status, label }: { id: string; status: FieldAvailabilityStatus; label: string }) {
+  const visible = status === "invalid" || status === "duplicate" || status === "error";
+  return <span id={id} className={visible ? styles.fieldFeedback : styles.srOnly} data-status={status} aria-live="polite">
+    {status === "invalid" ? `${label} chưa đúng định dạng.` : status === "duplicate" ? <>{label} đã được đăng ký. <Link href="/login" scroll={false} className={styles.link}>Đăng nhập</Link></>
+      : status === "checking" ? `Đang kiểm tra ${label}.`
+      : status === "available" ? `${label} hợp lệ.`
       : status === "error" ? "Chưa kiểm tra được thông tin." : null}
   </span>;
 }
