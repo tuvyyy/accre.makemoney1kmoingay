@@ -16,12 +16,23 @@ export function registrationEmailPreview() {
   } catch { return false; }
 }
 
+function cleanEnv(value: string | undefined) {
+  const trimmed = value?.trim() ?? "";
+  return (trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith("'") && trimmed.endsWith("'"))
+    ? trimmed.slice(1, -1).trim()
+    : trimmed;
+}
+
 export async function sendRegistrationEmail(email: string, code: string, deliveryId: string) {
-  const from = process.env.AUTH_EMAIL_FROM?.trim();
-  const host = process.env.SMTP_HOST?.trim();
-  const user = process.env.SMTP_USER?.trim();
-  const pass = process.env.SMTP_PASS;
-  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const user = cleanEnv(process.env.SMTP_USER);
+  const rawPass = cleanEnv(process.env.SMTP_PASS);
+  const host = cleanEnv(process.env.SMTP_HOST) || (user.toLowerCase().endsWith("@gmail.com") && rawPass ? "smtp.gmail.com" : "");
+  const pass = host === "smtp.gmail.com" ? rawPass.replace(/\s+/g, "") : rawPass;
+  const apiKey = cleanEnv(process.env.RESEND_API_KEY);
+  const rawFrom = cleanEnv(process.env.AUTH_EMAIL_FROM);
+  const from = (rawFrom.includes("@") ? rawFrom : "")
+    || (user.includes("@") && rawPass ? `acc re <${user}>` : "")
+    || (apiKey ? cleanEnv(process.env.ADMIN_ALERT_EMAIL_FROM) : "");
   if (!from || (!host && !apiKey)) throw new RegistrationEmailUnavailable();
   const subject = "Mã xác thực đăng ký acc re";
   const text = `Mã xác thực đăng ký acc re\n\nOTP: ${code}\n\nMã có hiệu lực trong 10 phút và chỉ dùng một lần. Không chia sẻ mã cho người khác. Nếu không đăng ký tài khoản, bạn có thể bỏ qua email này.`;
@@ -30,7 +41,7 @@ export async function sendRegistrationEmail(email: string, code: string, deliver
     if (host) {
       const local = registrationEmailPreview();
       if (!local && (!user || !pass)) throw new RegistrationEmailUnavailable();
-      const port = Number(process.env.SMTP_PORT || "465");
+      const port = Number(cleanEnv(process.env.SMTP_PORT) || "465");
       if (!Number.isInteger(port) || port < 1 || port > 65535) throw new RegistrationEmailUnavailable();
       const transport = nodemailer.createTransport({
         host, port, secure: port === 465,

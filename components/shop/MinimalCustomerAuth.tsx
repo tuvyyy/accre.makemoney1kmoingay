@@ -101,11 +101,19 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
     requestController.current?.abort();
     const controller = new AbortController();
     requestController.current = controller;
-    const response = await fetch(url, {
+    const payload = JSON.stringify(body);
+    let response = await fetch(url, {
       method: "POST",
       headers: { "content-type": "application/json", ...(await preauthCsrfHeader(controller.signal)) },
-      body: JSON.stringify(body), signal: controller.signal,
+      body: payload, signal: controller.signal,
     });
+    if (response.status === 403 && !controller.signal.aborted) {
+      response = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...(await preauthCsrfHeader(controller.signal, true)) },
+        body: payload, signal: controller.signal,
+      });
+    }
     const result = await response.json().catch(() => ({}));
     if (!response.ok) {
       if (response.status === 429) setRetryAfter(Number(response.headers.get("retry-after")) || 60);
@@ -231,7 +239,7 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
                       autoComplete={register ? otpPortal ? "tel" : "email" : "username"} className={styles.input} placeholder={otpPortal ? "Nhập SĐT Zalo" : "Nhập email"}
                       aria-invalid={register && (contactStatus === "duplicate" || (contactTouched && contactInvalid))}
                       aria-describedby={register ? "contact-availability" : undefined}
-                      onBlur={() => { if (register) { setContactTouched(true); if (contactStatus === "checking" || contactStatus === "error") void availability.check(); } }}
+                      onBlur={() => { if (register) { setContactTouched(true); if (contactStatus === "error") void availability.check(); } }}
                       value={draft.contact} onChange={event => setDraft(value => ({ ...value, contact: event.target.value }))} />
                   </label>
                   {register && <AvailabilityFeedback id="contact-availability" status={contactStatus} label={otpPortal ? "SĐT" : "Email"}
@@ -240,7 +248,7 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
                   {register && otpPortal && <div className={styles.fieldGroup}><label className={styles.label}>Email nhận mã xác thực
                     <input name="email" type="email" autoComplete="email" required maxLength={254} className={styles.input} placeholder="Email của bạn"
                       aria-invalid={availability.emailStatus === "duplicate"} aria-describedby="email-availability"
-                      onBlur={() => { if (availability.emailStatus === "checking" || availability.emailStatus === "error") void availability.check(); }}
+                      onBlur={() => { if (availability.emailStatus === "error") void availability.check(); }}
                       value={draft.email} onChange={event => setDraft(value => ({ ...value, email: event.target.value }))} />
                   </label><AvailabilityFeedback id="email-availability" status={availability.emailStatus} label="Email" /></div>}
                   {!register && <>

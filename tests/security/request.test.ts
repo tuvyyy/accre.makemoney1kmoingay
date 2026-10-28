@@ -45,4 +45,19 @@ describe("request origin protection", () => {
     env.appUrl = "";
     expect(enforceSameOrigin(request("https://shop.example"))?.status).toBe(403);
   });
+
+  it("allows Vercel production domains even when NEXT_PUBLIC_APP_URL defaults to localhost", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "accre.vercel.app");
+    env.appUrl = "http://localhost:3000";
+    expect(enforceSameOrigin(new Request("https://accre.vercel.app/api/auth/register/availability", {
+      method: "POST",
+      headers: { host: "accre.vercel.app", origin: "https://accre.vercel.app" },
+    }))).toBeNull();
+    expect(enforceSameOrigin(new Request("https://accre.vercel.app/api/auth/register/availability", {
+      method: "POST",
+      headers: { host: "accre.vercel.app", origin: "https://attacker.example" },
+    }))?.status).toBe(403);
+  });
 });

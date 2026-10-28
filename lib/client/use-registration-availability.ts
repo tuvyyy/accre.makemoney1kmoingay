@@ -30,11 +30,19 @@ export function useRegistrationAvailability({ active, phone, email }: { active: 
       available: { phone: previous?.phone === normalizedPhone ? previous.available.phone : null, email: previous?.email === normalizedEmail ? previous.available.email : null },
       status: "checking" }));
     try {
-      const response = await fetch("/api/auth/register/availability", {
+      const payload = JSON.stringify({ ...(normalizedPhone ? { phone: normalizedPhone } : {}), ...(normalizedEmail ? { email: normalizedEmail } : {}) });
+      let response = await fetch("/api/auth/register/availability", {
         method: "POST", cache: "no-store", signal: request.signal,
         headers: { "content-type": "application/json", ...(await preauthCsrfHeader(request.signal)) },
-        body: JSON.stringify({ ...(normalizedPhone ? { phone: normalizedPhone } : {}), ...(normalizedEmail ? { email: normalizedEmail } : {}) }),
+        body: payload,
       });
+      if (response.status === 403 && !request.signal.aborted) {
+        response = await fetch("/api/auth/register/availability", {
+          method: "POST", cache: "no-store", signal: request.signal,
+          headers: { "content-type": "application/json", ...(await preauthCsrfHeader(request.signal, true)) },
+          body: payload,
+        });
+      }
       const data = await response.json().catch(() => null);
       if (!response.ok || !data?.ok || (normalizedPhone && typeof data.available?.phone !== "boolean") || (normalizedEmail && typeof data.available?.email !== "boolean"))
         throw new Error("Availability check failed");

@@ -47,4 +47,13 @@ describe("registration field availability", () => {
     expect(response.headers.get("retry-after")).toBe("20");
     expect(mocks.sql).not.toHaveBeenCalled();
   });
+  it("falls back to contact column if migration 072 phone column is not yet present", async () => {
+    mocks.sql
+      .mockRejectedValueOnce(Object.assign(new Error('column "phone" does not exist'), { code: "42703" }))
+      .mockResolvedValueOnce([{ phone_exists: false, email_exists: false }]);
+    const response = await POST(request({ phone: "0368878419", email: "pivy3617@gmail.com" }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true, available: { phone: true, email: true } });
+    expect(mocks.sql).toHaveBeenCalledTimes(2);
+  });
 });

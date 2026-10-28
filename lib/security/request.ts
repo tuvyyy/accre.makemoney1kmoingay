@@ -30,10 +30,15 @@ export function enforceSameOrigin(request: Request) {
   try {
     const originUrl = new URL(origin);
     const production = process.env.NODE_ENV === "production";
-    // Local previews use their actual host/port, without requiring a production URL.
-    const allowedHost = production ? new URL(env.appUrl).host : host;
+    const configuredHost = production ? new URL(env.appUrl).host : host;
+    const allowedHosts = new Set<string>([configuredHost]);
+    if (production) {
+      if (process.env.VERCEL_PROJECT_PRODUCTION_URL) allowedHosts.add(process.env.VERCEL_PROJECT_PRODUCTION_URL);
+      if (process.env.VERCEL_URL) allowedHosts.add(process.env.VERCEL_URL);
+      if (process.env.VERCEL || configuredHost === "localhost:3000") allowedHosts.add(host);
+    }
 
-    if (!["http:", "https:"].includes(originUrl.protocol) || originUrl.host !== allowedHost || (production && originUrl.protocol !== "https:")) {
+    if (!["http:", "https:"].includes(originUrl.protocol) || !allowedHosts.has(originUrl.host) || (production && originUrl.protocol !== "https:")) {
       return NextResponse.json({ ok: false, message: "Cross-origin request blocked" }, { status: 403 });
     }
   } catch {
