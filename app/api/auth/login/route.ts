@@ -37,11 +37,15 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ ok: false, message: "Đăng nhập quá nhiều lần. Vui lòng thử lại sau." }, { status: 429 });
   }
+  let rejectionReason = "CREDENTIALS_REJECTED";
   const customer = portal
-    ? await authenticatePortalCustomer(identifier, password)
+    ? await authenticatePortalCustomer(identifier, password, reason => { rejectionReason = reason; })
     : await authenticateCustomer(email, password);
   if (!customer) {
-    await writeAuditLog({ eventType: "CUSTOMER_LOGIN_FAILURE", actorType: "ANONYMOUS", outcome: "FAILURE", ip, userAgent });
+    // Private diagnostic only. The public response stays identical for missing
+    // accounts and wrong passwords, and never includes credentials.
+    await writeAuditLog({ eventType: "CUSTOMER_LOGIN_FAILURE", actorType: "ANONYMOUS", outcome: "FAILURE", ip, userAgent,
+      metadata: { reason: rejectionReason } });
     return NextResponse.json({ ok: false, message: "Thông tin đăng nhập không đúng." }, { status: 401 });
   }
   if (customer.approval_status === "PENDING") {

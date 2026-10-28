@@ -136,6 +136,12 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    // Password managers can update native inputs without React change events.
+    // Capture the displayed login values before busy-state rendering or awaits.
+    const values = new FormData(event.currentTarget);
+    const contact = register ? draft.contact : String(values.get("contact") || "");
+    const password = register ? draft.password : String(values.get("password") || "");
+    const rememberMe = register ? draft.remember : values.get("remember") === "on";
     if (register && stage === "contact") {
       if (!canContinue) return;
       setBusy(true);
@@ -151,15 +157,15 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
       setError("Mật khẩu xác nhận chưa khớp. Vui lòng nhập lại cho giống mật khẩu ở trên.");
       return;
     }
-    const code = pending ? String(new FormData(event.currentTarget).get("code") || "") : "";
+    const code = pending ? String(values.get("code") || "") : "";
     setBusy(true);
     try {
       if (register && otpPortal && !pending) { await sendCode(); return; }
       const result = await post(`/api/auth/${register ? "register" : "login"}`, {
         ...(!otpPortal && register ? { name: draft.name } : {}),
-        ...(otpPortal ? { phone: draft.contact } : { email: draft.contact }),
+        ...(otpPortal ? { phone: contact } : { email: contact }),
         ...(pending ? { email: draft.email.trim(), code } : {}),
-        password: draft.password, rememberMe: draft.remember,
+        password, rememberMe,
       });
       if (register) { setAwaitingApproval(result.pendingApproval === true); setStage("success"); }
       else window.location.replace(otpPortal ? "/otp" : "/");
@@ -246,7 +252,8 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
                       aria-invalid={register && (contactFeedback === "duplicate" || contactFeedback === "invalid")}
                       aria-describedby={register ? "contact-availability" : undefined}
                       onBlur={() => { if (register) { setContactTouched(true); if (contactStatus === "error") void availability.check(); } }}
-                      value={draft.contact} onChange={event => setDraft(value => ({ ...value, contact: event.target.value }))} />
+                      value={register ? draft.contact : undefined} defaultValue={register ? undefined : draft.contact}
+                      onChange={register ? event => setDraft(value => ({ ...value, contact: event.target.value })) : undefined} />
                     {register && <AvailabilityIndicator status={contactFeedback} />}
                     </span>
                   </label>
@@ -266,7 +273,7 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
                     <PasswordField value={draft.password} show={showPassword} onShow={() => setShowPassword(value => !value)}
                       onChange={password => setDraft(value => ({ ...value, password }))} />
                     <label className={styles.checkbox}>
-                      <input type="checkbox" name="remember" checked={draft.remember} onChange={event => setDraft(value => ({ ...value, remember: event.target.checked }))} />
+                      <input type="checkbox" name="remember" defaultChecked={draft.remember} />
                       Ghi nhớ đăng nhập trong 30 ngày
                     </label>
                   </>}
@@ -322,7 +329,9 @@ function PasswordField({ value, onChange, show, onShow, register = false, inputR
     <span className={styles.passwordWrapper}>
       <input ref={inputRef} name="password" type={show ? "text" : "password"} minLength={register ? 12 : 1} maxLength={128} required
         autoComplete={register ? "new-password" : "current-password"} className={`${styles.input} ${styles.passwordInput}`}
-        placeholder={register ? "12+ ký tự" : "Nhập mật khẩu"} value={value} onChange={event => onChange(event.target.value)} />
+        placeholder={register ? "12+ ký tự" : "Nhập mật khẩu"}
+        value={register ? value : undefined} defaultValue={register ? undefined : value}
+        onChange={register ? event => onChange(event.target.value) : undefined} />
       <button type="button" className={styles.reveal} aria-label={show ? "Ẩn mật khẩu" : "Hiện mật khẩu"} onClick={onShow}>
         {show ? <EyeOff size={18} /> : <Eye size={18} />}
       </button>

@@ -18,6 +18,7 @@ import type {
 } from "@/types/otp-portal";
 
 export class PortalInputError extends Error {}
+export type PortalLoginFailure = "INVALID_IDENTIFIER" | "ACCOUNT_NOT_FOUND" | "PASSWORD_NOT_CONFIGURED" | "PASSWORD_MISMATCH";
 
 export async function listPortalAccountOptions(rawSearch = "") {
   const search = rawSearch.trim().slice(0, 255);
@@ -32,15 +33,21 @@ export async function listPortalAccountOptions(rawSearch = "") {
 export async function authenticatePortalCustomer(
   identifier: string,
   password: string,
+  onFailure?: (reason: PortalLoginFailure) => void,
 ) {
   const phone = normalizePhone(identifier);
-  if (!phone) return null;
+  if (!phone) { onFailure?.("INVALID_IDENTIFIER"); return null; }
   const [customer] = await database()<
     (PortalCustomer & { password_hash: string })[]
   >`
     select id,name,email,phone,approval_status,is_active,password_hash from private.customers
     where phone=${phone} limit 1`;
-  if (!customer?.password_hash || !(await verifyPassword(customer.password_hash, password))) return null;
+  if (!customer) { onFailure?.("ACCOUNT_NOT_FOUND"); return null; }
+  if (!customer.password_hash) { onFailure?.("PASSWORD_NOT_CONFIGURED"); return null; }
+  if (!(await verifyPassword(customer.password_hash, password))) {
+    onFailure?.("PASSWORD_MISMATCH");
+    return null;
+  }
   if (!customerApprovalRequired() && customer.approval_status === "PENDING" && customer.is_active) {
     // Only verified, active pending accounts qualify. Never revive a rejected
     // or suspended customer, and never bypass password/email verification.
