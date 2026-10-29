@@ -47,11 +47,6 @@ export function MinimalCustomerAuth(config: AuthConfig) {
           <span className={styles.watermark} aria-hidden="true">ar.</span>
         </div>
         <section className={styles.card} aria-label={register ? "Tạo tài khoản" : "Đăng nhập"}>
-          <nav className={styles.tabs} aria-label="Tài khoản">
-            <span className={styles.tabIndicator} data-register={register} aria-hidden="true" />
-            <Link href="/login" scroll={false} aria-current={!register ? "page" : undefined}>Đăng nhập</Link>
-            <Link href="/register" scroll={false} aria-current={register ? "page" : undefined}>Tạo tài khoản</Link>
-          </nav>
           <CustomerAuthForm key={register ? "register" : "login"} register={register} {...config} />
         </section>
       </div>
@@ -269,13 +264,19 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
                     <AvailabilityIndicator status={emailFeedback} />
                     </span>
                   </label><AvailabilityFeedback id="email-availability" status={emailFeedback} label="Email" /></div>}
+                  {register && <p className={styles.switch}>
+                    Đã có tài khoản? <Link href="/login" scroll={false} className={styles.link}>Đăng nhập</Link>
+                  </p>}
                   {!register && <>
                     <PasswordField value={draft.password} show={showPassword} onShow={() => setShowPassword(value => !value)}
                       onChange={password => setDraft(value => ({ ...value, password }))} />
-                    <label className={styles.checkbox}>
-                      <input type="checkbox" name="remember" defaultChecked={draft.remember} />
-                      Ghi nhớ đăng nhập trong 30 ngày
-                    </label>
+                    <div className={styles.metaRow}>
+                      <label className={styles.checkbox}>
+                        <input type="checkbox" name="remember" defaultChecked={draft.remember} />
+                        Ghi nhớ đăng nhập trong 30 ngày
+                      </label>
+                      <Link href="/register" scroll={false} className={styles.link}>Đăng ký tài khoản</Link>
+                    </div>
                   </>}
                 </>
               )}

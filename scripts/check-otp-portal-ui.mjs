@@ -166,7 +166,7 @@ try {
   await phone.waitForURL(`${state.appUrl}/login`);
   await phone.goto(`${state.appUrl}/otp`, { waitUntil: "networkidle" });
   assert.equal(phone.url(), `${state.appUrl}/login`);
-  await phone.getByRole("link", { name: "Đăng ký ngay", exact: true }).click();
+  await phone.getByRole("link", { name: "Đăng ký tài khoản", exact: true }).click();
   await phone.getByRole("heading", { name: "Tạo kết nối mới." }).waitFor();
   assert.ok(await phone.getByLabel("Số điện thoại Zalo").isVisible());
   assert.equal(await phone.locator('input[type="email"]').count(), 1);
