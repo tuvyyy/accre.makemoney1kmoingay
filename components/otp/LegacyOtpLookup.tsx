@@ -9,11 +9,15 @@ import {
   RefreshCw,
   AlertCircle,
   Clock,
+  ChevronDown,
   LogOut,
 } from "lucide-react";
 import { AccReMark } from "@/components/brand/AccReLogo";
 import { VintageFrame } from "@/components/vintage/VintageFrame";
 import { OtpPreviewBanner } from "@/components/otp/OtpMaintenance";
+import { useAssignedOtpAccounts, type OtpAccountSnapshot } from "@/components/otp/useAssignedOtpAccounts";
+import { grantDisplay } from "@/lib/otp/grant-display";
+import { grantIsUsable } from "@/lib/otp/portal-policy";
 import loginStyles from "@/components/shop/login-screen.module.css";
 import { csrfHeader } from "@/lib/client/csrf";
 import { cn } from "@/lib/utils";
@@ -23,11 +27,22 @@ export const dynamic = "force-dynamic";
 export default function PublicOtpLookupPage({
   authenticated = false,
   maintenancePreview = false,
+  initialAccounts,
 }: {
   authenticated?: boolean;
   maintenancePreview?: boolean;
+  initialAccounts: OtpAccountSnapshot;
 }) {
-  const [email, setEmail] = useState("");
+  const [selectedId, setSelectedId] = useState(() => initialAccounts.grants.find(grant =>
+    grantIsUsable(grant, initialAccounts.now),
+  )?.id ?? initialAccounts.grants[0]?.id ?? "");
+  const { grants, now, refreshFailed } = useAssignedOtpAccounts(initialAccounts);
+  const selectedGrant = selectedId
+    ? grants.find(grant => grant.id === selectedId)
+    : grants.find(grant => grantIsUsable(grant, now)) ?? grants[0];
+  const email = selectedGrant?.email ?? "";
+  const accountStatus = selectedGrant ? grantDisplay(selectedGrant, now) : null;
+  const canUseAccount = Boolean(selectedGrant && grantIsUsable(selectedGrant, now));
   const [code, setCode] = useState<string | null>(null);
   const [secondsRemaining, setSecondsRemaining] = useState<number>(0);
   const [codeTimestamp, setCodeTimestamp] = useState<number>(0);
@@ -37,7 +52,46 @@ export default function PublicOtpLookupPage({
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [lastRequestedEmail, setLastRequestedEmail] = useState<string>("");
-  const inputRef = useRef<HTMLInputElement>(null);
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const selectRef = useRef<HTMLSelectElement>(null);
+
+  const changeAccount = (id: string) => {
+    setSelectedId(id);
+    setCode(null);
+    setCodeTimestamp(0);
+    setSecondsRemaining(0);
+    setLastRequestedEmail("");
+    setCopied(false);
+    setError(null);
+    setDropdownOpen(false);
+    if (selectRef.current) {
+      selectRef.current.value = id;
+    }
+  };
+
+  // Close custom dropdown on outside click or escape key
+  useEffect(() => {
+    if (!dropdownOpen) return;
+    const handleClickOutside = (event: MouseEvent | TouchEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setDropdownOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("touchstart", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("touchstart", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [dropdownOpen]);
 
   // Respect the current TOTP time window returned by the server.
   useEffect(() => {
@@ -78,15 +132,16 @@ export default function PublicOtpLookupPage({
     return () => clearInterval(timer);
   }, [cooldownRemaining]);
 
-  const fetchOtp = async (targetEmail?: string) => {
-    if (cooldownRemaining > 0) return;
-    const emailToUse = (targetEmail ?? email).trim();
+  const fetchOtp = async () => {
+    if (cooldownRemaining > 0 || !canUseAccount) return;
+    const emailToUse = email.trim();
     if (!emailToUse) {
-      setError("Vui lòng nhập email.");
-      inputRef.current?.focus();
+      setError("Vui lòng chọn tài khoản đã được cấp.");
+      selectRef.current?.focus();
       return;
     }
 
+    if (selectedGrant) setSelectedId(selectedGrant.id);
     setLoading(true);
     setError(null);
     setCopied(false);
@@ -147,7 +202,7 @@ export default function PublicOtpLookupPage({
   };
 
   const copyCode = async () => {
-    if (!code) return;
+    if (!code || !canUseAccount) return;
     try {
       await navigator.clipboard.writeText(code);
       setCopied(true);
@@ -298,35 +353,162 @@ export default function PublicOtpLookupPage({
                     </div>
                   )}
 
-                  {/* Email Input Field */}
-                  <div className="relative">
-                    <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 sm:pl-3.5 text-[#d4b075]">
+                  {/* Accounts assigned to this customer with luxury custom dropdown */}
+                  <div ref={dropdownRef} className="relative">
+                    <div className="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center pl-3 sm:pl-3.5 text-[#d4b075]">
                       <Mail className="h-4 w-4" />
                     </div>
-                    <input
-                      ref={inputRef}
+
+                    {/* Underlying accessible select that intercepts mouse & touch to trigger custom dropdown */}
+                    <select
+                      ref={selectRef}
                       id="account-email"
-                      name="Email"
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          fetchOtp();
+                      aria-label="Tài khoản lấy OTP"
+                      value={selectedGrant?.id ?? ""}
+                      disabled={loading || grants.length === 0}
+                      onChange={(event) => changeAccount(event.target.value)}
+                      onMouseDown={(event) => {
+                        event.preventDefault();
+                        if (!loading && grants.length > 0) {
+                          setDropdownOpen((prev) => !prev);
                         }
                       }}
-                      placeholder="Nhập email..."
-                      autoComplete="email"
-                      spellCheck="false"
-                      disabled={loading}
-                      aria-label="Email"
-                      className="h-11 sm:h-12 w-full rounded-xl sm:rounded-2xl border pl-10 pr-3 text-xs sm:text-sm text-[#f7eedf] placeholder-[#8f7d6a] outline-none transition-all focus:border-[#d4b075] focus:ring-1 focus:ring-[#d4b075]/25"
-                      style={{
-                        backgroundColor: "rgba(18, 14, 11, 0.95)",
-                        borderColor: "rgba(215, 175, 100, 0.35)",
+                      onTouchEnd={(event) => {
+                        event.preventDefault();
+                        if (!loading && grants.length > 0) {
+                          setDropdownOpen((prev) => !prev);
+                        }
                       }}
-                    />
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " " || event.key === "ArrowDown") {
+                          event.preventDefault();
+                          setDropdownOpen((prev) => !prev);
+                        }
+                      }}
+                      className={cn(
+                        "h-11 sm:h-12 w-full min-w-0 cursor-pointer appearance-none truncate rounded-xl sm:rounded-2xl border pl-10 pr-9 text-xs sm:text-sm outline-none transition-all disabled:opacity-60 disabled:cursor-not-allowed",
+                        dropdownOpen
+                          ? "border-[#d4b075] bg-[#1a140f] text-[#fce9c4] shadow-[0_0_14px_rgba(215,175,100,0.25)] ring-1 ring-[#d4b075]/30"
+                          : "border-[#d7af64]/35 bg-[#120e0b] text-[#f7eedf] hover:border-[#d4b075]/60 hover:bg-[#16110d] focus:border-[#d4b075] focus:ring-1 focus:ring-[#d4b075]/25",
+                      )}
+                    >
+                      <option value="" disabled>
+                        {grants.length ? "Chọn tài khoản đã cấp" : "Chưa được cấp tài khoản"}
+                      </option>
+                      {grants.map((grant) => (
+                        <option key={grant.id} value={grant.id}>
+                          {grant.email}
+                        </option>
+                      ))}
+                    </select>
+
+                    {grants.length > 1 && (
+                      <ChevronDown
+                        aria-hidden="true"
+                        className={cn(
+                          "pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#d4b075] transition-transform duration-200",
+                          dropdownOpen && "rotate-180 text-[#e7c688]",
+                        )}
+                      />
+                    )}
+
+                    {/* Custom Luxury Dropdown Popup Menu */}
+                    {dropdownOpen && grants.length > 0 && (
+                      <div
+                        role="listbox"
+                        aria-label="Danh sách tài khoản"
+                        style={{
+                          backgroundColor: "#1a140f",
+                          borderColor: "rgba(215, 175, 100, 0.55)",
+                          boxShadow: "0 20px 48px rgba(0, 0, 0, 0.95), 0 0 20px rgba(215, 175, 100, 0.18)",
+                        }}
+                        className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 overflow-hidden rounded-xl sm:rounded-2xl border p-1.5 animate-in fade-in zoom-in-95 duration-150"
+                      >
+                        <div className="flex items-center justify-between border-b border-[rgba(215,175,100,0.18)] px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#b8955b]">
+                          <span>Tài khoản của bạn ({grants.length})</span>
+                          <span className="text-[#8f7d6a] font-normal normal-case">Nhấn để chọn</span>
+                        </div>
+                        <div className="max-h-60 space-y-1.5 overflow-y-auto pt-1.5 scrollbar-thin scrollbar-thumb-[#d4b075]/30">
+                          {grants.map((grant) => {
+                            const isSelected = grant.id === selectedGrant?.id;
+                            const grantStatus = grantDisplay(grant, now);
+                            return (
+                              <button
+                                key={grant.id}
+                                role="option"
+                                aria-selected={isSelected}
+                                type="button"
+                                onClick={() => changeAccount(grant.id)}
+                                className={cn(
+                                  "group flex w-full flex-col gap-1 rounded-xl p-2.5 text-left transition-all",
+                                  isSelected
+                                    ? "border border-[rgba(215,175,100,0.55)] bg-[rgba(215,175,100,0.18)] shadow-[inset_0_0_10px_rgba(215,175,100,0.12)]"
+                                    : "border border-[rgba(215,175,100,0.12)] bg-[#14100c]/80 hover:border-[rgba(215,175,100,0.35)] hover:bg-[rgba(215,175,100,0.08)]",
+                                )}
+                              >
+                                <div className="flex w-full items-center justify-between gap-2">
+                                  <div className="flex min-w-0 items-center gap-2">
+                                    <span
+                                      className={cn(
+                                        "h-2 w-2 shrink-0 rounded-full",
+                                        grantStatus.tone === "active"
+                                          ? "bg-[#829d75]"
+                                          : grantStatus.tone === "soon"
+                                          ? "bg-[#d4b075]"
+                                          : "bg-[#c78270]",
+                                      )}
+                                    />
+                                    <span
+                                      className={cn(
+                                        "truncate text-xs font-mono font-medium",
+                                        isSelected ? "text-[#fce9c4] font-semibold" : "text-[#e8dac1]",
+                                      )}
+                                    >
+                                      {grant.email}
+                                    </span>
+                                  </div>
+                                  {isSelected && (
+                                    <Check className="h-4 w-4 shrink-0 text-[#d4b075]" />
+                                  )}
+                                </div>
+                                <div className="flex items-center justify-between pl-4 text-[11px]">
+                                  <span
+                                    className={cn(
+                                      "font-medium",
+                                      grantStatus.tone === "active"
+                                        ? "text-[#bdcfa9]"
+                                        : grantStatus.tone === "soon"
+                                        ? "text-[#e7c688]"
+                                        : grantStatus.tone === "expired"
+                                        ? "text-[#efb2a3]"
+                                        : "text-[#a99579]",
+                                    )}
+                                  >
+                                    {grantStatus.label}
+                                  </span>
+                                  {grantStatus.deadline && (
+                                    <span className="text-[10px] text-[#8f7d6a]">
+                                      Hạn: {grantStatus.deadline}
+                                    </span>
+                                  )}
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  <div role="status" aria-live="polite" className="space-y-1">
+                    <p className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium",
+                      accountStatus?.tone === "active" ? "border-[#829d75]/25 bg-[#829d75]/10 text-[#bdcfa9]"
+                      : accountStatus?.tone === "soon" ? "border-[#d4b075]/35 bg-[#d4b075]/10 text-[#e7c688]"
+                      : accountStatus?.tone === "expired" ? "border-[#c78270]/30 bg-[#c78270]/10 text-[#efb2a3]"
+                      : "border-[#d4b075]/20 text-[#a99579]")}>
+                      <Clock size={12} aria-hidden="true" />
+                      {accountStatus ? `${accountStatus.label}${["active", "soon", "expired"].includes(accountStatus.tone) ? " sử dụng" : ""}` : grants.length ? "Chọn tài khoản để xem hạn dùng" : "Liên hệ shop để được cấp tài khoản"}
+                    </p>
+                    {refreshFailed && <p className="text-[10px] text-[#a99579]">Chưa cập nhật được hạn dùng. Đang hiển thị thông tin gần nhất.</p>}
                   </div>
                 </div>
 
@@ -335,7 +517,7 @@ export default function PublicOtpLookupPage({
                   <button
                     type="button"
                     onClick={() => fetchOtp()}
-                    disabled={loading || !email.trim() || cooldownRemaining > 0}
+                    disabled={loading || !email.trim() || !canUseAccount || cooldownRemaining > 0}
                     className="flex h-11 sm:h-12 w-full items-center justify-center gap-2 rounded-xl sm:rounded-2xl text-xs sm:text-sm font-bold tracking-wide transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
                     style={{
                       color: "#181208",
@@ -408,7 +590,7 @@ export default function PublicOtpLookupPage({
                       borderColor: "rgba(215, 175, 100, 0.22)",
                     }}
                   >
-                    {code ? (
+                    {code && canUseAccount ? (
                       <>
                         {/* 6-Digit Display */}
                         <div className="flex items-center justify-center gap-1.5 sm:gap-2.5 font-mono">
@@ -491,7 +673,7 @@ export default function PublicOtpLookupPage({
                   <button
                     type="button"
                     onClick={copyCode}
-                    disabled={!code || secondsRemaining <= 0}
+                    disabled={!code || !canUseAccount || secondsRemaining <= 0}
                     className={cn(
                       "flex h-11 sm:h-12 w-full items-center justify-center gap-2 rounded-xl sm:rounded-2xl text-xs sm:text-sm font-semibold transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40",
                       !code
