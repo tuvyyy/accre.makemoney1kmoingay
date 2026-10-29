@@ -323,28 +323,19 @@ function AdminOtpAccountsPage() {
 
   return (
     <div>
-      <AdminOtpTabs />
+      <AdminOtpTabs
+        actions={
+          <button
+            onClick={() => setShowAddModal(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition shadow-2xs cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Thêm tài khoản</span>
+          </button>
+        }
+      />
 
       <div className="space-y-4">
-        {/* Header & Main Actions */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div>
-            <h2 className="text-base font-bold text-slate-900">Danh Sách Tài Khoản OTP</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Tổng số {total.toLocaleString()} tài khoản có trong hệ thống
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setShowAddModal(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition shadow-2xs cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Thêm tài khoản</span>
-            </button>
-          </div>
-        </div>
-
         <ChatGptMonitorPanel monitor={monitor} onImported={() => void fetchAccounts()} />
         {editNotice && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700">{editNotice}</p>}
 

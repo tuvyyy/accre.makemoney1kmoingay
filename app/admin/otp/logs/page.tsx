@@ -120,27 +120,20 @@ function AdminOtpLogsPage() {
 
   return (
     <div>
-      <AdminOtpTabs />
-
-      <div className="space-y-4">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div>
-            <h2 className="text-base font-bold text-slate-900">Nhật Ký Cấp Phát Mã OTP</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Theo dõi lịch sử toàn bộ các lượt tra cứu mã xác thực 2FA từ trang web khách hàng
-            </p>
-          </div>
+      <AdminOtpTabs
+        actions={
           <button
             onClick={() => fetchLogs()}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition shadow-2xs cursor-pointer self-start sm:self-auto"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition shadow-2xs cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
             <span>Làm mới</span>
           </button>
-        </div>
+        }
+      />
 
+      <div className="space-y-4">
         {/* Filters */}
         <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
