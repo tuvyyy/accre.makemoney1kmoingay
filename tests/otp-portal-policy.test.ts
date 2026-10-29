@@ -4,6 +4,7 @@ import {
   normalizePhone,
   otpPortalEnabled,
   portalDate,
+  portalExpiryError,
 } from "@/lib/otp/portal-policy";
 
 afterEach(() => vi.unstubAllEnvs());
@@ -40,5 +41,20 @@ describe("OTP customer portal boundaries", () => {
     expect(text).toContain("15:01:02");
     expect(text).toContain("23/10/2026");
     expect(portalDate(null)).toBe("—");
+  });
+  it("explains an elapsed grant deadline using Vietnam time, including the reported case", () => {
+    const now = Date.parse("2026-10-29T04:51:35Z");
+    const message = portalExpiryError("2026-10-29T09:48:00+07:00", now);
+    expect(message).toContain("09:48:00");
+    expect(message).toContain("11:51:35");
+    expect(message).toContain("29/10/2026");
+    expect(message).toContain("UTC+7");
+  });
+  it("rejects invalid and exact-now deadlines and accepts future deadlines", () => {
+    const now = Date.parse("2026-10-29T04:51:35Z");
+    expect(portalExpiryError("invalid", now)).toBe("Ngày giờ hết hạn chưa hợp lệ.");
+    expect(portalExpiryError("2026-10-29T11:51:35+07:00", now)).toBeTruthy();
+    expect(portalExpiryError("2026-10-29T11:51:36+07:00", now)).toBeNull();
+    expect(portalExpiryError("2026-11-29T09:48:00+07:00", now)).toBeNull();
   });
 });

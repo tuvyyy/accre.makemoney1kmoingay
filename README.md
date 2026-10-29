@@ -97,6 +97,19 @@ docs/                        Tài liệu vận hành và bảo mật
 
 ## Cài đặt local
 
+Để thử riêng cổng OTP, mở Docker Desktop và chờ engine sẵn sàng, rồi chạy:
+
+```powershell
+npm run otp:local
+```
+
+Mở <http://127.0.0.1:3017/otp>. Bản thử tự tạo database và dữ liệu giả,
+không cần `.env.local`. Xem tài khoản thử và hướng dẫn tại
+[otp-customer-portal.md](docs/otp-customer-portal.md#bản-thử-riêng-trên-máy).
+Trang chủ dự án mở tại <http://127.0.0.1:3017/>. Muốn thử màn hình bảo trì
+cửa hàng, chạy `npm run otp:local -- --storefront-maintenance`.
+Các bước bên dưới dành cho `npm run dev`, cần `.env.local` và database đã cấu hình.
+
 ### 1. Cài dependencies
 
 ```powershell

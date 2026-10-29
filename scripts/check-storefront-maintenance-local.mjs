@@ -5,6 +5,7 @@ const s = JSON.parse(
   await readFile(".secrets/otp-portal-preview/connection.json", "utf8"),
 );
 assert.equal(new URL(s.appUrl).hostname, "127.0.0.1");
+assert.notEqual(s.storefrontMaintenance, false, "Start the preview with npm run otp:local -- --storefront-maintenance before checking maintenance.");
 for (const path of [
   "/",
   "/products",

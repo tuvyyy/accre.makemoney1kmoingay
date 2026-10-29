@@ -9,7 +9,7 @@ import {
 import { decryptTotpSecret } from "@/lib/security/crypto";
 import { generateTotpCode } from "./totp-service";
 import { checkOtpRateLimits } from "@/lib/security/rate-limit";
-import { normalizePhone } from "./portal-policy";
+import { normalizePhone, portalExpiryError } from "./portal-policy";
 import type {
   PortalAccountOption,
   PortalCustomer,
@@ -97,19 +97,27 @@ export async function listCustomerGrants(customerId: string) {
     where g.customer_id=${customerId} order by g.expires_at desc`;
 }
 
+export async function getCustomerOtpSummary(customerId: string, name: string | null) {
+  const grants = await listCustomerGrants(customerId);
+  return {
+    name,
+    now: Date.now(),
+    grants: grants.map(({ id, email, label, status, account_status, expires_at }) => ({
+      id, email, label, status, account_status, expires_at,
+    })),
+  };
+}
+
 export async function updatePortalGrant(input: {
   customerId: string;
   email: string;
   expiresAt: string;
 }) {
   const expires = new Date(input.expiresAt);
-  if (
-    !/^[0-9a-f-]{36}$/i.test(input.customerId) ||
-    !Number.isFinite(expires.getTime()) ||
-    expires.getTime() <= Date.now()
-  ) {
-    throw new PortalInputError("Chọn khách và ngày hết hạn trong tương lai.");
-  }
+  if (!/^[0-9a-f-]{36}$/i.test(input.customerId))
+    throw new PortalInputError("Khách chưa hợp lệ. Vui lòng chọn lại khách cần cấp acc.");
+  const expiryError = portalExpiryError(input.expiresAt);
+  if (expiryError) throw new PortalInputError(expiryError);
   return withTransaction(async (tx) => {
     const [account] = await tx<
       { id: string; status: string; max_users: number }[]

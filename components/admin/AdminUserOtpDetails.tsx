@@ -9,7 +9,7 @@ import {
 } from "react";
 import { csrfHeader } from "@/lib/client/csrf";
 import { OtpAccountSelect } from "@/components/admin/OtpAccountSelect";
-import { grantIsUsable, portalDate } from "@/lib/otp/portal-policy";
+import { grantIsUsable, portalDate, portalExpiryError } from "@/lib/otp/portal-policy";
 import type { AdminCustomer } from "@/types";
 import type { PortalAccountOption, PortalEvent, PortalGrant } from "@/types/otp-portal";
 
@@ -122,6 +122,8 @@ export function AdminUserOtpDetails({
 
   async function assign(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setError("");
+    setNotice("");
     if (!selectedAccount) {
       setError("Chọn một acc đang hoạt động trong kho trước khi lưu.");
       return;
@@ -130,6 +132,11 @@ export function AdminUserOtpDetails({
     const expires = new Date(`${values.get("expiresAt")}+07:00`);
     if (!Number.isFinite(expires.getTime())) {
       setError("Ngày hết hạn chưa hợp lệ.");
+      return;
+    }
+    const expiryError = portalExpiryError(expires.toISOString());
+    if (expiryError) {
+      setError(expiryError);
       return;
     }
     await mutate({
@@ -194,9 +201,13 @@ export function AdminUserOtpDetails({
               <input
                 name="expiresAt"
                 type="datetime-local"
+                aria-describedby="otp-grant-expiry-help"
                 required
                 className={field}
               />
+              <span id="otp-grant-expiry-help" className="block text-slate-500">
+                Chọn ngày giờ sau hiện tại để khách có thể sử dụng acc.
+              </span>
             </label>
           </div>
           <button disabled={busy || !approved || !selectedAccount} className={button}>

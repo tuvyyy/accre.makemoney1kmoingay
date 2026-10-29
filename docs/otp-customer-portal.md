@@ -18,7 +18,7 @@ STOREFRONT_MAINTENANCE_MODE=true
 
 Hai chế độ bảo trì độc lập: `STOREFRONT_MAINTENANCE_MODE` đóng cửa hàng nhưng vẫn cho khách đăng nhập/lấy OTP; `OTP_MAINTENANCE_MODE` là công tắc dừng riêng cả OTP khi cần sửa hệ thống OTP. Không bật công tắc thứ hai trong luồng đang cho khách lấy OTP bình thường.
 
-Kiểm tra cửa hàng đóng bằng `node scripts/check-storefront-maintenance-local.mjs`; kiểm tra đăng ký/duyệt/đăng nhập/lấy OTP và admin tự tạo khách bằng `node scripts/check-otp-portal-ui.mjs`. Tất cả chỉ chạy trên database thử ở 127.0.0.1. Chưa triển khai lên web thật.
+Để kiểm tra cửa hàng đóng, khởi động bản thử bằng `npm run otp:local -- --storefront-maintenance`, rồi chạy `node scripts/check-storefront-maintenance-local.mjs`; kiểm tra đăng ký/duyệt/đăng nhập/lấy OTP và admin tự tạo khách bằng `node scripts/check-otp-portal-ui.mjs`. Tất cả chỉ chạy trên database thử ở 127.0.0.1. Chưa triển khai lên web thật.
 
 ## Bảo trì khi nâng cấp trên web thật
 
@@ -47,10 +47,14 @@ Khách xem tại <http://127.0.0.1:3018/otp>. Bản này tắt hoàn toàn bypas
 Docker Desktop cần đang chạy. Tại thư mục dự án:
 
 ```powershell
-node scripts/otp-portal-local.mjs
+npm run otp:local
 ```
 
+Lệnh này không cần `.env.local`. `npm run dev` là luồng riêng, cần cấu hình
+database và secret trong `.env.local` theo README.
+
 - Khách: <http://127.0.0.1:3017/otp>
+- Trang chủ dự án: <http://127.0.0.1:3017/> — mặc định không bảo trì trên bản local.
 - Admin bản thử: <http://127.0.0.1:3017/admin/users> — đúng trang Người dùng sẵn có của hệ thống.
 - SĐT giả khách A: `0900000001`; khách B: `0900000002`.
 - SĐT giả khách chờ duyệt: `0900000003`.
@@ -72,6 +76,13 @@ node scripts/check-otp-portal-ui.mjs
 Các script chỉ chấp nhận database tên `accre_otp_preview` trên 127.0.0.1 và container do launcher tạo. Kiểm tra dữ liệu có thay đổi gói/khách giả, không truy cập ChatGPT thật. Script UI khôi phục gói A để tiếp tục xem giao diện.
 
 ## Luồng sử dụng
+
+Trang `/otp` có thanh tài khoản phía trên khung lấy mã: tên khách, danh sách acc
+được cấp, số ngày còn lại và ngày giờ hết hạn theo giờ Việt Nam. Chọn acc sẽ
+điền email vào ô lấy mã. Hạn được hiển thị theo quyền cấp riêng của khách đối
+với từng acc; ba ngày cuối có cảnh báo và liên kết gia hạn. Thanh thông tin
+cập nhật mỗi phút và khi quay lại trang. Kiểm tra trên database thử bằng
+`node scripts/check-otp-account-bar-local.mjs`.
 
 1. Khách tự đăng ký tại **`/register`** bằng SĐT Zalo, email nhận mã và mật khẩu. Web gửi mã tới email; khách nhập đúng mã mới tạo tài khoản **PENDING**, chờ duyệt tại **`/admin/users`**. Email chỉ dùng để xác thực khi đăng ký, đăng nhập vẫn bằng SĐT + mật khẩu. Chủ shop bấm **Tạo tài khoản** ngay trên trang Người dùng để tạo hộ bằng SĐT, được duyệt ngay, không bắt buộc email. Cả hai luồng không yêu cầu họ tên; khách mới dùng SĐT làm tên hiển thị trong dữ liệu hiện có. SĐT `+84` được chuẩn hóa về `0` và không cho đăng ký trùng. Tạo/duyệt/khóa dùng chung API `/api/admin/users`.
 2. Khách đăng nhập tại **trang `/login` có sẵn của shop** bằng SĐT Zalo và mật khẩu, rồi tự chuyển thẳng tới **giao diện nhập email lấy OTP cũ tại `/otp`**. Giữ thiết kế nâu/vàng của hai trang shop, không có form đăng ký/đăng nhập OTP riêng. SĐT dùng đăng nhập web; email trên trang OTP là email acc được cấp. Ghi nhớ mặc định 30 ngày; bỏ chọn dùng phiên ngắn 12 giờ, hết hạn sau 2 giờ không hoạt động. Form có nút liên hệ shop qua Zalo, không dùng OAuth Zalo.

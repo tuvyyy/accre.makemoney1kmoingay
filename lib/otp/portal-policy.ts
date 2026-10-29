@@ -39,3 +39,12 @@ export function portalDate(value: string | null | undefined) {
     hour12: false,
   }).format(new Date(value));
 }
+
+export function portalExpiryError(value: string, now = Date.now()) {
+  const expires = Date.parse(value);
+  if (!Number.isFinite(expires)) return "Ngày giờ hết hạn chưa hợp lệ.";
+  if (expires <= now) {
+    return `Hạn đã chọn (${portalDate(value)}) phải sau giờ hiện tại (${portalDate(new Date(now).toISOString())}), theo giờ Việt Nam (UTC+7).`;
+  }
+  return null;
+}

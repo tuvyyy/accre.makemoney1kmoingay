@@ -7,6 +7,7 @@
     "sharp": "0.35.3"
   },
   "scripts": {
+    "otp:local": "node scripts/otp-portal-local.mjs",
     "dev": "node --env-file=.env.local scripts/start-dev.mjs",
     "clean:generated": "node scripts/clean-generated.mjs",
     "build": "node scripts/run-next.mjs build --webpack",
@@ -23,6 +24,7 @@
     "db:repair-utf8": "node --env-file=.env.local scripts/repair-database-utf8.mjs",
     "admin:create": "node --env-file=.env.local scripts/create-admin.mjs",
     "admin:reset-mfa": "node --env-file=.env.local scripts/reset-admin-mfa.mjs",
+    "admin:prepare-password-reset": "node scripts/prepare-admin-password-reset.mjs",
     "setup:secure-runtime": "node --env-file=.env.local scripts/setup-secure-runtime.mjs",
     "sync:sumistore": "node --env-file=.env.local scripts/sync-sumistore.mjs",
     "sync:hatde": "node --env-file=.env.local scripts/sync-hatde.mjs",

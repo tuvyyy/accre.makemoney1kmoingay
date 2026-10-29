@@ -11,6 +11,7 @@ import { parseEnv } from "node:util";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const maintenance = process.argv.includes("--maintenance");
+const storefrontMaintenance = maintenance || process.argv.includes("--storefront-maintenance");
 const gmail = process.argv.includes("--gmail");
 let gmailSettings = null;
 let approvalRequired = true; // Automated fixtures retain the manual-approval checks.
@@ -49,6 +50,8 @@ function docker(args, options = {}) {
     windowsHide: true,
     ...options,
   });
+  if (result.status !== 0 && args[0] === "info")
+    throw new Error("Docker chưa sẵn sàng. Mở Docker Desktop, chờ engine chạy rồi chạy lại npm run otp:local. Không cần .env.local cho bản thử này.");
   if (result.status !== 0)
     throw new Error(`Docker operation failed: ${args[0]}`);
   return result.stdout.trim();
@@ -202,6 +205,7 @@ try {
       previewAdmin,
       emailDelivery: gmail ? "gmail" : "local",
       approvalRequired,
+      storefrontMaintenance,
     }),
     { mode: 0o600 },
   );
@@ -250,7 +254,7 @@ try {
     DEV_BYPASS_ADMIN_AUTH: maintenance ? "false" : "true",
     OTP_LOCAL_PREVIEW: "true",
     OTP_CUSTOMER_PORTAL_ENABLED: "true",
-    STOREFRONT_MAINTENANCE_MODE: "true",
+    STOREFRONT_MAINTENANCE_MODE: String(storefrontMaintenance),
     OTP_MAINTENANCE_MODE: String(maintenance),
     OTP_ENCRYPTION_KEY_V1: otpKey.toString("base64"),
     DELIVERY_ENCRYPTION_KEY_V1: randomBytes(32).toString("base64"),
@@ -264,6 +268,7 @@ try {
   });
   if (gmailSettings) Object.assign(localEnv, gmailSettings);
   console.log(`BẢN THỬ RIÊNG · ${appUrl}/otp · Admin: ${appUrl}/admin/users`);
+  console.log(`Trang chủ: ${appUrl}/ · Bảo trì cửa hàng: ${storefrontMaintenance ? "bật" : "tắt"}`);
   console.log(
     `SĐT giả để thử: 0900000001 (A) / 0900000002 (B) / 0900000003 (chờ duyệt) · Mật khẩu: ${password}`,
   );
