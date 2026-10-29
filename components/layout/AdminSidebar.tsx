@@ -54,9 +54,6 @@ export function AdminSidebar({
   const [orderSummary, setOrderSummary] = useState(initialOrderSummary);
   const [newOrderCount, setNewOrderCount] = useState(0);
   const [pendingNav, setPendingNav] = useState<{ fromPathname: string; href: string } | null>(null);
-  const navRef = useRef<HTMLElement | null>(null);
-  const indicatorRef = useRef<HTMLSpanElement | null>(null);
-  const itemRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
   const previousOrderTotal = useRef(initialOrderSummary.total);
   const canReadOrders = hasAdminPermission(role, "orders.read");
   const visibleNavigation = navigation.filter((item) => hasAdminPermission(role, item.permission));
@@ -65,25 +62,6 @@ export function AdminSidebar({
     item.href === "/admin" ? pathname === item.href : pathname.startsWith(item.href),
   );
   const highlightedHref = navigatingHref ?? activeItem?.href ?? null;
-
-  useEffect(() => {
-    const updateIndicator = () => {
-      const pill = indicatorRef.current;
-      const targetEl = highlightedHref ? itemRefs.current[highlightedHref] : null;
-      if (!pill) return;
-      if (!targetEl) {
-        pill.style.opacity = "0";
-        return;
-      }
-      pill.style.height = `${targetEl.offsetHeight}px`;
-      pill.style.transform = `translate3d(0, ${targetEl.offsetTop}px, 0)`;
-      pill.style.opacity = "1";
-    };
-
-    updateIndicator();
-    window.addEventListener("resize", updateIndicator);
-    return () => window.removeEventListener("resize", updateIndicator);
-  }, [highlightedHref, visibleNavigation.length]);
 
   useEffect(() => {
     if (!canReadOrders) return;
@@ -148,9 +126,8 @@ export function AdminSidebar({
       </div>
 
       <nav
-        ref={navRef}
         className={cn(
-          "relative max-h-[calc(100dvh-4.5rem)] grid-cols-2 gap-1.5 overflow-y-auto border-t border-white/10 px-3 py-3 lg:flex lg:max-h-none lg:flex-1 lg:flex-col lg:gap-1 lg:overflow-visible lg:border-0 lg:px-3 lg:pb-3 lg:pt-1",
+          "max-h-[calc(100dvh-4.5rem)] grid-cols-2 gap-1.5 overflow-y-auto border-t border-white/10 px-3 py-3 lg:flex lg:max-h-none lg:flex-1 lg:flex-col lg:gap-1 lg:overflow-visible lg:border-0 lg:px-3.5 lg:pb-3 lg:pt-1",
           mobileMenuOpen ? "grid" : "hidden lg:flex",
         )}
         id="admin-navigation"
@@ -158,12 +135,6 @@ export function AdminSidebar({
           if ((event.target as HTMLElement).closest("a")) setMobileMenuOpen(false);
         }}
       >
-        <span
-          ref={indicatorRef}
-          aria-hidden="true"
-          className="pointer-events-none absolute top-0 left-3 right-3 hidden rounded-lg bg-white/[0.11] opacity-0 ring-1 ring-inset ring-white/[0.12] transition-[transform,height,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] lg:block"
-        />
-
         {visibleNavigation.map((item) => {
           const Icon = item.icon;
           const active = item.href === "/admin" ? pathname === item.href : pathname.startsWith(item.href);
@@ -173,15 +144,12 @@ export function AdminSidebar({
           return (
             <Link
               key={item.href}
-              ref={(node) => {
-                itemRefs.current[item.href] = node;
-              }}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "group relative z-10 inline-flex min-w-0 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 cursor-pointer",
+                "group relative flex h-10 min-w-0 items-center gap-3 rounded-lg px-3.5 text-sm font-medium leading-none transition-all duration-200 ease-out cursor-pointer",
                 isHighlighted
-                  ? "bg-white/10 text-white lg:bg-transparent"
-                  : "text-slate-300 hover:bg-white/[0.05] hover:text-white",
+                  ? "bg-white/[0.11] text-white ring-1 ring-inset ring-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                  : "text-slate-300 hover:bg-white/[0.06] hover:text-white",
                 isNavigating && "opacity-80",
               )}
               href={item.href}
@@ -194,12 +162,12 @@ export function AdminSidebar({
               <Icon
                 size={17}
                 className={cn(
-                  "shrink-0 transition-transform duration-150 group-hover:scale-105",
+                  "shrink-0 transition-transform duration-200 ease-out group-hover:scale-105",
                   isHighlighted ? "text-white" : "text-slate-400 group-hover:text-white",
                   isNavigating && "animate-spin text-emerald-400",
                 )}
               />
-              <span className="truncate transition-transform duration-150 group-hover:translate-x-0.5">
+              <span className="truncate transition-transform duration-200 ease-out group-hover:translate-x-0.5">
                 {item.label}
               </span>
               {item.href === "/admin/orders" ? (
@@ -210,7 +178,7 @@ export function AdminSidebar({
                       title={`${orderSummary.attention} đơn cần xử lý`}
                     />
                   ) : null}
-                  <span className="min-w-6 rounded-full bg-white/10 px-2 py-0.5 text-center text-[11px] font-bold tabular-nums text-white">
+                  <span className="inline-flex h-5 min-w-6 items-center justify-center rounded-full bg-white/10 px-2 text-[11px] font-bold leading-none tabular-nums text-white">
                     {orderSummary.total}
                   </span>
                 </span>
@@ -218,7 +186,7 @@ export function AdminSidebar({
               {item.href === "/admin/users" ? (
                 <span
                   className={cn(
-                    "ml-auto min-w-6 rounded-full px-2 py-0.5 text-center text-[11px] font-bold tabular-nums",
+                    "ml-auto inline-flex h-5 min-w-6 items-center justify-center rounded-full px-2 text-[11px] font-bold leading-none tabular-nums",
                     initialCustomerSummary.pending > 0 ? "bg-amber-400 text-amber-950" : "bg-white/10 text-white",
                   )}
                 >
@@ -226,7 +194,7 @@ export function AdminSidebar({
                 </span>
               ) : null}
               {item.href === "/admin/support" && initialSupportAttention > 0 ? (
-                <span className="ml-auto min-w-6 rounded-full bg-amber-400 px-2 py-0.5 text-center text-[11px] font-bold tabular-nums text-amber-950">
+                <span className="ml-auto inline-flex h-5 min-w-6 items-center justify-center rounded-full bg-amber-400 px-2 text-[11px] font-bold leading-none tabular-nums text-amber-950">
                   {initialSupportAttention}
                 </span>
               ) : null}
