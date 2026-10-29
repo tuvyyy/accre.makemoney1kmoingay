@@ -30,6 +30,22 @@ import { NavigationProgressBar } from "@/components/layout/NavigationProgressBar
 export const metadata: Metadata = {
   title: "acc re",
   description: "Digital accounts, curated for you.",
+  manifest: "/manifest.json",
+  icons: {
+    icon: [
+      { url: "/brand/acc-re-logo.png" },
+      { url: "/icon.png" },
+    ],
+    apple: [
+      { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+      { url: "/brand/acc-re-logo.png" },
+    ],
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "acc re",
+  },
 };
 
 export default function RootLayout({
@@ -41,6 +57,8 @@ export default function RootLayout({
     <html data-scroll-behavior="smooth" lang="vi">
       <head>
         <meta charSet="utf-8" />
+        <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+        <link rel="apple-touch-icon-precomposed" href="/apple-touch-icon.png" />
       </head>
       <body className={`${vintageHeading.variable} ${vintageBody.variable} ${vintageMono.variable}`}>
         <Suspense fallback={null}>

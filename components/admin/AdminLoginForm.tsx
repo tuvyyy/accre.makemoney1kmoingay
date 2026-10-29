@@ -13,7 +13,6 @@ import {
   ArrowRight,
   AlertCircle,
   LoaderCircle,
-  Shield,
 } from "lucide-react";
 import { preauthCsrfHeader } from "@/lib/client/csrf";
 import { AdminThemeToggle } from "@/components/admin/AdminTheme";
@@ -92,11 +91,11 @@ export function AdminLoginForm({ initialStep = "PASSWORD" }: { initialStep?: "PA
   }
 
   return (
-    <main className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-[radial-gradient(120%_60%_at_0%_0%,rgba(56,189,248,0.06),transparent_55%),radial-gradient(90%_50%_at_100%_100%,rgba(213,176,120,0.06),transparent_55%),linear-gradient(180deg,#0a0f1d_0%,#101728_50%,#090d18_100%)] px-4 py-12 text-slate-100">
+    <main className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-[radial-gradient(120%_60%_at_0%_0%,rgba(56,189,248,0.06),transparent_55%),radial-gradient(90%_50%_at_100%_100%,rgba(213,176,120,0.06),transparent_55%),linear-gradient(180deg,#0a0f1d_0%,#101728_50%,#090d18_100%)] px-4 py-8 text-slate-100">
       {/* Ambient background glow */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute left-1/2 top-1/4 h-[320px] w-[500px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-500/10 blur-[120px]"
+        className="pointer-events-none absolute left-1/2 top-1/3 h-[280px] w-[460px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-500/10 blur-[110px]"
       />
 
       {/* Top controls: Home link & Theme Toggle */}
@@ -106,31 +105,22 @@ export function AdminLoginForm({ initialStep = "PASSWORD" }: { initialStep?: "PA
           className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-white/10 hover:text-white"
         >
           <ArrowLeft size={14} />
-          <span>Về trang chủ</span>
+          <span>Trang chủ</span>
         </Link>
         <AdminThemeToggle />
       </header>
 
       {/* Login Card */}
-      <div className="relative z-10 w-full max-w-md">
-        <div className="rounded-2xl border border-white/10 bg-[#12192c]/90 p-7 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-xl sm:p-8">
-          {/* Brand & Title */}
-          <div className="mb-6 text-center">
-            <div className="inline-flex items-center justify-center mb-3">
-              <AccReLogo markClassName="h-12 w-12 text-[1.4rem]" tone="light" />
-            </div>
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-400">
-              <Shield size={12} />
-              <span>Admin System</span>
-            </div>
-            <h1 className="mt-3 text-xl font-bold tracking-tight text-white">
-              {step === "PASSWORD" ? "Đăng nhập quản trị" : "Xác thực 2 lớp (MFA)"}
+      <div className="relative z-10 w-full max-w-[390px]">
+        <div className="rounded-2xl border border-white/10 bg-[#12192c]/95 p-7 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-xl sm:p-8">
+          {/* Brand header - centered & balanced */}
+          <div className="mb-6 flex flex-col items-center justify-center text-center">
+            <Link href="/" className="inline-flex items-center justify-center transition-transform hover:scale-105">
+              <AccReLogo markClassName="h-11 w-11 text-[1.3rem]" tone="light" />
+            </Link>
+            <h1 className="mt-4 text-xl font-bold tracking-tight text-white">
+              {step === "PASSWORD" ? "Đăng nhập" : "Mã xác thực 2FA"}
             </h1>
-            <p className="mt-1 text-xs text-slate-400">
-              {step === "PASSWORD"
-                ? "Nhập email và mật khẩu của tài khoản quản trị"
-                : "Nhập mã xác thực 6 chữ số từ ứng dụng Authenticator"}
-            </p>
           </div>
 
           {/* Form */}
@@ -138,8 +128,8 @@ export function AdminLoginForm({ initialStep = "PASSWORD" }: { initialStep?: "PA
             {step === "PASSWORD" ? (
               <>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                    Email quản trị
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                    Email
                   </label>
                   <div className="relative">
                     <Mail
@@ -159,7 +149,7 @@ export function AdminLoginForm({ initialStep = "PASSWORD" }: { initialStep?: "PA
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
                     Mật khẩu
                   </label>
                   <div className="relative">
@@ -189,8 +179,8 @@ export function AdminLoginForm({ initialStep = "PASSWORD" }: { initialStep?: "PA
               </>
             ) : (
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Mã xác thực 6 số
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Mã 6 chữ số
                 </label>
                 <div className="relative">
                   <KeyRound
@@ -210,7 +200,7 @@ export function AdminLoginForm({ initialStep = "PASSWORD" }: { initialStep?: "PA
                     value={token}
                   />
                 </div>
-                <div className="mt-2 flex items-center justify-between">
+                <div className="mt-2 text-center">
                   <button
                     type="button"
                     onClick={() => {
@@ -222,7 +212,6 @@ export function AdminLoginForm({ initialStep = "PASSWORD" }: { initialStep?: "PA
                     <ArrowLeft size={13} />
                     <span>Đổi tài khoản khác</span>
                   </button>
-                  <span className="text-[11px] text-slate-500">Mã đổi sau 30s</span>
                 </div>
               </div>
             )}
@@ -257,17 +246,11 @@ export function AdminLoginForm({ initialStep = "PASSWORD" }: { initialStep?: "PA
               ) : (
                 <>
                   <ShieldCheck size={16} />
-                  <span>Xác thực & Vào hệ thống</span>
+                  <span>Xác thực</span>
                 </>
               )}
             </button>
           </form>
-
-          {/* Security footnote */}
-          <div className="mt-6 flex items-center justify-center gap-1.5 border-t border-white/[0.08] pt-4 text-[11px] text-slate-500">
-            <ShieldCheck size={13} className="text-emerald-500/80" />
-            <span>Khu vực bảo mật riêng dành cho Quản trị viên</span>
-          </div>
         </div>
       </div>
     </main>
