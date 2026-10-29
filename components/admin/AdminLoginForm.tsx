@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { preauthCsrfHeader } from "@/lib/client/csrf";
 import { AdminThemeToggle } from "@/components/admin/AdminTheme";
-import { AccReLogo } from "@/components/brand/AccReLogo";
+import { AccReMark } from "@/components/brand/AccReLogo";
 
 function readCookie(name: string) {
   return (
@@ -113,14 +113,15 @@ export function AdminLoginForm({ initialStep = "PASSWORD" }: { initialStep?: "PA
       {/* Login Card */}
       <div className="relative z-10 w-full max-w-[390px]">
         <div className="rounded-2xl border border-white/10 bg-[#12192c]/95 p-7 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-xl sm:p-8">
-          {/* Brand header - centered & balanced */}
-          <div className="mb-6 flex flex-col items-center justify-center text-center">
-            <Link href="/" className="inline-flex items-center justify-center transition-transform hover:scale-105">
-              <AccReLogo markClassName="h-11 w-11 text-[1.3rem]" tone="light" />
+          {/* Brand header - emblem only, no text */}
+          <div className="mb-6 flex items-center justify-center text-center">
+            <Link
+              href="/"
+              className="inline-flex items-center justify-center transition-transform hover:scale-105"
+              aria-label="Trang chủ"
+            >
+              <AccReMark className="h-14 w-14 text-[1.5rem] ring-1 ring-white/10 shadow-[0_8px_24px_rgba(0,0,0,0.5)]" />
             </Link>
-            <h1 className="mt-4 text-xl font-bold tracking-tight text-white">
-              {step === "PASSWORD" ? "Đăng nhập" : "Mã xác thực 2FA"}
-            </h1>
           </div>
 
           {/* Form */}
