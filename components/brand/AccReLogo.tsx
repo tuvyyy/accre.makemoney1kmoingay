@@ -5,6 +5,7 @@ type AccReLogoProps = {
   className?: string;
   markClassName?: string;
   showName?: boolean;
+  showTagline?: boolean;
   stacked?: boolean;
   tone?: "dark" | "light";
 };
@@ -55,6 +56,7 @@ export function AccReLogo({
   className,
   markClassName,
   showName = true,
+  showTagline = false,
   stacked = false,
   tone = "dark",
 }: AccReLogoProps) {
@@ -66,19 +68,21 @@ export function AccReLogo({
         className,
       )}
     >
-      <AccReMark className={cn("h-10 w-10 text-[1.25rem]", markClassName)} />
+      <AccReMark className={cn("h-10 w-10 text-[1.25rem] ring-1 ring-white/10 transition-transform duration-300 group-hover/brand:scale-105", markClassName)} />
       {showName ? (
         <span className="min-w-0">
           <AccReWordmark tone={tone} />
-          <span
-            className={cn(
-              "mt-1 block truncate text-[0.58rem] font-semibold uppercase tracking-[0.28em]",
-              tone === "light" ? "text-[#f3e9d6]/58" : "text-[#0e1421]/58",
-            )}
-            style={{ fontFamily: "var(--font-store-mono)" }}
-          >
-            digital account shop
-          </span>
+          {showTagline ? (
+            <span
+              className={cn(
+                "mt-1 block truncate text-[0.58rem] font-semibold uppercase tracking-[0.28em]",
+                tone === "light" ? "text-[#f3e9d6]/58" : "text-[#0e1421]/58",
+              )}
+              style={{ fontFamily: "var(--font-store-mono)" }}
+            >
+              digital account shop
+            </span>
+          ) : null}
         </span>
       ) : null}
     </span>
