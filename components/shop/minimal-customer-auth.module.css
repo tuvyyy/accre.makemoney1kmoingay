@@ -30,12 +30,12 @@
 .editorial {
   position: relative;
   z-index: 2;
-  display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: var(--column-gap);
-  width: min(1160px, 100%);
-  height: min(660px, 100%);
+  justify-content: center;
+  width: min(440px, 100%);
+  margin: 0 auto;
 }
 .story { position: relative; min-width: 0; }
 .brand {
@@ -88,12 +88,12 @@
 .support svg { transition: transform 200ms; }
 .support:hover svg { transform: translate(2px, -2px); }
 .watermark { position: absolute; z-index: -1; right: -30px; bottom: 40px; pointer-events: none; color: #d0ae72; font-family: var(--font-vintage-heading), Georgia, serif; font-size: 330px; font-style: italic; line-height: 1; letter-spacing: -0.08em; opacity: 0.025; user-select: none; }
-.card { position: relative; display: grid; grid-template-rows: minmax(0, 1fr); width: 100%; height: 100%; min-width: 0; min-height: 0; }
-.card::before { position: absolute; top: 2%; bottom: 2%; left: calc(var(--column-gap) / -2); width: 1px; content: ""; background: linear-gradient(transparent, #b8955b50 20%, #b8955b50 80%, transparent); }
+.card { position: relative; width: 100%; }
+.card::before { display: none; }
 .formSurface { display: grid; grid-template-rows: minmax(0, 1fr); min-height: 0; }
 .flow { display: flex; flex-direction: column; justify-content: safe center; min-height: 0; padding: 18px 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #b8955b60 transparent; }
-.header { margin-bottom: 22px; }
-.heading { margin-top: 0; color: #f1e5cf; font-family: var(--font-vintage-heading), Georgia, serif; font-size: clamp(29px, 2.8vw, 38px); font-weight: 400; line-height: 1.25; letter-spacing: -0.045em; }
+.header { margin-bottom: 18px; text-align: center; }
+.heading { margin-top: 0; color: #f1e5cf; font-family: var(--font-vintage-heading), Georgia, serif; font-size: 24px; font-weight: 500; line-height: 1.25; letter-spacing: -0.03em; text-align: center; }
 .description { margin-top: 9px; color: var(--muted); font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
 .steps { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 22px; padding: 0; list-style: none; }
 .steps li { display: flex; align-items: center; gap: 6px; color: #b4a087; font-size: 12px; white-space: nowrap; }

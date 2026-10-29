@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Eye, EyeOff, ArrowLeft, ArrowRight, ArrowUpRight, Check, LoaderCircle } from "lucide-react";
+import { Eye, EyeOff, ArrowLeft, ArrowRight, Check, LoaderCircle } from "lucide-react";
+import { AccReMark } from "@/components/brand/AccReLogo";
 import { preauthCsrfHeader } from "@/lib/client/csrf";
 import { useRegistrationAvailability, type AvailabilityStatus } from "@/lib/client/use-registration-availability";
 import { OtpPreviewBanner } from "@/components/otp/OtpMaintenance";
@@ -27,30 +28,15 @@ export function MinimalCustomerAuth(config: AuthConfig) {
     <main className={styles.viewport}>
       <VintageFrame className={styles.authFrame} />
       <div className={styles.editorial}>
-        <div className={styles.story}>
-          <Link href="/login" className={styles.brand} aria-label="acc re · Đăng nhập">
-            <span className={styles.brandMark} aria-hidden="true">ar<span>.</span></span>
-            <span className={styles.brandName}>acc re<span>.</span></span>
+        <div className="flex flex-col items-center mb-4 text-center">
+          <Link href="/" className="inline-flex items-center justify-center mb-2" aria-label="Trang chủ">
+            <AccReMark className="h-12 w-12 rounded-full shadow-md ring-1 ring-[#d4b075]/40" />
           </Link>
-          <div className={styles.storyCopy}>
-            <p className={styles.eyebrow}><span /> KHÔNG GIAN KẾT NỐI CỦA BẠN</p>
-            <h2 className={styles.headline}><span>Một tài khoản.</span><em>Mọi kết nối.</em></h2>
-            <p className={styles.storyDescription}>
-              Một nơi thân quen, cho mọi lần trở lại.<br />
-              Truy cập tài khoản và nhận mã OTP của bạn.
-            </p>
-            <div className={styles.signature} aria-hidden="true"><span /><span>ar.</span><span /></div>
-          </div>
-          <a href="https://zalo.me/0368878419" target="_blank" rel="noopener noreferrer" className={styles.support} aria-label="Liên hệ shop qua Zalo">
-            <span>Cần một chút trợ giúp?</span><span>Chat với shop <ArrowUpRight size={16} /></span>
-          </a>
-          <span className={styles.watermark} aria-hidden="true">ar.</span>
         </div>
         <section className={styles.card} aria-label={register ? "Tạo tài khoản" : "Đăng nhập"}>
           <CustomerAuthForm key={register ? "register" : "login"} register={register} {...config} />
         </section>
       </div>
-      <div className={styles.pageNote} aria-hidden="true"><span>ACC RE</span><span>CHĂM CHÚT TỪNG KẾT NỐI</span></div>
     </main>
   );
 }
@@ -176,13 +162,12 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
   }
 
   const activeStep = stage === "contact" ? 0 : stage === "password" ? 1 : 2;
-  const title = success ? "Đăng ký thành công." : pending ? "Kiểm tra email nhé." : register
-    ? stage === "password" ? "Bảo vệ tài khoản." : "Tạo kết nối mới."
-    : "Chào mừng trở lại.";
-  const description = success ? awaitingApproval ? "Tài khoản đang chờ shop xác nhận." : "Tài khoản của bạn đã được tạo."
-    : pending ? `Nhập mã 6 chữ số đã gửi đến ${draft.email}.`
-    : register ? stage === "password" ? "Chọn mật khẩu từ 12 ký tự để tiếp tục." : ""
-    : "Đăng nhập để tiếp tục lấy OTP.";
+  const title = success ? "Đăng ký thành công" : pending ? "Xác thực email" : register
+    ? stage === "password" ? "Đặt mật khẩu" : "Tạo tài khoản"
+    : "Đăng nhập";
+  const description = success ? (awaitingApproval ? "Tài khoản đang chờ duyệt." : "")
+    : pending ? `Mã xác thực gửi đến ${draft.email}`
+    : "";
   const requiredMark = <span className={styles.required} aria-hidden="true"> *</span>;
 
   return (
