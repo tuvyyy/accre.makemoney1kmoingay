@@ -18,10 +18,60 @@ import {
   ChevronRight,
   Eye,
   EyeOff,
+  Settings,
+  GripVertical,
+  RotateCcw,
+  ArrowUp,
+  ArrowDown,
 } from "lucide-react";
 import { getAdminCsrfToken } from "@/lib/client/csrf";
 import { AdminOtpTabs } from "@/components/admin/AdminOtpTabs";
 import { ChatGptMonitorPanel, ChatGptSubscriptionCell, useChatGptMonitors } from "@/components/admin/ChatGptMonitorPanel";
+
+type ColumnKey = "email" | "label" | "status" | "chatgpt" | "totp" | "requests" | "lastRequest";
+
+type ColumnConfig = {
+  key: ColumnKey;
+  label: string;
+  visible: boolean;
+};
+
+const COLUMNS_STORAGE_KEY = "accre-otp-accounts-columns-v1";
+
+const DEFAULT_COLUMNS: ColumnConfig[] = [
+  { key: "email", label: "Email", visible: true },
+  { key: "label", label: "Nhãn", visible: true },
+  { key: "status", label: "Trạng thái", visible: true },
+  { key: "chatgpt", label: "Gói ChatGPT", visible: true },
+  { key: "totp", label: "2FA / TOTP", visible: true },
+  { key: "requests", label: "Lượt lấy", visible: true },
+  { key: "lastRequest", label: "Lần lấy cuối", visible: true },
+];
+
+function loadSavedColumns(): ColumnConfig[] {
+  if (typeof window === "undefined") return DEFAULT_COLUMNS;
+  try {
+    const raw = window.localStorage.getItem(COLUMNS_STORAGE_KEY);
+    if (!raw) return DEFAULT_COLUMNS;
+    const parsed = JSON.parse(raw) as Array<{ key?: string; visible?: boolean }>;
+    if (!Array.isArray(parsed)) return DEFAULT_COLUMNS;
+    const byKey = new Map(DEFAULT_COLUMNS.map((col) => [col.key, col]));
+    const next: ColumnConfig[] = [];
+    for (const item of parsed) {
+      const def = item?.key ? byKey.get(item.key as ColumnKey) : undefined;
+      if (def && !next.some((c) => c.key === def.key)) {
+        next.push({ ...def, visible: typeof item.visible === "boolean" ? item.visible : def.visible });
+      }
+    }
+    for (const def of DEFAULT_COLUMNS) {
+      if (!next.some((c) => c.key === def.key)) next.push(def);
+    }
+    if (!next.some((c) => c.visible)) next[0].visible = true;
+    return next;
+  } catch {
+    return DEFAULT_COLUMNS;
+  }
+}
 
 type AccountItem = {
   id: string;
@@ -61,6 +111,64 @@ function AdminOtpAccountsPage() {
 
   // Active action menu row id
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
+
+  // Table columns config (order & visibility)
+  const [columns, setColumns] = useState<ColumnConfig[]>(DEFAULT_COLUMNS);
+  const [showColumnSettings, setShowColumnSettings] = useState(false);
+  const [draggingColKey, setDraggingColKey] = useState<ColumnKey | null>(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setColumns(loadSavedColumns()), 0);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const updateColumns = (updater: (prev: ColumnConfig[]) => ColumnConfig[]) => {
+    setColumns((prev) => {
+      const next = updater(prev);
+      try {
+        window.localStorage.setItem(COLUMNS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage quota errors
+      }
+      return next;
+    });
+  };
+
+  const toggleColumnVisibility = (key: ColumnKey) => {
+    updateColumns((prev) => {
+      const visibleCount = prev.filter((c) => c.visible).length;
+      return prev.map((col) => {
+        if (col.key !== key) return col;
+        if (col.visible && visibleCount <= 1) return col;
+        return { ...col, visible: !col.visible };
+      });
+    });
+  };
+
+  const moveColumn = (fromIndex: number, toIndex: number) => {
+    if (fromIndex === toIndex || toIndex < 0 || toIndex >= columns.length) return;
+    updateColumns((prev) => {
+      const next = [...prev];
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, moved);
+      return next;
+    });
+  };
+
+  const handleColDragEnter = (targetKey: ColumnKey) => {
+    if (!draggingColKey || draggingColKey === targetKey) return;
+    updateColumns((prev) => {
+      const fromIndex = prev.findIndex((c) => c.key === draggingColKey);
+      const toIndex = prev.findIndex((c) => c.key === targetKey);
+      if (fromIndex === -1 || toIndex === -1 || fromIndex === toIndex) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, moved);
+      return next;
+    });
+  };
+
+  const visibleColumns = columns.filter((col) => col.visible);
 
   // Modals state
   const [showAddModal, setShowAddModal] = useState(false);
@@ -106,6 +214,9 @@ function AdminOtpAccountsPage() {
       const target = e.target as HTMLElement;
       if (!target.closest(".contextual-menu-container")) {
         setActiveMenuId(null);
+      }
+      if (!target.closest(".column-settings-container")) {
+        setShowColumnSettings(false);
       }
     };
     window.addEventListener("click", handleOutsideClick);
@@ -340,37 +451,47 @@ function AdminOtpAccountsPage() {
         {editNotice && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700">{editNotice}</p>}
 
         {/* Filter & Search Bar */}
-        <div className="flex flex-col sm:flex-row gap-2 sm:items-center sm:justify-between bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
-          <div className="relative flex-1 max-w-sm">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Tìm theo email, nhãn, ID..."
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-              className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition"
-            />
+        <div className="flex flex-col sm:flex-row gap-2 sm:items-center sm:justify-between bg-white px-3.5 py-2.5 rounded-xl border border-slate-200 shadow-2xs">
+          <div className="flex items-center gap-2.5 flex-1">
+            <div className="relative flex-1 max-w-sm">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Tìm theo email, nhãn, ID..."
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+                className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition"
+              />
+            </div>
+            <span className="hidden md:inline-flex items-center rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold tabular-nums text-slate-600">
+              {total.toLocaleString()} acc
+            </span>
           </div>
 
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-1 bg-slate-50 p-1 rounded-lg border border-slate-200 text-xs">
-              {(["ALL", "ACTIVE", "DISABLED", "DEAD"] as const).map((st) => (
+              {([
+                { id: "ALL", label: "Tất cả" },
+                { id: "ACTIVE", label: "Hoạt động" },
+                { id: "DISABLED", label: "Tạm dừng" },
+                { id: "DEAD", label: "Die" },
+              ] as const).map((st) => (
                 <button
-                  key={st}
+                  key={st.id}
                   onClick={() => {
-                    setStatusFilter(st);
+                    setStatusFilter(st.id);
                     setPage(1);
                   }}
                   className={`px-2.5 py-1 rounded-md font-medium text-[11px] transition cursor-pointer ${
-                    statusFilter === st
+                    statusFilter === st.id
                       ? "bg-white text-slate-900 shadow-2xs font-semibold"
                       : "text-slate-500 hover:text-slate-900"
                   }`}
                 >
-                  {st === "ALL" ? "Tất cả" : st}
+                  {st.label}
                 </button>
               ))}
             </div>
@@ -387,32 +508,130 @@ function AdminOtpAccountsPage() {
         </div>
 
         {/* Accounts Table */}
-        <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+        <div className="bg-white rounded-xl border border-slate-200 shadow-2xs">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50/70 text-slate-500 border-b border-slate-200 text-[11px] uppercase tracking-wider">
                 <tr>
-                  <th className="py-2.5 px-4">Tài khoản (Email)</th>
-                  <th className="py-2.5 px-4">Nhãn (Label)</th>
-                  <th className="py-2.5 px-4">Trạng thái OTP</th>
-                  <th className="py-2.5 px-4">Gói ChatGPT</th>
-                  <th className="py-2.5 px-4">Mã hóa TOTP</th>
-                  <th className="py-2.5 px-4">Lượt lấy OTP</th>
-                  <th className="py-2.5 px-4">Lần lấy gần nhất</th>
-                  <th className="py-2.5 px-4 text-right">Thao tác</th>
+                  {visibleColumns.map((col) => (
+                    <th key={col.key} className="py-2.5 px-4 whitespace-nowrap">
+                      {col.label}
+                    </th>
+                  ))}
+                  <th className="py-2 px-4 text-right whitespace-nowrap relative column-settings-container">
+                    <div className="inline-flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setShowColumnSettings((open) => !open)}
+                        title="Tùy chỉnh cột hiển thị & kéo thả thứ tự"
+                        aria-label="Tùy chỉnh cột hiển thị"
+                        aria-expanded={showColumnSettings}
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold normal-case tracking-normal transition cursor-pointer ${
+                          showColumnSettings
+                            ? "border-slate-900 bg-slate-900 text-white"
+                            : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900"
+                        }`}
+                      >
+                        <Settings className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Cột</span>
+                      </button>
+                    </div>
+
+                    {showColumnSettings && (
+                      <div className="absolute right-4 top-10 z-30 w-64 rounded-xl border border-slate-200 bg-white p-3 text-left normal-case tracking-normal shadow-xl">
+                        <div className="flex items-center justify-between border-b border-slate-100 pb-2 mb-2">
+                          <div>
+                            <p className="text-xs font-bold text-slate-900">Tùy chỉnh cột</p>
+                            <p className="text-[10px] font-normal text-slate-400">Kéo thả để đổi thứ tự hiển thị</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => updateColumns(() => DEFAULT_COLUMNS)}
+                            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition cursor-pointer"
+                            title="Khôi phục mặc định"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>Mặc định</span>
+                          </button>
+                        </div>
+
+                        <div className="space-y-1">
+                          {columns.map((col, idx) => {
+                            const isDragging = draggingColKey === col.key;
+                            return (
+                              <div
+                                key={col.key}
+                                draggable
+                                onDragStart={() => setDraggingColKey(col.key)}
+                                onDragEnter={() => handleColDragEnter(col.key)}
+                                onDragOver={(e) => e.preventDefault()}
+                                onDragEnd={() => setDraggingColKey(null)}
+                                className={`group flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition select-none ${
+                                  isDragging
+                                    ? "border-slate-900 bg-slate-100/80 opacity-75 shadow-sm"
+                                    : "border-transparent bg-slate-50/70 hover:border-slate-200 hover:bg-slate-50"
+                                }`}
+                              >
+                                <div className="flex items-center gap-2 min-w-0 flex-1">
+                                  <span
+                                    className="text-slate-400 group-hover:text-slate-600 cursor-grab active:cursor-grabbing"
+                                    title="Giữ và kéo để đổi vị trí"
+                                  >
+                                    <GripVertical className="w-3.5 h-3.5" />
+                                  </span>
+                                  <label className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={col.visible}
+                                      onChange={() => toggleColumnVisibility(col.key)}
+                                      className="rounded border-slate-300 text-slate-900 focus:ring-slate-900 cursor-pointer"
+                                    />
+                                    <span className={`truncate font-medium ${col.visible ? "text-slate-800" : "text-slate-400 line-through"}`}>
+                                      {col.label}
+                                    </span>
+                                  </label>
+                                </div>
+
+                                <div className="flex items-center gap-0.5 opacity-60 group-hover:opacity-100">
+                                  <button
+                                    type="button"
+                                    disabled={idx === 0}
+                                    onClick={() => moveColumn(idx, idx - 1)}
+                                    title="Đưa lên trước"
+                                    className="p-1 rounded text-slate-400 hover:text-slate-900 hover:bg-slate-200/60 disabled:opacity-25 cursor-pointer"
+                                  >
+                                    <ArrowUp className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={idx === columns.length - 1}
+                                    onClick={() => moveColumn(idx, idx + 1)}
+                                    title="Đưa ra sau"
+                                    className="p-1 rounded text-slate-400 hover:text-slate-900 hover:bg-slate-200/60 disabled:opacity-25 cursor-pointer"
+                                  >
+                                    <ArrowDown className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {loading && accounts.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-12 text-center text-slate-400">
+                    <td colSpan={visibleColumns.length + 1} className="py-12 text-center text-slate-400">
                       <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-slate-400" />
                       <span>Đang tải danh sách...</span>
                     </td>
                   </tr>
                 ) : accounts.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-12 text-center text-slate-400">
+                    <td colSpan={visibleColumns.length + 1} className="py-12 text-center text-slate-400">
                       Không tìm thấy tài khoản nào phù hợp
                     </td>
                   </tr>
@@ -421,57 +640,91 @@ function AdminOtpAccountsPage() {
                     const isMenuOpen = activeMenuId === acc.id;
                     return (
                       <tr key={acc.id} className="hover:bg-slate-50/50">
-                        <td className="py-3 px-4 font-mono font-medium text-slate-900">
-                          {acc.email}
-                        </td>
-                        <td className="py-3 px-4 text-slate-600">
-                          {acc.label ? (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] bg-slate-100 text-slate-700">
-                              {acc.label}
-                            </span>
-                          ) : (
-                            <span className="text-slate-300">—</span>
-                          )}
-                        </td>
-                        <td className="py-3 px-4">
-                          {acc.status === "ACTIVE" && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/50">
-                              <CheckCircle2 className="w-3 h-3" />
-                              ACTIVE
-                            </span>
-                          )}
-                          {acc.status === "DISABLED" && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200/50">
-                              <AlertCircle className="w-3 h-3" />
-                              DISABLED
-                            </span>
-                          )}
-                          {acc.status === "DEAD" && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200/50">
-                              <XCircle className="w-3 h-3" />
-                              DEAD
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3 px-4"><ChatGptSubscriptionCell item={monitor.data?.items.find((item) => item.account_id === acc.id)} unavailable={Boolean(monitor.error)} onChanged={() => void monitor.refresh()} /></td>
-                        <td className="py-3 px-4 text-slate-500 font-mono text-[11px]">
-                          {acc.totp_configured ? (
-                            <span className="text-emerald-700 font-semibold text-[10px] bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-                              AES-256-GCM
-                            </span>
-                          ) : (
-                            <span className="text-rose-500">Chưa cấu hình</span>
-                          )}
-                        </td>
-                        <td className="py-3 px-4 text-slate-600 font-semibold text-[11px]">
-                          {acc.total_otp_requests.toLocaleString()}
-                        </td>
-                        <td className="py-3 px-4 text-slate-500 text-[11px]">
-                          {acc.last_otp_request_at
-                            ? new Date(acc.last_otp_request_at).toLocaleString("vi-VN")
-                            : "—"}
-                        </td>
-                        <td className="py-3 px-4 text-right relative contextual-menu-container">
+                        {visibleColumns.map((col) => {
+                          switch (col.key) {
+                            case "email":
+                              return (
+                                <td key={col.key} className="py-2.5 px-4 font-mono font-medium text-slate-900 whitespace-nowrap">
+                                  {acc.email}
+                                </td>
+                              );
+                            case "label":
+                              return (
+                                <td key={col.key} className="py-2.5 px-4 text-slate-600 whitespace-nowrap">
+                                  {acc.label ? (
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] bg-slate-100 text-slate-700">
+                                      {acc.label}
+                                    </span>
+                                  ) : (
+                                    <span className="text-slate-300">—</span>
+                                  )}
+                                </td>
+                              );
+                            case "status":
+                              return (
+                                <td key={col.key} className="py-2.5 px-4 whitespace-nowrap">
+                                  {acc.status === "ACTIVE" && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/50">
+                                      <CheckCircle2 className="w-3 h-3" />
+                                      Hoạt động
+                                    </span>
+                                  )}
+                                  {acc.status === "DISABLED" && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200/50">
+                                      <AlertCircle className="w-3 h-3" />
+                                      Tạm dừng
+                                    </span>
+                                  )}
+                                  {acc.status === "DEAD" && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200/50">
+                                      <XCircle className="w-3 h-3" />
+                                      Die
+                                    </span>
+                                  )}
+                                </td>
+                              );
+                            case "chatgpt":
+                              return (
+                                <td key={col.key} className="py-2.5 px-4 whitespace-nowrap">
+                                  <ChatGptSubscriptionCell
+                                    item={monitor.data?.items.find((item) => item.account_id === acc.id)}
+                                    unavailable={Boolean(monitor.error)}
+                                    onChanged={() => void monitor.refresh()}
+                                  />
+                                </td>
+                              );
+                            case "totp":
+                              return (
+                                <td key={col.key} className="py-2.5 px-4 whitespace-nowrap">
+                                  {acc.totp_configured ? (
+                                    <span
+                                      className="inline-flex items-center gap-1 text-emerald-700 font-semibold text-[10px] bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200/60"
+                                      title="Đã mã hóa AES-256-GCM"
+                                    >
+                                      Đã bật
+                                    </span>
+                                  ) : (
+                                    <span className="text-rose-500 text-[11px]">Chưa có</span>
+                                  )}
+                                </td>
+                              );
+                            case "requests":
+                              return (
+                                <td key={col.key} className="py-2.5 px-4 text-slate-700 font-semibold text-[11px] tabular-nums whitespace-nowrap">
+                                  {acc.total_otp_requests.toLocaleString()}
+                                </td>
+                              );
+                            case "lastRequest":
+                              return (
+                                <td key={col.key} className="py-2.5 px-4 text-slate-500 text-[11px] tabular-nums whitespace-nowrap">
+                                  {acc.last_otp_request_at
+                                    ? new Date(acc.last_otp_request_at).toLocaleString("vi-VN")
+                                    : "—"}
+                                </td>
+                              );
+                          }
+                        })}
+                        <td className="py-2.5 px-4 text-right relative contextual-menu-container">
                           <button
                             onClick={() => setActiveMenuId(isMenuOpen ? null : acc.id)}
                             className="p-1 text-slate-400 hover:text-slate-900 rounded hover:bg-slate-100 transition cursor-pointer"
@@ -480,7 +733,7 @@ function AdminOtpAccountsPage() {
                           </button>
 
                           {isMenuOpen && (
-                            <div className="absolute right-4 top-10 w-44 bg-white border border-slate-200 rounded-lg shadow-lg z-20 py-1 text-left text-xs">
+                            <div className="absolute right-4 top-9 w-40 bg-white border border-slate-200 rounded-xl shadow-lg z-20 py-1 text-left text-xs">
                               <button
                                 onClick={() => openEditModal(acc)}
                                 className="w-full px-3 py-1.5 flex items-center gap-2 text-slate-700 hover:bg-slate-50 transition cursor-pointer"
@@ -493,32 +746,29 @@ function AdminOtpAccountsPage() {
                                 className="w-full px-3 py-1.5 flex items-center gap-2 text-slate-700 hover:bg-slate-50 transition cursor-pointer"
                               >
                                 <KeyRound className="w-3.5 h-3.5 text-slate-400" />
-                                <span>Đổi mã TOTP Secret</span>
+                                <span>Đổi mã 2FA</span>
                               </button>
                               <div className="border-t border-slate-100 my-1" />
-                              <div className="px-3 py-1 text-[10px] font-semibold text-slate-400 uppercase">
-                                Trạng thái
-                              </div>
                               <button
                                 onClick={() => handleQuickStatusChange(acc, "ACTIVE")}
                                 className="w-full px-3 py-1 text-emerald-700 hover:bg-emerald-50 transition flex items-center gap-1.5 cursor-pointer"
                               >
                                 <CheckCircle2 className="w-3 h-3" />
-                                <span>Kích hoạt (ACTIVE)</span>
+                                <span>Hoạt động</span>
                               </button>
                               <button
                                 onClick={() => handleQuickStatusChange(acc, "DISABLED")}
                                 className="w-full px-3 py-1 text-amber-700 hover:bg-amber-50 transition flex items-center gap-1.5 cursor-pointer"
                               >
                                 <AlertCircle className="w-3 h-3" />
-                                <span>Tạm dừng (DISABLED)</span>
+                                <span>Tạm dừng</span>
                               </button>
                               <button
                                 onClick={() => handleQuickStatusChange(acc, "DEAD")}
                                 className="w-full px-3 py-1 text-rose-700 hover:bg-rose-50 transition flex items-center gap-1.5 cursor-pointer"
                               >
                                 <XCircle className="w-3 h-3" />
-                                <span>Báo hỏng (DEAD)</span>
+                                <span>Báo hỏng (Die)</span>
                               </button>
                               <div className="border-t border-slate-100 my-1" />
                               <button
@@ -543,7 +793,7 @@ function AdminOtpAccountsPage() {
           </div>
 
           {/* Pagination Bar */}
-          <div className="p-3 border-t border-slate-200 bg-slate-50/50 flex items-center justify-between text-xs text-slate-500">
+          <div className="px-4 py-2.5 border-t border-slate-200 bg-slate-50/50 rounded-b-xl flex items-center justify-between text-xs text-slate-500">
             <div>
               Trang <span className="font-semibold text-slate-900">{page}</span> / {totalPages}
             </div>
