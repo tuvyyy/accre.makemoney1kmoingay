@@ -179,11 +179,10 @@ export default function PublicOtpLookupPage({
     <div
       className="relative min-h-[100dvh] w-full flex flex-col items-center justify-center p-4 sm:p-6 select-none overflow-x-hidden"
       style={{
-        backgroundColor: "#110e0b",
+        backgroundColor: "#14100c",
         backgroundImage: `
-          radial-gradient(circle at 50% 50%, rgba(230, 185, 105, 0.14), transparent 55%),
-          radial-gradient(circle at 50% 15%, rgba(230, 185, 105, 0.08), transparent 45%),
-          linear-gradient(180deg, #18130e 0%, #100d0a 100%)
+          radial-gradient(circle at 50% 50%, rgba(215, 175, 100, 0.05), transparent 55%),
+          linear-gradient(180deg, #18130e 0%, #120e0b 100%)
         `,
         fontFamily: 'var(--font-vintage-body), "Be Vietnam Pro", sans-serif',
       }}
@@ -208,9 +207,9 @@ export default function PublicOtpLookupPage({
             onClick={logout}
             disabled={loggingOut || loading}
             aria-label="Đăng xuất"
-            className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(230,185,105,0.3)] bg-[#1a140f]/80 backdrop-blur-md px-3.5 py-1.5 text-xs font-medium text-[#d4b075] transition-all hover:border-[#e5be7a] hover:bg-[#251d16] hover:text-[#f7eedf] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(215,175,100,0.3)] bg-[#1a140f]/80 backdrop-blur-md px-3.5 py-1.5 text-xs font-medium text-[#d4b075] transition-all hover:border-[#d4b075] hover:bg-[#251d16] hover:text-[#f7eedf] disabled:opacity-50"
           >
-            <LogOut size={13} className="text-[#e5be7a]" />
+            <LogOut size={13} className="text-[#d4b075]" />
             <span>{loggingOut ? "Đang đăng xuất…" : "Đăng xuất"}</span>
           </button>
         </div>
@@ -234,29 +233,27 @@ export default function PublicOtpLookupPage({
               alt=""
               width={96}
               height={23}
-              className="w-[84px] sm:w-[98px] h-auto object-contain drop-shadow-[0_0_10px_rgba(235,192,115,0.7)]"
+              className="w-[80px] sm:w-[92px] h-auto object-contain drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)] opacity-90"
               priority
               unoptimized
             />
           </div>
 
-          {/* Main Card with Radiant Golden Border & Glow */}
+          {/* Main Card with Subtle Warm Golden Border */}
           <div
             className="relative w-full rounded-2xl sm:rounded-3xl border transition-all duration-300"
             style={{
-              borderColor: "rgba(235, 192, 115, 0.85)",
+              borderColor: "rgba(215, 175, 100, 0.55)",
               backgroundColor: "rgba(20, 15, 12, 0.96)",
               boxShadow: `
-                0 0 24px rgba(235, 192, 115, 0.4),
-                0 0 50px rgba(215, 160, 75, 0.2),
-                0 24px 60px rgba(0, 0, 0, 0.75),
-                inset 0 0 16px rgba(235, 192, 115, 0.05)
+                0 0 14px rgba(215, 175, 100, 0.16),
+                0 20px 48px rgba(0, 0, 0, 0.65)
               `,
             }}
           >
             {/* Center Vertical Divider with Diamond Glyph (Desktop) */}
             <div className="hidden sm:flex absolute inset-y-6 left-1/2 -translate-x-1/2 flex-col items-center pointer-events-none z-10">
-              <div className="flex-1 w-[1px] bg-gradient-to-b from-transparent via-[rgba(235,192,115,0.45)] to-[rgba(235,192,115,0.45)]" />
+              <div className="flex-1 w-[1px] bg-gradient-to-b from-transparent via-[rgba(215,175,100,0.3)] to-[rgba(215,175,100,0.3)]" />
               <div className="my-1 flex items-center justify-center">
                 <svg
                   width="16"
@@ -264,15 +261,15 @@ export default function PublicOtpLookupPage({
                   viewBox="0 0 16 26"
                   fill="none"
                   xmlns="http://www.w3.org/2000/svg"
-                  className="text-[#e5be7a] drop-shadow-[0_0_8px_rgba(235,192,115,0.65)]"
+                  className="text-[#d4b075]"
                 >
-                  <path d="M8 0L8 4M8 22L8 26" stroke="currentColor" strokeWidth="1" strokeOpacity="0.7" />
+                  <path d="M8 0L8 4M8 22L8 26" stroke="currentColor" strokeWidth="1" strokeOpacity="0.6" />
                   <path d="M8 4L15 13L8 22L1 13Z" stroke="currentColor" strokeWidth="1.2" fill="#18130e" />
-                  <path d="M8 8L12 13L8 18L4 13Z" stroke="currentColor" strokeWidth="0.9" fill="none" strokeOpacity="0.8" />
+                  <path d="M8 8L12 13L8 18L4 13Z" stroke="currentColor" strokeWidth="0.9" fill="none" strokeOpacity="0.7" />
                   <circle cx="8" cy="13" r="1.2" fill="currentColor" />
                 </svg>
               </div>
-              <div className="flex-1 w-[1px] bg-gradient-to-t from-transparent via-[rgba(235,192,115,0.45)] to-[rgba(235,192,115,0.45)]" />
+              <div className="flex-1 w-[1px] bg-gradient-to-t from-transparent via-[rgba(215,175,100,0.3)] to-[rgba(215,175,100,0.3)]" />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 items-stretch">
@@ -281,9 +278,9 @@ export default function PublicOtpLookupPage({
                 <div className="space-y-4">
                   {/* Brand Header */}
                   <div className="flex items-center gap-3">
-                    <AccReMark className="h-10 w-10 sm:h-11 sm:w-11 rounded-full shrink-0 shadow-md ring-1 ring-[#e5be7a]/60 shadow-[0_0_12px_rgba(235,192,115,0.3)]" />
+                    <AccReMark className="h-10 w-10 sm:h-11 sm:w-11 rounded-full shrink-0 shadow-sm ring-1 ring-[#d4b075]/40" />
                     <h1
-                      className="text-lg sm:text-2xl font-bold tracking-tight text-[#f7eedf] drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]"
+                      className="text-lg sm:text-2xl font-bold tracking-tight text-[#f7eedf]"
                       style={{ fontFamily: 'var(--font-vintage-heading), "Cinzel", "Playfair Display", Georgia, serif' }}
                     >
                       Mã OTP
@@ -303,7 +300,7 @@ export default function PublicOtpLookupPage({
 
                   {/* Email Input Field */}
                   <div className="relative">
-                    <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 sm:pl-3.5 text-[#e5be7a]">
+                    <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 sm:pl-3.5 text-[#d4b075]">
                       <Mail className="h-4 w-4" />
                     </div>
                     <input
@@ -324,7 +321,7 @@ export default function PublicOtpLookupPage({
                       spellCheck="false"
                       disabled={loading}
                       aria-label="Email"
-                      className="h-11 sm:h-12 w-full rounded-xl sm:rounded-2xl border pl-10 pr-3 text-xs sm:text-sm text-[#f7eedf] placeholder-[#8f7d6a] outline-none transition-all focus:border-[#e5be7a] focus:ring-2 focus:ring-[#e5be7a]/20"
+                      className="h-11 sm:h-12 w-full rounded-xl sm:rounded-2xl border pl-10 pr-3 text-xs sm:text-sm text-[#f7eedf] placeholder-[#8f7d6a] outline-none transition-all focus:border-[#d4b075] focus:ring-1 focus:ring-[#d4b075]/25"
                       style={{
                         backgroundColor: "rgba(18, 14, 11, 0.95)",
                         borderColor: "rgba(215, 175, 100, 0.35)",
@@ -342,11 +339,9 @@ export default function PublicOtpLookupPage({
                     className="flex h-11 sm:h-12 w-full items-center justify-center gap-2 rounded-xl sm:rounded-2xl text-xs sm:text-sm font-bold tracking-wide transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
                     style={{
                       color: "#181208",
-                      background: "linear-gradient(135deg, #fce0a2 0%, #e8be74 50%, #c99645 100%)",
-                      boxShadow: loading || !email.trim() || cooldownRemaining > 0
-                        ? "none"
-                        : "0 0 20px rgba(232, 190, 116, 0.42), 0 4px 10px rgba(0, 0, 0, 0.35)",
-                      border: "1px solid rgba(255, 235, 185, 0.4)",
+                      background: "linear-gradient(135deg, #e7c688 0%, #d4a75c 100%)",
+                      boxShadow: "0 2px 8px rgba(0, 0, 0, 0.3)",
+                      border: "1px solid rgba(215, 175, 100, 0.35)",
                     }}
                   >
                     {cooldownRemaining > 0 ? (
@@ -368,7 +363,7 @@ export default function PublicOtpLookupPage({
 
               {/* Center Divider for Mobile (Stacked) */}
               <div className="sm:hidden flex items-center justify-center my-1 relative px-8 pointer-events-none">
-                <div className="flex-1 h-[1px] bg-gradient-to-r from-transparent via-[rgba(235,192,115,0.45)] to-[rgba(235,192,115,0.45)]" />
+                <div className="flex-1 h-[1px] bg-gradient-to-r from-transparent via-[rgba(215,175,100,0.3)] to-[rgba(215,175,100,0.3)]" />
                 <div className="mx-2 flex items-center justify-center">
                   <svg
                     width="26"
@@ -376,15 +371,15 @@ export default function PublicOtpLookupPage({
                     viewBox="0 0 26 16"
                     fill="none"
                     xmlns="http://www.w3.org/2000/svg"
-                    className="text-[#e5be7a] drop-shadow-[0_0_8px_rgba(235,192,115,0.65)]"
+                    className="text-[#d4b075]"
                   >
-                    <path d="M0 8L4 8M22 8L26 8" stroke="currentColor" strokeWidth="1" strokeOpacity="0.7" />
+                    <path d="M0 8L4 8M22 8L26 8" stroke="currentColor" strokeWidth="1" strokeOpacity="0.6" />
                     <path d="M4 8L13 1L22 8L13 15Z" stroke="currentColor" strokeWidth="1.2" fill="#18130e" />
-                    <path d="M8 8L13 4L18 8L13 12Z" stroke="currentColor" strokeWidth="0.9" fill="none" strokeOpacity="0.8" />
+                    <path d="M8 8L13 4L18 8L13 12Z" stroke="currentColor" strokeWidth="0.9" fill="none" strokeOpacity="0.7" />
                     <circle cx="13" cy="8" r="1.2" fill="currentColor" />
                   </svg>
                 </div>
-                <div className="flex-1 h-[1px] bg-gradient-to-l from-transparent via-[rgba(235,192,115,0.45)] to-[rgba(235,192,115,0.45)]" />
+                <div className="flex-1 h-[1px] bg-gradient-to-l from-transparent via-[rgba(215,175,100,0.3)] to-[rgba(215,175,100,0.3)]" />
               </div>
 
               {/* Right Column: OTP Display Box & "Sao chép" Button */}
@@ -410,7 +405,7 @@ export default function PublicOtpLookupPage({
                     className="rounded-xl sm:rounded-2xl border px-4 py-4 sm:py-5 text-center select-all shadow-inner"
                     style={{
                       backgroundColor: "rgba(14, 11, 9, 0.96)",
-                      borderColor: "rgba(215, 175, 100, 0.25)",
+                      borderColor: "rgba(215, 175, 100, 0.22)",
                     }}
                   >
                     {code ? (
@@ -424,13 +419,13 @@ export default function PublicOtpLookupPage({
                             )}
                             style={{
                               textShadow: secondsRemaining > 0
-                                ? "0 0 16px rgba(230, 185, 105, 0.5)"
-                                : "0 0 12px rgba(229, 135, 120, 0.35)",
+                                ? "0 0 8px rgba(215, 175, 100, 0.25)"
+                                : "none",
                             }}
                           >
                             {code.slice(0, 3)}
                           </span>
-                          <span className="text-xl sm:text-2xl font-bold text-[#e5be7a]">·</span>
+                          <span className="text-xl sm:text-2xl font-bold text-[#d4b075]">·</span>
                           <span
                             className={cn(
                               "text-2xl sm:text-3xl font-bold tracking-wider transition-colors duration-300",
@@ -438,8 +433,8 @@ export default function PublicOtpLookupPage({
                             )}
                             style={{
                               textShadow: secondsRemaining > 0
-                                ? "0 0 16px rgba(230, 185, 105, 0.5)"
-                                : "0 0 12px rgba(229, 135, 120, 0.35)",
+                                ? "0 0 8px rgba(215, 175, 100, 0.25)"
+                                : "none",
                             }}
                           >
                             {code.slice(3, 6)}
@@ -448,7 +443,7 @@ export default function PublicOtpLookupPage({
 
                         {/* Mini Countdown Progress Bar */}
                         <div className="mt-2.5 sm:mt-3 px-1 space-y-1">
-                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[rgba(230,185,105,0.18)]">
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[rgba(215,175,100,0.18)]">
                             <div
                               className={cn(
                                 "h-full rounded-full transition-all duration-1000 ease-linear",
@@ -467,7 +462,7 @@ export default function PublicOtpLookupPage({
                               secondsRemaining > 0 ? "text-[#d4bd98]" : "text-[#e58778] font-bold",
                             )}
                           >
-                            <Clock className="h-3 w-3 text-[#e5be7a]" />
+                            <Clock className="h-3 w-3 text-[#d4b075]" />
                             <span>{secondsRemaining > 0 ? `${secondsRemaining}s` : "Hết hạn"}</span>
                           </div>
                         </div>
@@ -475,13 +470,13 @@ export default function PublicOtpLookupPage({
                     ) : (
                       /* Initial Placeholder matching reference image: · · · · · · and Chờ lấy mã */
                       <div className="py-2.5 sm:py-3.5 space-y-2">
-                        <div className="flex items-center justify-center gap-2 sm:gap-2.5 text-[#d0ae72]/55">
-                          <span className="h-1.5 w-1.5 rounded-full bg-[#d0ae72]/60 shadow-[0_0_4px_rgba(208,174,114,0.4)]" />
-                          <span className="h-1.5 w-1.5 rounded-full bg-[#d0ae72]/60 shadow-[0_0_4px_rgba(208,174,114,0.4)]" />
-                          <span className="h-1.5 w-1.5 rounded-full bg-[#d0ae72]/60 shadow-[0_0_4px_rgba(208,174,114,0.4)]" />
-                          <span className="h-1.5 w-1.5 rounded-full bg-[#d0ae72]/60 shadow-[0_0_4px_rgba(208,174,114,0.4)]" />
-                          <span className="h-1.5 w-1.5 rounded-full bg-[#d0ae72]/60 shadow-[0_0_4px_rgba(208,174,114,0.4)]" />
-                          <span className="h-1.5 w-1.5 rounded-full bg-[#d0ae72]/60 shadow-[0_0_4px_rgba(208,174,114,0.4)]" />
+                        <div className="flex items-center justify-center gap-2 sm:gap-2.5 text-[#d0ae72]/50">
+                          <span className="h-1.5 w-1.5 rounded-full bg-[#d0ae72]/50" />
+                          <span className="h-1.5 w-1.5 rounded-full bg-[#d0ae72]/50" />
+                          <span className="h-1.5 w-1.5 rounded-full bg-[#d0ae72]/50" />
+                          <span className="h-1.5 w-1.5 rounded-full bg-[#d0ae72]/50" />
+                          <span className="h-1.5 w-1.5 rounded-full bg-[#d0ae72]/50" />
+                          <span className="h-1.5 w-1.5 rounded-full bg-[#d0ae72]/50" />
                         </div>
                         <div className="font-mono text-xs sm:text-sm text-[#9c8973] font-medium tracking-wide">
                           Chờ lấy mã
@@ -502,8 +497,8 @@ export default function PublicOtpLookupPage({
                       !code
                         ? "border border-[rgba(215,175,100,0.25)] bg-[#1b1510]/80 text-[#8f7d6a]"
                         : copied
-                        ? "border border-[rgba(100,119,91,0.8)] bg-[#536952] text-[#f7eedf] shadow-[0_0_12px_rgba(100,119,91,0.4)]"
-                        : "border border-[rgba(215,175,100,0.4)] bg-[#251d16] hover:bg-[#2e241c] hover:border-[#e5be7a] text-[#e5be7a] shadow-sm",
+                        ? "border border-[rgba(100,119,91,0.8)] bg-[#536952] text-[#f7eedf] shadow-sm"
+                        : "border border-[rgba(215,175,100,0.35)] bg-[#251d16] hover:bg-[#2e241c] hover:border-[#d4b075] text-[#d4b075] shadow-sm",
                     )}
                   >
                     {copied ? (
@@ -530,11 +525,11 @@ export default function PublicOtpLookupPage({
             href="https://zalo.me/0368878419"
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 rounded-full border border-[rgba(230,185,105,0.45)] bg-[#1b1510]/90 px-5 py-2 text-xs sm:text-sm font-semibold text-[#d4b075] shadow-lg shadow-black/50 backdrop-blur-md transition-all hover:border-[#e5be7a] hover:shadow-[0_0_16px_rgba(229,185,103,0.3)] hover:text-[#f7eedf]"
+            className="inline-flex items-center gap-2 rounded-full border border-[rgba(215,175,100,0.35)] bg-[#1b1510]/90 px-5 py-2 text-xs sm:text-sm font-semibold text-[#d4b075] shadow-md backdrop-blur-md transition-all hover:border-[#d4b075] hover:bg-[#251d16] hover:text-[#f7eedf]"
           >
-            <span className="h-2 w-2 rounded-full bg-[#e5be7a] shadow-[0_0_8px_#e5be7a] animate-pulse" />
+            <span className="h-2 w-2 rounded-full bg-[#d4b075]" />
             <span className="text-[#cfbaa0] font-normal">Support:</span>
-            <strong className="font-mono tracking-wide underline underline-offset-4 decoration-[#e5be7a]/60 hover:decoration-[#e5be7a]">
+            <strong className="font-mono tracking-wide underline underline-offset-4 decoration-[#d4b075]/60 hover:decoration-[#d4b075]">
               0368878419
             </strong>
           </a>
