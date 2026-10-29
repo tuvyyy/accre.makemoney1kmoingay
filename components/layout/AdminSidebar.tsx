@@ -123,19 +123,12 @@ export function AdminSidebar({
     };
   }, [canReadOrders]);
 
-  const avatarInitial = (email.trim()[0] || "A").toUpperCase();
-
   return (
-    <aside className="relative sticky top-0 z-50 shrink-0 border-b border-slate-800/80 bg-gradient-to-b from-[#0e1525] via-[#121b2e] to-[#0b111e] text-white shadow-[4px_0_32px_rgba(6,10,20,0.28)] lg:flex lg:h-screen lg:w-[276px] lg:flex-col lg:self-start lg:overflow-hidden lg:border-b-0 lg:border-r lg:border-white/[0.08]">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-44 bg-[radial-gradient(ellipse_at_top_left,rgba(213,176,120,0.12),transparent_70%)]"
-      />
-
-      <div className="relative flex items-center justify-between gap-3 px-4 py-3.5 lg:px-5 lg:pt-5 lg:pb-4">
+    <aside className="sticky top-0 z-50 shrink-0 border-b border-slate-200 bg-ink text-white lg:flex lg:h-screen lg:w-72 lg:flex-col lg:self-start lg:overflow-y-auto lg:border-b-0 lg:border-r lg:border-slate-800">
+      <div className="flex items-center justify-between gap-3 px-4 py-3 lg:px-6 lg:pt-5 lg:pb-3">
         <Link
           href="/admin"
-          className="group/brand inline-flex items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d5b078]/60"
+          className="group/brand inline-flex items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30"
         >
           <AccReLogo markClassName="h-10 w-10 text-[1.2rem] lg:h-11 lg:w-11 lg:text-[1.35rem]" tone="light" />
         </Link>
@@ -145,7 +138,7 @@ export function AdminSidebar({
             aria-controls="admin-navigation"
             aria-expanded={mobileMenuOpen}
             aria-label={mobileMenuOpen ? "Đóng menu quản trị" : "Mở menu quản trị"}
-            className="grid h-10 w-10 place-items-center rounded-lg border border-white/15 bg-white/[0.04] text-slate-100 transition hover:bg-white/10 active:scale-95 cursor-pointer"
+            className="grid h-10 w-10 place-items-center rounded-md border border-white/15 text-slate-100 hover:bg-white/10 cursor-pointer"
             onClick={() => setMobileMenuOpen((open) => !open)}
             type="button"
           >
@@ -154,12 +147,10 @@ export function AdminSidebar({
         </div>
       </div>
 
-      <div className="hidden lg:block mx-5 mb-2 h-px bg-gradient-to-r from-white/[0.12] via-white/[0.06] to-transparent" />
-
       <nav
         ref={navRef}
         className={cn(
-          "relative max-h-[calc(100dvh-4.5rem)] grid-cols-2 gap-1.5 overflow-y-auto border-t border-white/10 px-3 py-3 lg:flex lg:max-h-none lg:flex-1 lg:flex-col lg:gap-0.5 lg:overflow-y-auto lg:border-0 lg:px-3 lg:py-2 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.12)_transparent]",
+          "relative max-h-[calc(100dvh-4.5rem)] grid-cols-2 gap-1.5 overflow-y-auto border-t border-white/10 px-3 py-3 lg:flex lg:max-h-none lg:flex-1 lg:flex-col lg:gap-1 lg:overflow-visible lg:border-0 lg:px-3 lg:pb-3 lg:pt-1",
           mobileMenuOpen ? "grid" : "hidden lg:flex",
         )}
         id="admin-navigation"
@@ -170,128 +161,87 @@ export function AdminSidebar({
         <span
           ref={indicatorRef}
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-3 hidden rounded-xl border border-[#f3e9d6]/15 bg-gradient-to-r from-[#f3e9d6]/[0.13] via-white/[0.07] to-white/[0.03] opacity-0 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)] transition-[transform,height,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] lg:block"
-        >
-          <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-gradient-to-b from-[#f5ebdc] to-[#d5b078] shadow-[0_0_12px_rgba(213,176,120,0.85)]" />
-        </span>
+          className="pointer-events-none absolute top-0 left-3 right-3 hidden rounded-lg bg-white/[0.11] opacity-0 ring-1 ring-inset ring-white/[0.12] transition-[transform,height,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] lg:block"
+        />
 
-        {visibleNavigation.map((item, index) => {
+        {visibleNavigation.map((item) => {
           const Icon = item.icon;
           const active = item.href === "/admin" ? pathname === item.href : pathname.startsWith(item.href);
           const isNavigating = navigatingHref === item.href;
           const isHighlighted = highlightedHref === item.href;
-          const prevSection = index > 0 ? visibleNavigation[index - 1]?.section : item.section;
-          const showDivider = index > 0 && prevSection !== item.section;
 
           return (
-            <div key={item.href} className="contents">
-              {showDivider ? (
-                <div
-                  aria-hidden="true"
-                  className="col-span-2 my-1 h-px bg-gradient-to-r from-transparent via-white/[0.07] to-transparent lg:mx-2 lg:my-1.5"
-                />
-              ) : null}
-              <Link
-                ref={(node) => {
-                  itemRefs.current[item.href] = node;
-                }}
-                aria-current={active ? "page" : undefined}
+            <Link
+              key={item.href}
+              ref={(node) => {
+                itemRefs.current[item.href] = node;
+              }}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "group relative z-10 inline-flex min-w-0 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 cursor-pointer",
+                isHighlighted
+                  ? "bg-white/10 text-white lg:bg-transparent"
+                  : "text-slate-300 hover:bg-white/[0.05] hover:text-white",
+                isNavigating && "opacity-80",
+              )}
+              href={item.href}
+              onClick={() => {
+                if (pathname !== item.href) {
+                  setPendingNav({ fromPathname: pathname, href: item.href });
+                }
+              }}
+            >
+              <Icon
+                size={17}
                 className={cn(
-                  "group relative z-10 inline-flex min-w-0 items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13.5px] font-medium transition-all duration-200 cursor-pointer",
-                  isHighlighted
-                    ? "bg-white/[0.08] text-white font-semibold ring-1 ring-white/10 lg:bg-transparent lg:ring-0"
-                    : "text-slate-300/90 hover:bg-white/[0.045] hover:text-white",
-                  isNavigating && "opacity-85",
+                  "shrink-0 transition-transform duration-150 group-hover:scale-105",
+                  isHighlighted ? "text-white" : "text-slate-400 group-hover:text-white",
+                  isNavigating && "animate-spin text-emerald-400",
                 )}
-                href={item.href}
-                onClick={() => {
-                  if (pathname !== item.href) {
-                    setPendingNav({ fromPathname: pathname, href: item.href });
-                  }
-                }}
-              >
+              />
+              <span className="truncate transition-transform duration-150 group-hover:translate-x-0.5">
+                {item.label}
+              </span>
+              {item.href === "/admin/orders" ? (
+                <span className="ml-auto inline-flex items-center gap-1.5">
+                  {orderSummary.attention > 0 ? (
+                    <span
+                      className="h-2 w-2 animate-pulse rounded-full bg-amber-400"
+                      title={`${orderSummary.attention} đơn cần xử lý`}
+                    />
+                  ) : null}
+                  <span className="min-w-6 rounded-full bg-white/10 px-2 py-0.5 text-center text-[11px] font-bold tabular-nums text-white">
+                    {orderSummary.total}
+                  </span>
+                </span>
+              ) : null}
+              {item.href === "/admin/users" ? (
                 <span
                   className={cn(
-                    "grid h-7 w-7 shrink-0 place-items-center rounded-lg transition-all duration-200",
-                    isHighlighted
-                      ? "bg-[#f3e9d6]/15 text-[#f3e9d6] shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]"
-                      : "text-slate-400 group-hover:scale-105 group-hover:bg-white/[0.07] group-hover:text-[#f3e9d6]",
+                    "ml-auto min-w-6 rounded-full px-2 py-0.5 text-center text-[11px] font-bold tabular-nums",
+                    initialCustomerSummary.pending > 0 ? "bg-amber-400 text-amber-950" : "bg-white/10 text-white",
                   )}
                 >
-                  <Icon
-                    size={16}
-                    className={cn(
-                      "transition-transform duration-200",
-                      isNavigating && "animate-spin text-emerald-400",
-                    )}
-                  />
+                  {initialCustomerSummary.pending}
                 </span>
-                <span className="truncate transition-transform duration-200 group-hover:translate-x-0.5">
-                  {item.label}
+              ) : null}
+              {item.href === "/admin/support" && initialSupportAttention > 0 ? (
+                <span className="ml-auto min-w-6 rounded-full bg-amber-400 px-2 py-0.5 text-center text-[11px] font-bold tabular-nums text-amber-950">
+                  {initialSupportAttention}
                 </span>
-                {item.href === "/admin/orders" ? (
-                  <span className="ml-auto inline-flex items-center gap-1.5 pl-1">
-                    {orderSummary.attention > 0 ? (
-                      <span
-                        className="relative flex h-2 w-2"
-                        title={`${orderSummary.attention} đơn cần xử lý`}
-                      >
-                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75" />
-                        <span className="relative inline-flex h-2 w-2 rounded-full bg-amber-400" />
-                      </span>
-                    ) : null}
-                    <span
-                      className={cn(
-                        "min-w-6 rounded-full px-2 py-0.5 text-center text-[11px] font-bold tabular-nums transition-colors",
-                        isHighlighted
-                          ? "bg-white/15 text-white ring-1 ring-white/15"
-                          : "bg-white/[0.07] text-slate-200 group-hover:bg-white/12",
-                      )}
-                    >
-                      {orderSummary.total}
-                    </span>
-                  </span>
-                ) : null}
-                {item.href === "/admin/users" ? (
-                  <span
-                    className={cn(
-                      "ml-auto min-w-6 rounded-full px-2 py-0.5 text-center text-[11px] font-bold tabular-nums transition-colors",
-                      initialCustomerSummary.pending > 0
-                        ? "bg-amber-400 text-amber-950 shadow-[0_0_12px_rgba(251,191,36,0.35)]"
-                        : isHighlighted
-                          ? "bg-white/15 text-white ring-1 ring-white/15"
-                          : "bg-white/[0.07] text-slate-300",
-                    )}
-                  >
-                    {initialCustomerSummary.pending}
-                  </span>
-                ) : null}
-                {item.href === "/admin/support" && initialSupportAttention > 0 ? (
-                  <span className="ml-auto min-w-6 rounded-full bg-amber-400 px-2 py-0.5 text-center text-[11px] font-bold tabular-nums text-amber-950 shadow-[0_0_12px_rgba(251,191,36,0.35)]">
-                    {initialSupportAttention}
-                  </span>
-                ) : null}
-              </Link>
-            </div>
+              ) : null}
+            </Link>
           );
         })}
       </nav>
 
-      <div className="hidden p-3 lg:block">
-        <div className="flex items-center justify-between gap-2.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span
-              aria-hidden="true"
-              className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-[#f3e9d6]/20 to-[#d5b078]/10 text-xs font-bold text-[#f3e9d6] ring-1 ring-[#f3e9d6]/25"
-            >
-              {avatarInitial}
-            </span>
-            <div className="min-w-0">
-              <p className="truncate text-xs font-semibold text-slate-100">{email}</p>
-              <p className="mt-0.5 truncate text-[10px] font-semibold uppercase tracking-[0.14em] text-[#d5b078]/90">
-                {ADMIN_ROLE_LABELS[role]}
-              </p>
-            </div>
+      <div className="hidden border-t border-white/10 px-6 py-3.5 lg:block">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="truncate text-xs font-semibold text-slate-200">{email}</p>
+            <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              {ADMIN_ROLE_LABELS[role]}
+            </p>
           </div>
           <AdminThemeToggle />
         </div>

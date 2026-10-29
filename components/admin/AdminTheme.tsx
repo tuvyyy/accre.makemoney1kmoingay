@@ -47,43 +47,43 @@ export function AdminThemeToggle() {
   return (
     <div
       aria-label="Giao diện quản trị"
-      className="relative inline-grid grid-cols-2 rounded-full border border-white/10 bg-black/25 p-1 shadow-inner"
+      className="relative inline-grid grid-cols-2 rounded-lg border border-white/12 bg-white/[0.05] p-1"
       role="group"
     >
       <span
         aria-hidden="true"
         className={cn(
-          "pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+          "pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-md transition-transform duration-200 ease-out",
           theme === "dark"
-            ? "translate-x-full bg-gradient-to-b from-slate-700 to-slate-800 shadow-[0_2px_8px_rgba(0,0,0,0.45)] ring-1 ring-white/15"
-            : "translate-x-0 bg-gradient-to-b from-[#f5ebdc] to-[#e4d2b4] shadow-[0_2px_8px_rgba(213,176,120,0.28)]",
+            ? "translate-x-full bg-slate-700 shadow-sm"
+            : "translate-x-0 bg-white shadow-sm",
         )}
       />
       <button
         aria-label="Dùng giao diện sáng"
         aria-pressed={theme === "light"}
         className={cn(
-          "relative z-10 grid h-7 w-7 place-items-center rounded-full transition-colors duration-200 cursor-pointer",
-          theme === "light" ? "text-slate-900" : "text-slate-400 hover:text-slate-200",
+          "relative z-10 grid h-7 w-7 place-items-center rounded-md transition-colors duration-200 cursor-pointer",
+          theme === "light" ? "text-slate-950" : "text-slate-400 hover:text-white",
         )}
         onClick={() => setAdminTheme("light")}
         title="Giao diện sáng"
         type="button"
       >
-        <Sun size={14} className={cn("transition-transform duration-300", theme === "light" ? "scale-100 rotate-0" : "scale-90 -rotate-45")} />
+        <Sun size={14} />
       </button>
       <button
         aria-label="Dùng giao diện tối"
         aria-pressed={theme === "dark"}
         className={cn(
-          "relative z-10 grid h-7 w-7 place-items-center rounded-full transition-colors duration-200 cursor-pointer",
-          theme === "dark" ? "text-[#f3e9d6]" : "text-slate-400 hover:text-slate-200",
+          "relative z-10 grid h-7 w-7 place-items-center rounded-md transition-colors duration-200 cursor-pointer",
+          theme === "dark" ? "text-white" : "text-slate-400 hover:text-white",
         )}
         onClick={() => setAdminTheme("dark")}
         title="Giao diện tối"
         type="button"
       >
-        <Moon size={14} className={cn("transition-transform duration-300", theme === "dark" ? "scale-100 rotate-0" : "scale-90 rotate-12")} />
+        <Moon size={14} />
       </button>
     </div>
   );
