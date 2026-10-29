@@ -17,6 +17,7 @@ import {
 import { preauthCsrfHeader } from "@/lib/client/csrf";
 import { AdminThemeToggle } from "@/components/admin/AdminTheme";
 import { AccReMark } from "@/components/brand/AccReLogo";
+import { AdminWorkflowBackground } from "@/components/admin/AdminWorkflowBackground";
 
 function readCookie(name: string) {
   return (
@@ -91,12 +92,9 @@ export function AdminLoginForm({ initialStep = "PASSWORD" }: { initialStep?: "PA
   }
 
   return (
-    <main className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-[radial-gradient(120%_60%_at_0%_0%,rgba(56,189,248,0.06),transparent_55%),radial-gradient(90%_50%_at_100%_100%,rgba(213,176,120,0.06),transparent_55%),linear-gradient(180deg,#0a0f1d_0%,#101728_50%,#090d18_100%)] px-4 py-8 text-slate-100">
-      {/* Ambient background glow */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute left-1/2 top-1/3 h-[280px] w-[460px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-500/10 blur-[110px]"
-      />
+    <main className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-[#060913] px-4 py-8 text-slate-100">
+      {/* Dynamic Animated Workflow & Cyber Circuit Background */}
+      <AdminWorkflowBackground />
 
       {/* Top controls: Home link & Theme Toggle */}
       <header className="absolute inset-x-0 top-0 flex items-center justify-between p-4 sm:p-6">
