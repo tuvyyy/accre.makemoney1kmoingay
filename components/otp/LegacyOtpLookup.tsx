@@ -9,11 +9,11 @@ import {
   RefreshCw,
   AlertCircle,
   Clock,
+  LogOut,
 } from "lucide-react";
 import { AccReMark } from "@/components/brand/AccReLogo";
 import { VintageFrame } from "@/components/vintage/VintageFrame";
 import { OtpPreviewBanner } from "@/components/otp/OtpMaintenance";
-import { OtpAccountBar, type OtpCustomerSummary } from "@/components/otp/OtpAccountBar";
 import loginStyles from "@/components/shop/login-screen.module.css";
 import { csrfHeader } from "@/lib/client/csrf";
 import { cn } from "@/lib/utils";
@@ -23,16 +23,11 @@ export const dynamic = "force-dynamic";
 export default function PublicOtpLookupPage({
   authenticated = false,
   maintenancePreview = false,
-  customer,
 }: {
   authenticated?: boolean;
   maintenancePreview?: boolean;
-  customer?: OtpCustomerSummary;
 }) {
-  const [email, setEmail] = useState(() => customer?.grants.find(grant =>
-    grant.status === "ACTIVE" && grant.account_status === "ACTIVE" &&
-    Date.parse(grant.expires_at) > customer.now,
-  )?.email || "");
+  const [email, setEmail] = useState("");
   const [code, setCode] = useState<string | null>(null);
   const [secondsRemaining, setSecondsRemaining] = useState<number>(0);
   const [codeTimestamp, setCodeTimestamp] = useState<number>(0);
@@ -205,6 +200,22 @@ export default function PublicOtpLookupPage({
         }}
       />
 
+      {/* Discrete Top-Right Logout Button for authenticated session */}
+      {authenticated && (
+        <div className="fixed top-4 right-4 z-40">
+          <button
+            type="button"
+            onClick={logout}
+            disabled={loggingOut || loading}
+            aria-label="Đăng xuất"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(230,185,105,0.3)] bg-[#1a140f]/80 backdrop-blur-md px-3.5 py-1.5 text-xs font-medium text-[#d4b075] transition-all hover:border-[#e5be7a] hover:bg-[#251d16] hover:text-[#f7eedf] disabled:opacity-50"
+          >
+            <LogOut size={13} className="text-[#e5be7a]" />
+            <span>{loggingOut ? "Đang đăng xuất…" : "Đăng xuất"}</span>
+          </button>
+        </div>
+      )}
+
       {/* Foreground Content Container */}
       <div className="relative z-10 flex w-full max-w-[680px] flex-col items-center">
         {/* Maintenance Banner */}
@@ -212,17 +223,6 @@ export default function PublicOtpLookupPage({
           <div className="mb-3 w-full">
             <OtpPreviewBanner />
           </div>
-        )}
-
-        {authenticated && customer && (
-          <OtpAccountBar initial={customer} email={email} onSelect={selectedEmail => {
-            setEmail(selectedEmail);
-            setCode(null);
-            setCodeTimestamp(0);
-            setSecondsRemaining(0);
-            setLastRequestedEmail("");
-            setError(null);
-          }} onLogout={logout} loggingOut={loggingOut} busy={loading} />
         )}
 
         {/* Main Glowing Floating Card Container */}
@@ -525,7 +525,7 @@ export default function PublicOtpLookupPage({
         </div>
 
         {/* Footer Support Pill: Zalo 0368878419 */}
-        <footer className="mt-6 sm:mt-7 text-center">
+        <footer id="support" className="mt-6 sm:mt-7 text-center">
           <a
             href="https://zalo.me/0368878419"
             target="_blank"
