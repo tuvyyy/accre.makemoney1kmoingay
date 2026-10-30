@@ -305,24 +305,6 @@ insert into providers (
     'BUYER_API_KEY',
     'Nguồn hàng Developer Buyer API BlackHatWorld.',
     true
-  ),
-  (
-    'Nguồn khác',
-    'API_B',
-    'API',
-    'https://example.com/api-b',
-    'API_B_KEY',
-    'Nguồn hàng API dự phòng để kiểm thử kiến trúc đa provider.',
-    true
-  ),
-  (
-    'Hàng thủ công',
-    'MANUAL',
-    'MANUAL',
-    null,
-    null,
-    'Nguồn xử lý thủ công cho sản phẩm chưa có API.',
-    true
   )
 on conflict (code) do update set
   name = excluded.name,

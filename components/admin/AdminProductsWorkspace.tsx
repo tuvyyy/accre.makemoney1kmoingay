@@ -59,7 +59,9 @@ export function AdminProductsWorkspace({
   providers: Provider[];
 }) {
   const view: AdminProductView = "SHOP";
-  const normalizedInitialProvider = initialProvider;
+  const normalizedInitialProvider = ["API_B", "MANUAL"].includes(initialProvider.trim().toUpperCase())
+    ? "ALL"
+    : initialProvider;
   const [data, setData] = useState(initialData);
   const [provider, setProvider] = useState(normalizedInitialProvider);
   const [status, setStatus] = useState<AdminProductListStatus>(initialStatus);

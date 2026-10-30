@@ -623,7 +623,7 @@ export async function enqueueScheduledTelegramProductPromotion(
         and provider_product.archived_at is null
         and provider.is_active
         and provider.archived_at is null
-        and coalesce(provider.code, '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO')
+        and coalesce(provider.code, '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO', 'API_B', 'MANUAL')
         and (
           (shop_product.fulfillment_mode = 'LOCAL_INVENTORY' and exists (
             select 1 from private.product_inventory_items inventory

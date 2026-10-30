@@ -22,7 +22,9 @@ export function SourceSelector({
   const detailsRef = useRef<HTMLDetailsElement>(null);
   const [query, setQuery] = useState("");
   const options = useMemo(() => {
-    const available = providers.filter((item) => view === "SHOP" || item.code !== "OWN_STORE");
+    const available = providers.filter(
+      (item) => (view === "SHOP" || item.code !== "OWN_STORE") && !["API_B", "MANUAL"].includes(item.code.toUpperCase()),
+    );
     const needle = query.trim().toLocaleLowerCase("vi");
     const filtered = needle
       ? available.filter((item) => `${item.name} ${item.code}`.toLocaleLowerCase("vi").includes(needle))
@@ -31,7 +33,7 @@ export function SourceSelector({
       ? [{ code: "ALL", name: "Tất cả nguồn", type: "API" as const }, ...filtered]
       : filtered;
   }, [providers, query, view]);
-  const selected = provider === "ALL"
+  const selected = provider === "ALL" || ["API_B", "MANUAL"].includes(provider.toUpperCase())
     ? { name: "Tất cả nguồn" }
     : providers.find((item) => item.code === provider) ?? { name: provider };
 

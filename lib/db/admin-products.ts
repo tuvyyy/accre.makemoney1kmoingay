@@ -50,7 +50,7 @@ function fallbackPage(query: AdminProductListQuery): AdminProductListResult {
   const providerCode = query.providerCode?.toUpperCase() ?? null;
   const needle = query.query.trim().toLocaleLowerCase("vi");
   const base = fallbackProducts.filter((product) => {
-    if (["HSOULZ", "QUAN_CANBOSO", "VH_CANBOSO"].includes(product.provider?.code?.toUpperCase() ?? "")) return false;
+    if (["HSOULZ", "QUAN_CANBOSO", "VH_CANBOSO", "API_B", "MANUAL"].includes(product.provider?.code?.toUpperCase() ?? "")) return false;
     if (providerCode && product.provider?.code?.toUpperCase() !== providerCode) return false;
     if (!needle) return true;
     return [product.name, product.slug, product.external_product_id, product.provider_product?.name]
@@ -139,7 +139,7 @@ export async function getAdminProductsPage(input: AdminProductListQuery): Promis
       from public.shop_products sp
       left join private.provider_products pp on pp.id = sp.provider_product_id
       left join private.providers p on p.id = pp.provider_id
-      where coalesce(upper(p.code), '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO')
+      where coalesce(upper(p.code), '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO', 'API_B', 'MANUAL')
         and (${query.providerCode}::text is null or upper(p.code) = ${query.providerCode})
         and (${query.query} = '' or sp.name ilike ${searchPattern} escape '\\'
           or sp.slug ilike ${searchPattern} escape '\\'
@@ -288,7 +288,7 @@ export async function getAdminProductById(productId: string): Promise<Product | 
     left join private.provider_products pp on pp.id = sp.provider_product_id
     left join private.providers p on p.id = pp.provider_id
     where sp.id = ${productId}
-      and coalesce(p.code, '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO')
+      and coalesce(p.code, '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO', 'API_B', 'MANUAL')
     limit 1
   `);
   return row ? normalizeProduct(row) : null;

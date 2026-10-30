@@ -12,7 +12,7 @@ export async function getProviders(): Promise<Provider[]> {
     return await withDatabaseReadRetry((sql) => sql<Provider[]>`
       select * from private.providers
       where archived_at is null
-        and code not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO') and upper(code) not in ('SUMISTORE', 'HATDE', 'HATDESHOP', 'GPT_GIA_RE', 'HIT_MEOW', 'LEHAI_PREMIUM', 'BLACKHATWORLD', 'BHW', 'VIOTP')
+        and code not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO', 'API_B', 'MANUAL') and upper(code) not in ('SUMISTORE', 'HATDE', 'HATDESHOP', 'GPT_GIA_RE', 'HIT_MEOW', 'LEHAI_PREMIUM', 'BLACKHATWORLD', 'BHW', 'VIOTP', 'API_B', 'MANUAL')
       order by created_at
     `);
   } catch (error) {
@@ -29,7 +29,7 @@ export async function getAdminProviders(): Promise<Provider[]> {
     await ensureConfiguredSunnycapcut();
     return await withDatabaseReadRetry((sql) => sql<Provider[]>`
       select * from private.providers
-      where code not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO') and upper(code) not in ('SUMISTORE', 'HATDE', 'HATDESHOP', 'GPT_GIA_RE', 'HIT_MEOW', 'LEHAI_PREMIUM', 'BLACKHATWORLD', 'BHW', 'VIOTP')
+      where code not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO', 'API_B', 'MANUAL') and upper(code) not in ('SUMISTORE', 'HATDE', 'HATDESHOP', 'GPT_GIA_RE', 'HIT_MEOW', 'LEHAI_PREMIUM', 'BLACKHATWORLD', 'BHW', 'VIOTP', 'API_B', 'MANUAL')
       order by archived_at nulls first, created_at
     `);
   } catch (error) {
@@ -59,7 +59,7 @@ export async function getAdminProductProviderSummary() {
     from public.shop_products sp
     left join private.provider_products pp on pp.id = sp.provider_product_id
     left join private.providers p on p.id = pp.provider_id
-    where coalesce(p.code, '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO', 'SUMISTORE', 'HATDE', 'HATDESHOP', 'GPT_GIA_RE', 'HIT_MEOW', 'LEHAI_PREMIUM', 'BLACKHATWORLD', 'BHW', 'VIOTP')
+    where coalesce(p.code, '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO', 'SUMISTORE', 'HATDE', 'HATDESHOP', 'GPT_GIA_RE', 'HIT_MEOW', 'LEHAI_PREMIUM', 'BLACKHATWORLD', 'BHW', 'VIOTP', 'API_B', 'MANUAL')
     group by p.code, p.name
     order by p.name
   `);

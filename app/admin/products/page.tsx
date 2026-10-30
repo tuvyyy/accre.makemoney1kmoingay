@@ -22,7 +22,9 @@ export default async function AdminProductsPage({
     ? requestedStatus
     : "ACTIVE";
   const page = Math.max(1, Number.parseInt(params?.page ?? "1", 10) || 1);
-  const providerCode = params?.provider && params.provider !== "ALL" ? params.provider.toUpperCase() : null;
+  const rawProvider = params?.provider ? params.provider.trim() : "ALL";
+  const normalizedInitialProvider = ["API_B", "MANUAL"].includes(rawProvider.toUpperCase()) ? "ALL" : rawProvider;
+  const providerCode = normalizedInitialProvider !== "ALL" ? normalizedInitialProvider.toUpperCase() : null;
   const query = params?.q?.slice(0, 120) ?? "";
 
   let initialData: AdminProductListResult;
@@ -48,7 +50,7 @@ export default async function AdminProductsPage({
 
 
   return <AdminProductsWorkspace
-    initialProvider={params?.provider ?? "ALL"}
+    initialProvider={normalizedInitialProvider}
     initialStatus={status}
     initialQuery={query}
     initialData={initialData}

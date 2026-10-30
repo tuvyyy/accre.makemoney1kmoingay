@@ -321,8 +321,8 @@ async function getActiveProductsForChannel(channel: ProductSalesChannel, filter?
           or (pp.is_active = true and pp.archived_at is null
             and p.is_active = true and p.archived_at is null)
         )
-        and coalesce(p.code, '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO')
-        and (sp.fulfillment_mode = 'LOCAL_INVENTORY' or coalesce(upper(p.code), '') not in ('SUMISTORE', 'HATDE', 'HATDESHOP', 'GPT_GIA_RE', 'HIT_MEOW', 'LEHAI_PREMIUM', 'BLACKHATWORLD', 'BHW', 'VIOTP'))
+        and coalesce(p.code, '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO', 'API_B', 'MANUAL')
+        and (sp.fulfillment_mode = 'LOCAL_INVENTORY' or coalesce(upper(p.code), '') not in ('SUMISTORE', 'HATDE', 'HATDESHOP', 'GPT_GIA_RE', 'HIT_MEOW', 'LEHAI_PREMIUM', 'BLACKHATWORLD', 'BHW', 'VIOTP', 'API_B', 'MANUAL'))
       order by sp.name
     `);
     return rows.map(normalizePublicProduct).sort((a, b) => Number(b.is_featured) - Number(a.is_featured));
@@ -331,7 +331,7 @@ async function getActiveProductsForChannel(channel: ProductSalesChannel, filter?
     return fallbackProducts.filter(
       (product) => isProductVisibleOnChannel(product, channel)
         && (product.fulfillment_mode === "LOCAL_INVENTORY" || !isProviderDisconnected(product.provider?.code))
-        && !["HSOULZ", "QUAN_CANBOSO", "VH_CANBOSO"].includes(product.provider?.code?.toUpperCase() ?? ""),
+        && !["HSOULZ", "QUAN_CANBOSO", "VH_CANBOSO", "API_B", "MANUAL"].includes(product.provider?.code?.toUpperCase() ?? ""),
     ).map((product) => normalizePublicProduct({
       ...toPublicProductResponse(product),
       show_on_web: product.show_on_web !== false,
@@ -410,7 +410,7 @@ export async function getPaymentSettings(): Promise<PaymentSettings> {
 
 export async function getProviders(): Promise<Provider[]> {
   if (!hasDatabaseConfig()) return fallbackProviders;
-  try { await ensureConfiguredSunnycapcut(); return await withDatabaseReadRetry((sql) => sql<Provider[]>`select * from private.providers where archived_at is null and code not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO') and upper(code) not in ('SUMISTORE', 'HATDE', 'HATDESHOP', 'GPT_GIA_RE', 'HIT_MEOW', 'LEHAI_PREMIUM', 'BLACKHATWORLD', 'BHW', 'VIOTP') order by created_at`); }
+  try { await ensureConfiguredSunnycapcut(); return await withDatabaseReadRetry((sql) => sql<Provider[]>`select * from private.providers where archived_at is null and code not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO', 'API_B', 'MANUAL') and upper(code) not in ('SUMISTORE', 'HATDE', 'HATDESHOP', 'GPT_GIA_RE', 'HIT_MEOW', 'LEHAI_PREMIUM', 'BLACKHATWORLD', 'BHW', 'VIOTP', 'API_B', 'MANUAL') order by created_at`); }
   catch (error) { logDbFallback("getProviders", error); return fallbackProviders; }
 }
 
@@ -420,7 +420,7 @@ export async function getAdminProviders(): Promise<Provider[]> {
     await ensureConfiguredSunnycapcut();
     return await withDatabaseReadRetry((sql) => sql<Provider[]>`
       select * from private.providers
-      where code not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO') and upper(code) not in ('SUMISTORE', 'HATDE', 'HATDESHOP', 'GPT_GIA_RE', 'HIT_MEOW', 'LEHAI_PREMIUM', 'BLACKHATWORLD', 'BHW', 'VIOTP')
+      where code not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO', 'API_B', 'MANUAL') and upper(code) not in ('SUMISTORE', 'HATDE', 'HATDESHOP', 'GPT_GIA_RE', 'HIT_MEOW', 'LEHAI_PREMIUM', 'BLACKHATWORLD', 'BHW', 'VIOTP', 'API_B', 'MANUAL')
       order by archived_at nulls first, created_at
     `);
   } catch (error) {
@@ -448,7 +448,7 @@ export async function getAdminProductProviderSummary() {
     from public.shop_products sp
     left join private.provider_products pp on pp.id = sp.provider_product_id
     left join private.providers p on p.id = pp.provider_id
-    where coalesce(p.code, '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO', 'SUMISTORE', 'HATDE', 'HATDESHOP', 'GPT_GIA_RE', 'HIT_MEOW', 'LEHAI_PREMIUM', 'BLACKHATWORLD', 'BHW', 'VIOTP')
+    where coalesce(p.code, '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO', 'SUMISTORE', 'HATDE', 'HATDESHOP', 'GPT_GIA_RE', 'HIT_MEOW', 'LEHAI_PREMIUM', 'BLACKHATWORLD', 'BHW', 'VIOTP', 'API_B', 'MANUAL')
     group by p.code, p.name
     order by p.name
   `);
@@ -552,7 +552,7 @@ export async function getAdminProductsPage(input: AdminProductListQuery): Promis
       from public.shop_products sp
       left join private.provider_products pp on pp.id = sp.provider_product_id
       left join private.providers p on p.id = pp.provider_id
-      where coalesce(upper(p.code), '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO')
+      where coalesce(upper(p.code), '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO', 'API_B', 'MANUAL')
         and (${query.providerCode}::text is null or upper(p.code) = ${query.providerCode})
         and (${query.query} = '' or sp.name ilike ${searchPattern} escape '\\'
           or sp.slug ilike ${searchPattern} escape '\\'
@@ -702,7 +702,7 @@ export async function getAdminProductById(productId: string): Promise<Product | 
     left join private.provider_products pp on pp.id = sp.provider_product_id
     left join private.providers p on p.id = pp.provider_id
     where sp.id = ${productId}
-      and coalesce(p.code, '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO')
+      and coalesce(p.code, '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO', 'API_B', 'MANUAL')
     limit 1
   `);
   return row ? normalizeProduct(row) : null;
