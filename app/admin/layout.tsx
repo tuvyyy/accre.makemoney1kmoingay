@@ -8,6 +8,7 @@ import { getSupportAttentionCount } from "@/lib/db/support-cases";
 import { hasAdminPermission } from "@/lib/auth/rbac";
 import { AdminGlobalSearch } from "@/components/admin/AdminGlobalSearch";
 import { AdminTopBarTitle } from "@/components/admin/AdminTopBarTitle";
+import { AdminLogoutButton } from "@/components/admin/AdminLogoutButton";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const session = await getAdminSession();
@@ -43,11 +44,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
               Đăng nhập admin đang được tạm tắt trên máy local. Production vẫn bắt buộc xác thực.
             </div>
           ) : null}
-          <div className="sticky top-[65px] z-40 -mx-4 -mt-2 mb-5 flex items-center justify-between gap-4 border-b border-slate-200 bg-cloud/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-8 lg:-mt-6 lg:px-8">
+          <div className="sticky top-[65px] z-40 -mx-4 -mt-2 mb-5 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 bg-cloud/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:flex-nowrap sm:px-6 lg:top-0 lg:-mx-8 lg:-mt-6 lg:px-8">
             <AdminTopBarTitle />
-            <div className="w-full max-w-xs sm:max-w-md lg:max-w-xl shrink">
+            <div className="order-3 w-full min-w-0 sm:order-none sm:ml-auto sm:max-w-md sm:flex-1 lg:max-w-xl">
               <AdminGlobalSearch />
             </div>
+            <AdminLogoutButton />
           </div>
           {children}
         </main>

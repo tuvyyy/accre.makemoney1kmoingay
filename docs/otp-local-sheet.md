@@ -13,6 +13,7 @@ Chạy Docker Desktop rồi `npm run otp:local`. Mở
 - Đã dùng/Còn lại tính tự động. Hết hạn tính đến cuối ngày đã chọn theo giờ Việt Nam.
 - Dòng khách cập nhật trực tiếp `private.otp_access_grants`: trang OTP dùng cùng khách, acc và hạn; chưa tới ngày bắt đầu thì chưa lấy được mã.
 - Pass và 2FA được che mặc định. Bấm biểu tượng mắt để xem; để trống khi sửa sẽ giữ bí mật đã lưu. Không lưu credential trong localStorage.
+- Sau 10 phút, xem/copy bí mật mở popup xác thực lại bằng mật khẩu admin và mã MFA 6 số; xác thực xong tiếp tục thao tác. Phiên hết hạn có popup riêng và nút Đăng nhập lại. Nút Đăng xuất nằm trên thanh đầu trang admin. Mỗi lần xem/copy bí mật đều kiểm tra quyền trên server.
 
 Trên Vercel, áp dụng `supabase/migrations/074_otp_management_sheet.sql` sau migration 072–073 trước khi triển khai code. Bảng mở ở `/admin/otp`; tổng quan cũ ở `/admin/otp/overview`, tab Tài khoản vẫn dùng cùng kho acc. Chỉ admin đã đăng nhập, xác thực MFA và có quyền quản lý khách mới mở được bảng. Đọc/copy Pass và 2FA yêu cầu quyền `settings.write`, CSRF và phiên đã xác thực gần đây.
 
@@ -20,3 +21,4 @@ Database local `accre_otp_preview` vẫn tách khỏi production. Dữ liệu th
 
 Kiểm tra: `node scripts/check-otp-sheet-local.mjs` và
 `npx vitest run tests/otp-sheet-policy.test.ts`.
+Kiểm tra giao diện xác thực bằng dữ liệu giả: `node scripts/check-otp-sheet-auth-local.mjs`.

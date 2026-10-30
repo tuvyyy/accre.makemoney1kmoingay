@@ -17,7 +17,7 @@ export async function requireAdminApi(request: Request, options: {
   if (isDevAdminAuthBypassEnabled()) return null;
 
   const session = await getAdminSession();
-  if (!session || !session.mfaVerified) return unauthorized();
+  if (!session || !session.mfaVerified) return NextResponse.json({ ok: false, code: "ADMIN_SESSION_EXPIRED", message: "Phiên đăng nhập admin không còn hiệu lực. Vui lòng đăng nhập lại." }, { status: 401 });
   if (!hasAdminPermission(session.role, options.permission)) {
     return NextResponse.json({
       code: "FORBIDDEN",
@@ -33,7 +33,7 @@ export async function requireAdminApi(request: Request, options: {
     return NextResponse.json({
       code: "REAUTH_REQUIRED",
       ok: false,
-      message: "Recent re-authentication required",
+      message: "Cần xác thực lại tài khoản admin trước khi thực hiện thao tác này.",
     }, { status: 403 });
   }
   return null;

@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, Eye, EyeOff, Pencil, Plus, RefreshCw, Save, Search, Trash2, X } from "lucide-react";
+import { Check, Eye, EyeOff, Pencil, Plus, RefreshCw, Save, Search, Trash2, X } from "lucide-react";
 import { csrfHeader } from "@/lib/client/csrf";
 import { sheetDate, sheetInstant, sheetUsage } from "@/lib/otp/sheet-policy";
 import { AdminOtpTabs } from "./AdminOtpTabs";
+import { AdminSessionDialog } from "./AdminSessionDialog";
 import type { OtpSheetAccount, OtpSheetData, OtpSheetGrant } from "@/types/otp-sheet";
 import styles from "./otp-sheet.module.css";
 
@@ -12,6 +13,9 @@ type AccountDraft = { email: string; accountType: string; recordedOn: string; pu
 type GrantDraft = { accountId: string; customerId: string; startsOn: string; endsOn: string };
 type SecretField = "password" | "totp";
 type DeleteTarget = { id: string; accountId: string; email: string; customer: string };
+class AdminSessionError extends Error {
+  constructor(readonly reason: "reauth" | "expired") { super(reason); }
+}
 const temporary = (id: string) => id.startsWith("new-");
 const accountValues = (a: OtpSheetAccount): AccountDraft => ({ email: a.email, accountType: a.account_type, recordedOn: a.recorded_on, purchasedOn: a.purchased_on || "" });
 const grantValues = (g: OtpSheetGrant): GrantDraft => ({ accountId: g.account_id, customerId: g.customer_id, startsOn: sheetDate(g.assigned_at), endsOn: sheetDate(g.expires_at) });
@@ -35,6 +39,8 @@ export function AdminOtpSheet({ initial, localPreview: _localPreview = false }: 
   const [notice, setNotice] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const deleteDialog = useRef<HTMLDialogElement>(null);
+  const [authIssue, setAuthIssue] = useState<"reauth" | "expired" | null>(null);
+  const pendingAction = useRef<{ key: string; work: () => Promise<void> } | null>(null);
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 60_000); return () => window.clearInterval(timer); }, []);
   useEffect(() => () => { if (copyTimer.current) window.clearTimeout(copyTimer.current); }, []);
   useEffect(() => {
@@ -47,13 +53,21 @@ export function AdminOtpSheet({ initial, localPreview: _localPreview = false }: 
     const response = await fetch("/api/admin/otp/sheet", body ? {
       method: "POST", headers: { "content-type": "application/json", ...csrfHeader("admin_csrf") }, body: JSON.stringify(body),
     } : { cache: "no-store" });
-    const result = await response.json();
+    const result = await response.json().catch(() => ({}));
+    if (response.status === 401) throw new AdminSessionError("expired");
+    if (result.code === "REAUTH_REQUIRED") throw new AdminSessionError("reauth");
     if (!response.ok) throw new Error(result.message || "Chưa thực hiện được thao tác.");
     return result;
   }
   async function run(key: string, work: () => Promise<void>) {
     setBusy(key); setError(""); setNotice("");
-    try { await work(); } catch (err) { setError(err instanceof Error ? err.message : "Lỗi kết nối."); }
+    try { await work(); } catch (err) {
+      if (err instanceof AdminSessionError) {
+        pendingAction.current = { key, work };
+        setSecrets({}); setVisible({}); setCopied(null);
+        setAuthIssue(err.reason);
+      } else setError(err instanceof Error ? err.message : "Lỗi kết nối.");
+    }
     finally { setBusy(""); }
   }
   function editAccount(a: OtpSheetAccount, update: Partial<AccountDraft>) {
@@ -107,8 +121,6 @@ export function AdminOtpSheet({ initial, localPreview: _localPreview = false }: 
   async function secretValue(a: OtpSheetAccount, field: SecretField): Promise<string> {
     const drafted = accountDrafts[a.id]?.[field];
     if (drafted !== undefined) return drafted;
-    const cached = secrets[a.id]?.[field];
-    if (cached !== undefined) return cached;
     const configured = field === "password" ? a.password_configured : a.totp_configured;
     if (temporary(a.id) || !configured) return "";
     const result = await request({ action: "REVEAL", id: a.id, field });
@@ -154,7 +166,7 @@ export function AdminOtpSheet({ initial, localPreview: _localPreview = false }: 
   const unsaved = Object.keys(accountDrafts).length + Object.keys(grantDrafts).length;
 
   useEffect(() => {
-    if (busy || unsaved) return;
+    if (busy || unsaved || authIssue) return;
     let disposed = false;
     let refreshing = false;
     const sync = async () => {
@@ -162,6 +174,10 @@ export function AdminOtpSheet({ initial, localPreview: _localPreview = false }: 
       refreshing = true;
       try {
         const response = await fetch("/api/admin/otp/sheet", { cache: "no-store" });
+        if (response.status === 401) {
+          if (!disposed) { setSecrets({}); setVisible({}); setCopied(null); setAuthIssue("expired"); }
+          return;
+        }
         if (!response.ok) return;
         const result = await response.json();
         if (!disposed) { setData(result.data); setNow(result.data.now); }
@@ -178,7 +194,7 @@ export function AdminOtpSheet({ initial, localPreview: _localPreview = false }: 
       document.removeEventListener("visibilitychange", refresh);
       window.clearInterval(timer);
     };
-  }, [busy, unsaved]);
+  }, [busy, unsaved, authIssue]);
 
   function secretCell(a: OtpSheetAccount, field: SecretField, index: number) {
     const key = `${a.id}-${field}`, label = `${field === "password" ? "Pass" : "2FA"} acc ${index + 1}`;
@@ -202,7 +218,7 @@ export function AdminOtpSheet({ initial, localPreview: _localPreview = false }: 
       return <div className={styles.credentialLine} key={field}>
         <button type="button" className={`${styles.copyLine} ${copied?.key === key ? styles.copied : ""}`} aria-label={`Sao chép ${label} acc ${index + 1}`} title={`Bấm để sao chép ${label}`} disabled={!!busy || !configured} onClick={() => { void copyAccount(a, field); }}>
           <span className={styles.credentialLabel}>{label}</span><span className={styles.credentialValue}>{value}</span>
-          {copied?.key === key ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+          {copied?.key === key && <Check size={16} aria-hidden="true" />}
         </button>
         {field !== "email" && <button type="button" className={styles.viewSecret} disabled={!!busy || !configured} title={visible[key] ? `Ẩn ${label}` : `Xem ${label}`} aria-label={`${visible[key] ? "Ẩn" : "Xem"} ${label} acc ${index + 1}`} onClick={() => { void reveal(a, field); }}>
           {visible[key] ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -308,6 +324,14 @@ export function AdminOtpSheet({ initial, localPreview: _localPreview = false }: 
       </table>
     </div>
     <div className={styles.bottom}><button onClick={addAccount} disabled={!!busy}><Plus size={16} />Thêm hàng acc</button></div>
+    {authIssue && <AdminSessionDialog reason={authIssue}
+      onClose={() => { setAuthIssue(null); pendingAction.current = null; }}
+      onExpired={() => { setAuthIssue("expired"); pendingAction.current = null; }}
+      onVerified={async () => {
+        const pending = pendingAction.current;
+        pendingAction.current = null; setAuthIssue(null);
+        if (pending) await run(pending.key, pending.work);
+      }} />}
     <dialog ref={deleteDialog} className={styles.deleteDialog} aria-labelledby="otp-sheet-delete-title" aria-describedby="otp-sheet-delete-description"
       onCancel={event => { if (busy) event.preventDefault(); else setDeleteTarget(null); }}>
       <div className={styles.deleteDialogContent}>
