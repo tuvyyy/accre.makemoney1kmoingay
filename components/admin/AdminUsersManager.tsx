@@ -9,12 +9,14 @@ import {
   Pencil,
   Search,
   ShieldCheck,
+  Table2,
   UserCheck,
   UserPlus,
   UserX,
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { csrfHeader } from "@/lib/client/csrf";
 import { cn } from "@/lib/utils";
 import type { AdminCustomer, CustomerApprovalStatus } from "@/types";
@@ -309,6 +311,16 @@ export function AdminUsersManager({
               <UserPlus size={16} />
               <span>{showCreate ? "Đóng tạo tài khoản" : "Tạo tài khoản"}</span>
             </button>
+          )}
+
+          {canWrite && (
+            <Link
+              href="/admin/otp"
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-100 hover:border-emerald-400 transition shadow-xs"
+            >
+              <Table2 size={16} aria-hidden="true" />
+              <span>Bảng sheet tài khoản & khách</span>
+            </Link>
           )}
         </div>
       </div>
