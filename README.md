@@ -226,9 +226,10 @@ thực sự sử dụng. Kho có endpoint HTTP, contract chưa xác minh hoặc 
 
 ```powershell
 npm run sync:canboso
+npm run sync:sunnycapcut
 ```
 
-Chỉ giữ kết nối Bảo Thắng/CANBOSO. Xem `docs/disconnected-provider-apis.md` về 7 nguồn API đã ngắt.
+Bảo Thắng/CANBOSO và Sunnycapcut/SUNNYCAPCUT dùng hai khóa riêng. Xem `docs/sunnycapcut-api.md` và `docs/disconnected-provider-apis.md` về 7 nguồn API đã ngắt.
 
 Kiểm tra chênh lệch giá:
 

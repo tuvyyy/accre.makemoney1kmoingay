@@ -165,6 +165,13 @@ async function checkBalance({
 }) {
   const safeEndpoint = displayEndpoint ?? endpoint;
 
+  if (code === "SUNNYCAPCUT") {
+    const url = new URL(endpoint);
+    if (url.protocol !== "https:" || url.hostname !== "canboso.com" || url.username || url.password) {
+      return { code, name, endpoint: "", status: "ERROR" as const, message: "URL API Sunnycapcut không hợp lệ." };
+    }
+  }
+
   if (missingMessage) {
     return {
       code,
@@ -243,7 +250,8 @@ function maskedViotpBalanceEndpoint(baseUrl: string) {
 }
 
 async function fetchProviderBalances(): Promise<ProviderBalance[]> {
-  const balances = await Promise.all([fetchSingleProviderBalance("CANBOSO")]);
+  const codes = ["CANBOSO", ...(env.sunnycapcutApiKey ? ["SUNNYCAPCUT"] : [])];
+  const balances = await Promise.all(codes.map(fetchSingleProviderBalance));
   const balanceStatuses = balances.flatMap((balance) => {
     if (balance.status !== "OK") return [];
     const effectiveBalance = balance.vndAmount ?? balance.amount;
@@ -281,6 +289,7 @@ async function fetchProviderBalances(): Promise<ProviderBalance[]> {
 
 async function fetchSingleProviderBalance(code: string): Promise<ProviderBalance> {
   switch (code) {
+    case "SUNNYCAPCUT": return checkBalance({ code, displayEndpoint: maskedBuyerV2BalanceEndpoint(env.sunnycapcutApiBaseUrl), endpoint: env.sunnycapcutApiKey ? buyerV2BalanceEndpoint(env.sunnycapcutApiBaseUrl, env.sunnycapcutApiKey) : joinUrl(env.sunnycapcutApiBaseUrl, "/api/v2/telegram-buyer/balance"), missingMessage: env.sunnycapcutApiKey ? undefined : "Thiếu SUNNYCAPCUT_API_KEY", name: "Sunnycapcut" });
     case "SUMISTORE": return checkBalance({ code, endpoint: joinUrl(env.sumistoreApiBaseUrl, "/api/tele-balance"), init: env.sumistoreApiId ? { headers: { "X-Tele-API-ID": env.sumistoreApiId } } : undefined, missingMessage: env.sumistoreApiId ? undefined : "Thiếu SUMISTORE_API_ID", name: "Sumistore" });
     case "HATDE": return checkBalance({ code, endpoint: joinUrl(env.hatdeApiBaseUrl, "/balance"), init: env.hatdeApiKey ? { headers: { "X-API-Key": env.hatdeApiKey } } : undefined, missingMessage: env.hatdeApiKey ? undefined : "Thiếu HATDE_API_KEY", name: "HatDeShop" });
     case "CANBOSO": return checkBalance({ code, displayEndpoint: maskedBuyerV2BalanceEndpoint(env.canbosoApiBaseUrl), endpoint: env.canbosoApiKey ? buyerV2BalanceEndpoint(env.canbosoApiBaseUrl, env.canbosoApiKey) : joinUrl(env.canbosoApiBaseUrl, "/api/v2/telegram-buyer/balance"), missingMessage: env.canbosoApiKey ? undefined : "Thiếu CANBOSO_API_KEY", name: "Bảo Thắng" });

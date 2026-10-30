@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -12,11 +12,13 @@ import { isProviderDisconnected } from "@/lib/product-providers/disconnected";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 const SYNC_TIMEOUT_MS = 25_000;
 type SyncStats = { errors: number } | { products_synced: number };
 const SYNC_SCRIPTS: Record<string, string> = {
   CANBOSO: "sync-canboso.mjs",
+  SUNNYCAPCUT: "sync-sunnycapcut.mjs",
 };
 
 export async function GET(request: Request) {
@@ -87,6 +89,7 @@ function startProviderSync({
   scriptName: string;
   supportsSyncStatus: boolean;
 }) {
+  return new Promise<void>((resolve) => {
   const scriptPath = path.join(process.cwd(), "scripts", scriptName);
   const child = execFile(process.execPath, [scriptPath], {
     cwd: process.cwd(),
@@ -126,10 +129,11 @@ function startProviderSync({
       });
     })().catch((syncError) => {
       console.error("Could not finalize provider sync", syncError);
-    });
+    }).finally(resolve);
   });
 
   child.unref();
+  });
 }
 
 export async function POST(request: Request) {
@@ -178,6 +182,6 @@ export async function POST(request: Request) {
     entityId: provider.id, metadata: { providerCode },
   });
 
-  startProviderSync({ providerCode, providerId: provider.id, scriptName, supportsSyncStatus });
+  after(() => startProviderSync({ providerCode, providerId: provider.id, scriptName, supportsSyncStatus }));
   return NextResponse.json({ ok: true, queued: true, message: "Đã bắt đầu đồng bộ kho" }, { status: 202 });
 }

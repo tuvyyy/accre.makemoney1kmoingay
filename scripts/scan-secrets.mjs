@@ -44,7 +44,7 @@ const TEXT_EXTENSIONS = new Set([
   ".xml",
 ]);
 const rules = [
-  { name: "public secret env", pattern: /NEXT_PUBLIC_(?:SUPABASE_SERVICE_ROLE_KEY|DATABASE_URL|PAYOS_API_KEY|PAYOS_CHECKSUM_KEY|SUMISTORE_API_ID|GPT_GIA_RE_API_KEY|HIT_MEOW_API_KEY|LEHAI_PREMIUM_API_KEY|VIOTP_API_TOKEN|ADMIN_ACTION_SECRET|CRON_SECRET|JWT_SECRET|DELIVERY_ENCRYPTION_KEY_V1)/g },
+  { name: "public secret env", pattern: /NEXT_PUBLIC_(?:SUPABASE_SERVICE_ROLE_KEY|DATABASE_URL|PAYOS_API_KEY|PAYOS_CHECKSUM_KEY|SUMISTORE_API_ID|GPT_GIA_RE_API_KEY|HIT_MEOW_API_KEY|SUNNYCAPCUT_API_KEY|LEHAI_PREMIUM_API_KEY|VIOTP_API_TOKEN|ADMIN_ACTION_SECRET|CRON_SECRET|JWT_SECRET|DELIVERY_ENCRYPTION_KEY_V1)/g },
   { name: "Supabase/JWT token", pattern: /eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}/g },
   { name: "Supabase secret key", pattern: /\bsb_(?:secret|service_role)_[A-Za-z0-9_-]{20,}\b/g },
   { name: "provider API key", pattern: /\b(?:tgb|tsk)_[A-Za-z0-9]{20,}\b/g },

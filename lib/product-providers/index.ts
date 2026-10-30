@@ -1,5 +1,6 @@
 import { canbosoProvider } from "@/lib/product-providers/canboso-provider";
 import { manualProvider } from "@/lib/product-providers/manual-provider";
+import { sunnycapcutProvider } from "@/lib/product-providers/sunnycapcut-provider";
 import { isProviderDisconnected } from "@/lib/product-providers/disconnected";
 import type { ProductProviderAdapter } from "@/lib/product-providers/types";
 
@@ -17,6 +18,7 @@ export function getProductProviderAdapter(
     return canbosoProvider;
   }
 
+  if (normalized === "SUNNYCAPCUT") return sunnycapcutProvider;
   throw new Error(`Không hỗ trợ provider ${providerCode}`);
 }
 

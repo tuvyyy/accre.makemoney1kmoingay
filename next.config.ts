@@ -6,6 +6,12 @@ const distDir = isVercel ? undefined : (process.env.NEXT_DIST_DIR?.trim() || und
 const nextConfig: NextConfig = {
   ...(distDir ? { distDir } : {}),
   poweredByHeader: false,
+  outputFileTracingIncludes: {
+    "/api/admin/providers": [
+      "./scripts/sync-sunnycapcut.mjs", "./scripts/sync-canboso.mjs",
+      "./scripts/postgres-data-client.mjs", "./scripts/pricing.mjs",
+    ],
+  },
   images: {
     remotePatterns: [
       {

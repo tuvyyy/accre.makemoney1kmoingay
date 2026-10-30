@@ -20,6 +20,8 @@ export const env = {
   hatdeApiBaseUrl:
     process.env.HATDE_API_BASE_URL ?? "https://hatdeshop.store/openapi/v1",
   canbosoApiKey: process.env.CANBOSO_API_KEY ?? "",
+  sunnycapcutApiKey: process.env.SUNNYCAPCUT_API_KEY ?? "",
+  sunnycapcutApiBaseUrl: process.env.SUNNYCAPCUT_API_BASE_URL ?? "https://canboso.com",
   canbosoApiBaseUrl: process.env.CANBOSO_API_BASE_URL ?? "https://canboso.com",
   gptGiaReApiKey: process.env.GPT_GIA_RE_API_KEY ?? "",
   gptGiaReApiBaseUrl:
