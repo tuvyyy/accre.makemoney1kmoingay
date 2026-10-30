@@ -159,7 +159,7 @@ export function AdminOtpSheet({ initial, localPreview = false }: { initial: OtpS
         value={accountDrafts[a.id]?.[field] ?? secrets[a.id]?.[field] ?? ""}
         placeholder={configured ? "••••••••" : "Chưa có"} onChange={e => editAccount(a, { [field]: e.target.value })} />
       <button type="button" title={visible[key] ? `Ẩn ${label}` : `Xem ${label}`} aria-label={visible[key] ? `Ẩn ${label}` : `Xem ${label}`} disabled={!!busy} onClick={() => { void reveal(a, field); }}>
-        {visible[key] ? <EyeOff size={13} /> : <Eye size={13} />}
+        {visible[key] ? <EyeOff size={16} /> : <Eye size={16} />}
       </button>
     </div>;
   }
@@ -173,10 +173,10 @@ export function AdminOtpSheet({ initial, localPreview = false }: { initial: OtpS
       return <div className={styles.credentialLine} key={field}>
         <button type="button" className={`${styles.copyLine} ${copied?.key === key ? styles.copied : ""}`} aria-label={`Sao chép ${label} acc ${index + 1}`} title={`Bấm để sao chép ${label}`} disabled={!!busy || !configured} onClick={() => { void copyAccount(a, field); }}>
           <span className={styles.credentialLabel}>{label}</span><span className={styles.credentialValue}>{value}</span>
-          {copied?.key === key ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+          {copied?.key === key ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
         </button>
         {field !== "email" && <button type="button" className={styles.viewSecret} disabled={!!busy || !configured} title={visible[key] ? `Ẩn ${label}` : `Xem ${label}`} aria-label={`${visible[key] ? "Ẩn" : "Xem"} ${label} acc ${index + 1}`} onClick={() => { void reveal(a, field); }}>
-          {visible[key] ? <EyeOff size={12} /> : <Eye size={12} />}
+          {visible[key] ? <EyeOff size={16} /> : <Eye size={16} />}
         </button>}
       </div>;
     };
@@ -191,12 +191,12 @@ export function AdminOtpSheet({ initial, localPreview = false }: { initial: OtpS
           </> : <>{copyLine("email", "Email")}{copyLine("password", "Pass")}{copyLine("totp", "2FA")}</>}
         </div>
         {editing && <div className={styles.rowActions}>
-          <button disabled={!!busy || !dirty} className={styles.save} onClick={() => { void saveAccount(a); }}><Save size={12} />{busy === `account-${a.id}` ? "Đang lưu…" : "Lưu acc"}</button>
-          <button disabled={!!busy} onClick={() => discardAccount(a.id)} aria-label={`Hủy sửa acc ${index + 1}`}><X size={12} /></button>
+          <button disabled={!!busy || !dirty} className={styles.save} onClick={() => { void saveAccount(a); }}><Save size={16} />{busy === `account-${a.id}` ? "Đang lưu…" : "Lưu acc"}</button>
+          <button disabled={!!busy} onClick={() => discardAccount(a.id)} aria-label={`Hủy sửa acc ${index + 1}`}><X size={16} /></button>
         </div>}
         {!temporary(a.id) && <div className={styles.accountTools}>
-          <button type="button" disabled={!!busy} onClick={() => addGrant(a.id)} aria-label="Thêm dòng khách"><Plus size={13} />Thêm khách</button>
-          <button type="button" title="Sửa tài khoản" aria-label={`Sửa tài khoản acc ${index + 1}`} disabled={!!busy || !!editing} onClick={() => setEditingAccounts(prev => ({ ...prev, [a.id]: true }))}><Pencil size={13} />Chỉnh sửa</button>
+          <button type="button" disabled={!!busy} onClick={() => addGrant(a.id)} aria-label="Thêm dòng khách"><Plus size={16} />Thêm khách</button>
+          <button type="button" title="Sửa tài khoản" aria-label={`Sửa tài khoản acc ${index + 1}`} disabled={!!busy || !!editing} onClick={() => setEditingAccounts(prev => ({ ...prev, [a.id]: true }))}><Pencil size={16} />Chỉnh sửa</button>
         </div>}
       </td>
     </>;
@@ -220,11 +220,11 @@ export function AdminOtpSheet({ initial, localPreview = false }: { initial: OtpS
             const label = customer?.name || customer?.phone || customer?.email || "Khách";
             setError("");
             setDeleteTarget({ id, accountId: a.id, email: a.email, customer: customer?.phone && customer.phone !== label ? `${label} · ${customer.phone}` : label });
-          }}><Trash2 size={13} aria-hidden="true" /></button>}
+          }}><Trash2 size={16} aria-hidden="true" /></button>}
       </div>
         {dirty && <div className={styles.rowActions}>
           <button className={styles.save} disabled={!!busy || !d.customerId} onClick={() => { void saveGrant(id, a.id); }}>{busy === `grant-${id}` ? "Đang lưu…" : "Lưu"}</button>
-          <button disabled={!!busy} onClick={() => discardGrant(id, a.id)} aria-label={`Hủy sửa dòng ${id}`}><X size={12} /></button>
+          <button disabled={!!busy} onClick={() => discardGrant(id, a.id)} aria-label={`Hủy sửa dòng ${id}`}><X size={16} /></button>
         </div>}
       </td>
       <td><input aria-label={`Ngày bắt đầu dòng ${id}`} type="date" value={d.startsOn} onChange={e => update({ startsOn: e.target.value })} /></td>
@@ -245,9 +245,9 @@ export function AdminOtpSheet({ initial, localPreview = false }: { initial: OtpS
       {unsaved > 0 && <span className={styles.unsaved}>{unsaved} dòng chưa lưu</span>}
     </div>
     <div className={styles.toolbar}>
-      <label className={styles.search}><Search size={15} /><input aria-label="Tìm trong bảng 2FA" placeholder="Tìm email, tên khách, SĐT…" value={query} onChange={e => setQuery(e.target.value)} /></label>
+      <label className={styles.search}><Search size={18} /><input aria-label="Tìm trong bảng 2FA" placeholder="Tìm email, tên khách, SĐT…" value={query} onChange={e => setQuery(e.target.value)} /></label>
       <select aria-label="Lọc hạn sử dụng" value={filter} onChange={e => setFilter(e.target.value)}><option value="all">Tất cả hạn dùng</option><option value="soon">Còn 1–3 ngày</option><option value="expired">Đã hết hạn</option></select>
-      <button disabled={!!busy} onClick={() => { void run("refresh", async () => { const result = await request(); setData(result.data); setNow(result.data.now); }); }}><RefreshCw size={14} />Tải lại</button>
+      <button disabled={!!busy} onClick={() => { void run("refresh", async () => { const result = await request(); setData(result.data); setNow(result.data.now); }); }}><RefreshCw size={16} />Tải lại</button>
       <span className={styles.hint}>Bấm từng dòng để sao chép</span>
     </div>
     {error && <p role="alert" className={styles.error}>{error}</p>}
@@ -255,7 +255,7 @@ export function AdminOtpSheet({ initial, localPreview = false }: { initial: OtpS
     <span role="status" aria-live="polite" className="sr-only">{copied ? `Đã sao chép ${copied.label}` : ""}</span>
     <div className={styles.tableWrap} tabIndex={0} aria-label="Bảng quản lý 2FA, cuộn ngang để xem các cột">
       <table className={styles.table}>
-        <colgroup>{[44, 340, 230, 130, 130, 80, 100].map((width, i) => <col key={i} style={{ width }} />)}</colgroup>
+        <colgroup>{[44, 380, 250, 150, 150, 95, 115].map((width, i) => <col key={i} style={{ width }} />)}</colgroup>
         <thead><tr>{["TT", "Tài Khoản", "Khách", "Ngày bắt đầu", "Ngày hết hạn", "Đã dùng", "Còn lại"].map((label, i) => <th key={label} className={i === 0 ? styles.number : i === 1 ? styles.account : ""}>{label}</th>)}</tr></thead>
         {shown.map((a, index) => {
           const rows = [...data.grants.filter(g => g.account_id === a.id).map(g => ({ id: g.id, stored: g })), ...(newGrants[a.id] || []).map(id => ({ id, stored: undefined }))];
@@ -268,7 +268,7 @@ export function AdminOtpSheet({ initial, localPreview = false }: { initial: OtpS
         {!shown.length && <tbody><tr><td colSpan={7} className={styles.empty}>Không có dòng phù hợp. Thêm hàng acc để bắt đầu.</td></tr></tbody>}
       </table>
     </div>
-    <div className={styles.bottom}><button onClick={addAccount} disabled={!!busy}><Plus size={14} />Thêm hàng acc</button><span>Ngày giờ theo Việt Nam · Mỗi dòng khách là một lượt cấp acc thực tế.</span></div>
+    <div className={styles.bottom}><button onClick={addAccount} disabled={!!busy}><Plus size={16} />Thêm hàng acc</button><span>Ngày giờ theo Việt Nam · Mỗi dòng khách là một lượt cấp acc thực tế.</span></div>
     <dialog ref={deleteDialog} className={styles.deleteDialog} aria-labelledby="otp-sheet-delete-title" aria-describedby="otp-sheet-delete-description"
       onCancel={event => { if (busy) event.preventDefault(); else setDeleteTarget(null); }}>
       <div className={styles.deleteDialogContent}>
