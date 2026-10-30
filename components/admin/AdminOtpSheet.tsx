@@ -21,7 +21,6 @@ export function AdminOtpSheet({ initial, localPreview: _localPreview = false }: 
   const [now, setNow] = useState(initial.now);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
-  const [accountStatus, setAccountStatus] = useState("ACTIVE");
   const [accountDrafts, setAccountDrafts] = useState<Record<string, AccountDraft>>({});
   const [grantDrafts, setGrantDrafts] = useState<Record<string, GrantDraft>>({});
   const [newAccounts, setNewAccounts] = useState<string[]>([]);
@@ -63,7 +62,7 @@ export function AdminOtpSheet({ initial, localPreview: _localPreview = false }: 
   function addAccount() {
     const id = `new-${crypto.randomUUID()}`, today = sheetDate(new Date(now).toISOString());
     setAccountDrafts(prev => ({ ...prev, [id]: { email: "", accountType: "ACC SHARE", recordedOn: today, purchasedOn: today } }));
-    setNewAccounts(prev => [...prev, id]); setQuery(""); setFilter("all"); setAccountStatus("ACTIVE");
+    setNewAccounts(prev => [...prev, id]); setQuery(""); setFilter("all");
   }
   function addGrant(accountId: string) {
     const id = `new-${crypto.randomUUID()}`;
@@ -141,7 +140,7 @@ export function AdminOtpSheet({ initial, localPreview: _localPreview = false }: 
   const accounts: OtpSheetAccount[] = [...data.accounts, ...newAccounts.map(id => ({ id, email: "", status: "ACTIVE" as const, account_type: "ACC SHARE", recorded_on: "", purchased_on: null, password_configured: false, totp_configured: false }))];
   const shown = accounts.filter(a => {
     if (temporary(a.id)) return true;
-    if (accountStatus !== "ALL" && a.status !== accountStatus) return false;
+    if (a.status !== "ACTIVE") return false;
     const grants = data.grants.filter(g => g.account_id === a.id);
     const people = grants.map(g => data.customers.find(c => c.id === g.customer_id)).flatMap(c => c ? [c.name, c.phone, c.email] : []).join(" ");
     if (!`${a.email} ${a.account_type} ${people}`.toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi"))) return false;
@@ -213,9 +212,6 @@ export function AdminOtpSheet({ initial, localPreview: _localPreview = false }: 
     return <>
       <td rowSpan={rowSpan} className={styles.number}>{index + 1}</td>
       <td rowSpan={rowSpan} className={styles.account}>
-        {!temporary(a.id) && <span className={`${styles.accountStatus} ${a.status === "ACTIVE" ? styles.active : a.status === "DISABLED" ? styles.paused : styles.expired}`}>
-          {a.status === "ACTIVE" ? "Đang hoạt động" : a.status === "DISABLED" ? "Tạm dừng" : "Die / Lỗi"}
-        </span>}
         <div className={styles.credentials}>
           {editing ? <>
             <div className={styles.credentialEditRow}><span className={styles.credentialLabel}>Email</span><input autoFocus aria-label={`Email acc ${index + 1}`} type="email" value={d.email} placeholder="email@..." onChange={e => editAccount(a, { email: e.target.value })} /></div>
@@ -272,7 +268,7 @@ export function AdminOtpSheet({ initial, localPreview: _localPreview = false }: 
     <AdminOtpTabs
       actions={
         <button
-          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-emerald-800 transition disabled:opacity-50 cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-sm font-semibold text-white shadow-2xs hover:bg-emerald-800 transition disabled:opacity-50 cursor-pointer"
           onClick={addAccount}
           disabled={!!busy}
         >
@@ -283,7 +279,6 @@ export function AdminOtpSheet({ initial, localPreview: _localPreview = false }: 
     />
     <div className={styles.toolbar}>
       <label className={styles.search}><Search size={16} /><input aria-label="Tìm trong bảng 2FA" placeholder="Tìm email, tên khách, SĐT…" value={query} onChange={e => setQuery(e.target.value)} /></label>
-      <select aria-label="Lọc trạng thái tài khoản" value={accountStatus} onChange={e => setAccountStatus(e.target.value)}><option value="ACTIVE">Đang hoạt động</option><option value="DISABLED">Tạm dừng</option><option value="DEAD">Die / Lỗi</option><option value="ALL">Tất cả trạng thái</option></select>
       <select aria-label="Lọc hạn sử dụng" value={filter} onChange={e => setFilter(e.target.value)}><option value="all">Tất cả hạn dùng</option><option value="soon">Còn 1–3 ngày</option><option value="expired">Đã hết hạn</option></select>
       <button disabled={!!busy} onClick={() => { void run("refresh", async () => { const result = await request(); setData(result.data); setNow(result.data.now); }); }}><RefreshCw size={14} />Tải lại</button>
       <div className={styles.toolbarStats}>
@@ -309,10 +304,10 @@ export function AdminOtpSheet({ initial, localPreview: _localPreview = false }: 
               : <tr>{accountCells(a, 1, index)}<td colSpan={5} className={styles.emptyCustomer}>{temporary(a.id) ? "Lưu acc trước, rồi bấm Thêm khách để thêm dòng." : "Chưa gắn khách. Bấm Thêm khách bên dưới tài khoản để thêm dòng."}</td></tr>}
           </tbody>;
         })}
-        {!shown.length && <tbody><tr><td colSpan={7} className={styles.empty}>Không có tài khoản phù hợp với bộ lọc. Thử chọn trạng thái hoặc hạn dùng khác.</td></tr></tbody>}
+        {!shown.length && <tbody><tr><td colSpan={7} className={styles.empty}>Không có tài khoản đang hoạt động phù hợp. Thử đổi từ khóa hoặc bộ lọc hạn dùng.</td></tr></tbody>}
       </table>
     </div>
-    <div className={styles.bottom}><button onClick={addAccount} disabled={!!busy}><Plus size={16} />Thêm hàng acc</button><span>Ngày giờ theo Việt Nam · Mỗi dòng khách là một lượt cấp acc thực tế.</span></div>
+    <div className={styles.bottom}><button onClick={addAccount} disabled={!!busy}><Plus size={16} />Thêm hàng acc</button></div>
     <dialog ref={deleteDialog} className={styles.deleteDialog} aria-labelledby="otp-sheet-delete-title" aria-describedby="otp-sheet-delete-description"
       onCancel={event => { if (busy) event.preventDefault(); else setDeleteTarget(null); }}>
       <div className={styles.deleteDialogContent}>

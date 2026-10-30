@@ -22,29 +22,18 @@ try {
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
   const errors = []; page.on("pageerror", error => errors.push(error.message));
   await page.goto(`${state.appUrl}/admin/otp`, { waitUntil: "networkidle", timeout: 120000 });
-  const filter = page.getByLabel("Lọc trạng thái tài khoản");
   const group = id => page.locator(`tbody[data-account-id="${id}"]`);
-  assert.equal(await filter.inputValue(), "ACTIVE");
+  assert.equal(await page.getByLabel("Lọc trạng thái tài khoản").count(), 0);
   assert.equal(await group(disabled.id).count(), 0);
-  await group(account.id).getByText("Đang hoạt động", { exact: true }).waitFor();
-
-  await filter.selectOption("DISABLED");
-  await group(disabled.id).getByText("Tạm dừng", { exact: true }).waitFor();
-  assert.equal(await group(disabled.id).getByRole("button", { name: "Thêm dòng khách" }).isDisabled(), true);
-  await filter.selectOption("ALL");
-  assert.equal(await group(account.id).count(), 1);
-  assert.equal(await group(disabled.id).count(), 1);
+  await group(account.id).waitFor();
+  assert.equal(await group(account.id).getByText("Đang hoạt động", { exact: true }).count(), 0);
 
   // A change made elsewhere must replace the old status when the sheet regains focus.
-  await filter.selectOption("ACTIVE");
   await sql`update otp.accounts set status='DISABLED' where id=${account.id}`;
   const refresh = page.waitForResponse(r => r.url() === endpoint && r.request().method() === "GET");
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await refresh;
   await group(account.id).waitFor({ state: "detached" });
-  await filter.selectOption("DISABLED");
-  await group(account.id).getByText("Tạm dừng", { exact: true }).waitFor();
-  assert.equal(await group(account.id).getByRole("button", { name: "Thêm dòng khách" }).isDisabled(), true);
 
   const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit" });
   const denied = await fetch(endpoint, { method: "POST", headers: { origin: state.appUrl, "content-type": "application/json" }, body: JSON.stringify({ action: "SAVE_GRANT", accountId: account.id, customerId: state.customers["a@preview.invalid"], startsOn: date.format(new Date()), endsOn: date.format(new Date(Date.now() + 86400000)) }) });
@@ -54,13 +43,14 @@ try {
   await sql`update otp.accounts set status='DEAD' where id=${account.id}`;
   await page.getByRole("button", { name: "Tải lại", exact: true }).click();
   await group(account.id).waitFor({ state: "detached" });
-  await filter.selectOption("DEAD");
-  await group(account.id).getByText("Die / Lỗi", { exact: true }).waitFor();
   await page.getByLabel("Tìm trong bảng 2FA").fill(email);
-  assert.equal(await page.locator("tbody[data-account-id]").count(), 1);
+  assert.equal(await page.locator("tbody[data-account-id]").count(), 0);
+
+  await sql`update otp.accounts set status='ACTIVE' where id=${account.id}`;
+  await page.getByRole("button", { name: "Tải lại", exact: true }).click();
+  await group(account.id).waitFor();
 
   // Background refresh must not discard or hide a row with unsaved edits.
-  await filter.selectOption("ALL");
   await group(account.id).getByRole("button", { name: /^Sửa tài khoản acc/ }).click();
   await group(account.id).getByLabel(/^Email acc/).fill(`draft-${email}`);
   await page.evaluate(() => { window.__sheetBackgroundReads = 0; const original = window.fetch; window.fetch = (...args) => { if (args[0] === "/api/admin/otp/sheet") window.__sheetBackgroundReads++; return original(...args); }; });
@@ -71,7 +61,7 @@ try {
   await mkdir("artifacts/otp-sheet-preview", { recursive: true });
   await page.screenshot({ path: "artifacts/otp-sheet-preview/account-status-filter.png", fullPage: true });
   assert.deepEqual(errors, []);
-  console.log("PASS: API includes stored account status; default hides paused/dead accounts; status filters, labels and disabled controls work; focus refresh reflects changes; server rejects paused assignments; drafts survive background refresh.");
+  console.log("PASS: API includes stored account status; sheet hides paused/dead accounts without redundant status labels or filters; focus refresh reflects changes; server rejects paused assignments; drafts survive background refresh.");
 } finally {
   await browser.close();
   await sql.end({ timeout: 1 });

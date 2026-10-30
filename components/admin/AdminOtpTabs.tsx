@@ -43,7 +43,7 @@ export function AdminOtpTabs({ actions }: { actions?: ReactNode }) {
                 }
               }}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition cursor-pointer",
+                "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold whitespace-nowrap transition cursor-pointer",
                 active
                   ? "bg-white text-slate-900 shadow-2xs"
                   : "text-slate-600 hover:text-slate-900 hover:bg-white/60",
@@ -52,7 +52,7 @@ export function AdminOtpTabs({ actions }: { actions?: ReactNode }) {
             >
               <Icon
                 className={cn(
-                  "h-3.5 w-3.5",
+                  "h-4 w-4",
                   isNavigating
                     ? "animate-spin text-emerald-600"
                     : active
@@ -72,10 +72,10 @@ export function AdminOtpTabs({ actions }: { actions?: ReactNode }) {
           href="/otp"
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition shadow-2xs cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition shadow-2xs cursor-pointer"
         >
           <span>Trang khách</span>
-          <ExternalLink className="h-3.5 w-3.5 text-slate-400" />
+          <ExternalLink className="h-4 w-4 text-slate-400" />
         </Link>
       </div>
     </div>

@@ -9,7 +9,7 @@ Chạy Docker Desktop rồi `npm run otp:local`. Mở
 - Cột **Tài Khoản** gộp Email, Pass, 2FA thành ba dòng. Bấm từng dòng để sao chép riêng. Mỗi tài khoản có hai nút chức năng **Thêm khách** và **Chỉnh sửa** bên dưới.
 - Chỉnh trực tiếp khách/ngày, dùng Tab để chuyển ô. Mỗi dòng lưu riêng; các dòng đang sửa khác được giữ lại.
 - Bảng chỉ có TT, Tài Khoản, Khách, Ngày bắt đầu, Ngày hết hạn, Đã dùng, Còn lại. Nút lưu chỉ hiện trong ô đang sửa, không có cột Lưu riêng.
-- Mặc định chỉ hiện tài khoản `ACTIVE`. Dùng bộ lọc trạng thái để xem acc tạm dừng, Die hoặc tất cả; nhãn trạng thái nằm trong ô tài khoản. Acc không hoạt động không thêm khách/chỉnh hạn được. Bảng đọc lại trạng thái khi quay về tab và mỗi 30 giây, trừ lúc đang thao tác hoặc có dòng chưa lưu.
+- Bảng chỉ hiện tài khoản `ACTIVE`; quản lý acc tạm dừng/Die ở tab Tài khoản. Bảng đọc lại trạng thái khi quay về tab và mỗi 30 giây, trừ lúc đang thao tác hoặc có dòng chưa lưu.
 - Đã dùng/Còn lại tính tự động. Hết hạn tính đến cuối ngày đã chọn theo giờ Việt Nam.
 - Dòng khách cập nhật trực tiếp `private.otp_access_grants`: trang OTP dùng cùng khách, acc và hạn; chưa tới ngày bắt đầu thì chưa lấy được mã.
 - Pass và 2FA được che mặc định. Bấm biểu tượng mắt để xem; để trống khi sửa sẽ giữ bí mật đã lưu. Không lưu credential trong localStorage.
