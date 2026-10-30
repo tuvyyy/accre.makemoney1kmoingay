@@ -1,0 +1,96 @@
+.sheet { color: #253329; font-size: 13px; }
+.heading { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin: 22px 0 18px; }
+.eyebrow { color: #63816d; font-size: 10px; font-weight: 700; letter-spacing: .14em; }
+.heading h2 { margin: 6px 0; font-size: 25px; font-weight: 700; letter-spacing: -.6px; }
+.heading p { margin: 0; font-size: 12px; color: #738077; }
+.sheet button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; }
+.sheet button:disabled { cursor: not-allowed; opacity: .45; }
+.add { flex-shrink: 0; border: 1px solid #28794a; border-radius: 8px; padding: 10px 15px; background: #28794a; color: #fff; font-size: 12px; font-weight: 600; }
+.add:hover { background: #1d663c; }
+.summary { display: flex; flex-wrap: wrap; align-items: center; gap: 25px; margin-bottom: 18px; color: #728077; font-size: 12px; }
+.summary strong { margin-right: 4px; color: #263f2f; font-size: 18px; }
+.summary .soon strong { color: #a16b13; }
+.summary .unsaved { margin-left: auto; color: #a16b13; font-size: 11px; }
+.toolbar { display: flex; align-items: center; gap: 10px; border: 1px solid #d8e0d9; border-bottom: 0; border-radius: 10px 10px 0 0; padding: 12px; background: #fff; }
+.search { display: flex; align-items: center; gap: 8px; width: 310px; max-width: 100%; border: 1px solid #dce3dd; border-radius: 6px; padding: 7px 10px; color: #7c8b80; }
+.search input { width: 100%; min-width: 0; border: 0; outline: 0; color: #35483b; background: transparent; font-size: 12px; }
+.toolbar > select, .toolbar > button { border: 1px solid #dce3dd; border-radius: 6px; padding: 7px 10px; color: #4d6153; background: #fff; font-size: 11px; }
+.hint { margin-left: auto; color: #91a095; font-size: 10px; }
+.tableWrap { width: 100%; max-height: max(380px, calc(100dvh - 345px)); overflow: auto; border: 1px solid #ccd7cf; background: #fff; outline-color: #37915a; }
+.table { width: 100%; min-width: 1055px; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 11px; }
+.table th { position: sticky; top: 0; z-index: 5; height: 37px; padding: 8px; background: #152c29; color: #f4f8f2; text-align: center; font-size: 11px; font-weight: 600; border-right: 1px solid #30433f; border-bottom: 2px solid #87ae82; white-space: nowrap; }
+.table td { padding: 5px 6px; background: #fcfaf2; border-right: 1px solid #dce1d4; border-bottom: 1px solid #e4e6dc; vertical-align: top; }
+.table tbody:nth-of-type(even) td { background: #f5f7ee; }
+.table tbody:not(:last-child) tr:last-child td { border-bottom-color: #a4b6a8; }
+.table .number { position: sticky; left: 0; width: 44px; z-index: 3; background: #edf2e9; text-align: center; color: #758a79; font-variant-numeric: tabular-nums; padding-top: 14px; }
+.table .account { position: sticky; left: 44px; z-index: 3; background: #f0f4eb; border-right: 2px solid #bdd1bc; }
+.table thead .number, .table thead .account { z-index: 7; color: #f4f8f2; background: #152c29; padding-top: 8px; }
+.table input, .table select { display: block; width: 100%; min-width: 0; height: 31px; padding: 4px 6px; border: 1px solid transparent; border-radius: 3px; background: transparent; outline: none; color: #304437; font: inherit; }
+.table input:hover, .table select:hover { border-color: #d1dcce; background: #fffdf5; }
+.table input:focus, .table select:focus { border-color: #4c9a66; box-shadow: 0 0 0 2px #4c9a6620; background: #fff; }
+.table input[type="date"] { font-size: 10px; padding-inline: 2px; color-scheme: light; }
+.table select { cursor: pointer; padding-inline: 2px; }
+.table option { background: #fff; }
+.secretCell { display: flex; align-items: center; }
+.credentials { display: grid; gap: 2px; }
+.credentialLine { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.table .copyLine { display: flex; flex: 1; min-width: 0; gap: 7px; justify-content: flex-start; padding: 4px 6px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: #36513e; text-align: left; }
+.table .copyLine:hover { border-color: #d2dfcb; background: #fffdf5; }
+.copyLine > svg { flex-shrink: 0; color: #8a9a83; }
+.table .copyLine.copied { color: #28794a; background: #e0eed9; }
+.credentialLabel { flex: 0 0 34px; color: #8b9b84; font-size: 9px; font-weight: 600; }
+.credentialValue { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: Consolas, monospace; font-size: 11px; }
+.viewSecret { flex: 0 0 23px; height: 24px; padding: 4px; border: 0; border-radius: 4px; background: transparent; color: #879a7f; }
+.viewSecret:hover { background: #e3eedc; }
+.credentialEditRow { display: flex; align-items: center; gap: 7px; padding-inline: 6px; }
+.credentialEditRow > input, .credentialEditRow .secretCell { flex: 1; min-width: 0; }
+.accountTools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 6px; padding: 5px 4px 2px; border-top: 1px solid #dce5d5; }
+.accountTools button { min-height: 30px; border: 1px solid #cbd9c5; border-radius: 5px; padding: 5px 8px; background: #f9fbf5; color: #4f7350; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.accountTools button:hover:not(:disabled) { color: #2d6439; border-color: #8cad87; background: #e3eedc; }
+.accountTools button:focus-visible { outline: 2px solid #37915a; outline-offset: 2px; }
+.secretCell input { font-family: Consolas, monospace; font-size: 10px; }
+.secretCell button { flex-shrink: 0; width: 23px; height: 27px; border: 0; background: transparent; color: #829280; }
+.table .days { padding-top: 12px; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.days span { display: inline-block; border-radius: 4px; padding: 3px 6px; font-size: 10px; font-weight: 600; }
+.active { background: #e3eedc; color: #47733d; }
+.soon { background: #fff0c9; color: #9d6915; }
+.expired { background: #f9e1d8; color: #a45237; }
+.upcoming { background: #e3eafa; color: #546a99; }
+.rowActions { display: flex; align-items: center; gap: 4px; min-height: 30px; }
+.rowActions button { border: 0; border-radius: 4px; padding: 5px; background: transparent; color: #7e907d; font-size: 10px; white-space: nowrap; }
+.rowActions .save { background: #28794a; color: white; padding: 5px 8px; }
+.customerCell { display: flex; align-items: center; gap: 3px; }
+.customerCell select { flex: 1; }
+.removeCustomer { flex: 0 0 25px; height: 27px; padding: 4px; border: 0; border-radius: 4px; background: transparent; color: #a0786c; }
+.removeCustomer:hover { background: #fae3dc; color: #ac4939; }
+.table .emptyCustomer { padding: 14px 12px; color: #91a087; font-size: 11px; }
+.table .newGroup td { background: #eef7e8; }
+.table .empty { height: 150px; text-align: center; vertical-align: middle; color: #84947f; }
+.bottom { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid #d8e0d9; border-top: 0; border-radius: 0 0 10px 10px; padding: 10px 12px; background: #fff; }
+.bottom button { border: 0; background: transparent; color: #398050; font-size: 11px; font-weight: 600; }
+.bottom span { color: #8b9b8e; font-size: 10px; }
+.error, .notice { margin: 10px 0; padding: 10px 12px; border-radius: 6px; font-size: 12px; }
+.error { background: #fae9e4; color: #a64e3b; }
+.notice { background: #eaf3e6; color: #42723f; }
+.deleteDialog { width: min(440px, calc(100vw - 32px)); max-height: calc(100dvh - 40px); padding: 0; margin: auto; border: 1px solid #d8e0d9; border-radius: 14px; background: #fff; color: #253329; box-shadow: 0 24px 80px #11241b30; }
+.deleteDialog::backdrop { background: #14241c65; backdrop-filter: blur(2px); }
+.deleteDialogContent { padding: 24px; }
+.deleteIcon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: #fbe9e3; color: #ad513e; }
+.deleteDialog h3 { margin: 16px 0 10px; font-size: 19px; font-weight: 700; }
+.deleteDialog p { font-size: 12px; line-height: 1.8; color: #708076; overflow-wrap: anywhere; }
+.deleteDialog p strong { color: #354c3e; font-weight: 600; }
+.deleteDialogActions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; }
+.deleteDialogActions button { border: 1px solid #d5dfd7; border-radius: 7px; padding: 8px 13px; background: #fff; color: #48604f; font-size: 12px; font-weight: 600; }
+.deleteDialogActions .confirmDelete { border-color: #ad513e; background: #ad513e; color: #fff; }
+@media (max-width: 767px) {
+  .table tbody .account { position: static; }
+  .table thead .account { left: auto; z-index: 5; }
+  .heading { align-items: flex-start; flex-direction: column; gap: 12px; }
+  .heading h2 { font-size: 21px; }
+  .toolbar { flex-wrap: wrap; }
+  .search { width: 100%; }
+  .hint { display: none; }
+  .summary { gap: 14px; }
+  .bottom { align-items: flex-start; flex-direction: column; }
+  .tableWrap { max-height: 65dvh; }
+}

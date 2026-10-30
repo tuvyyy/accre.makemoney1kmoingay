@@ -2,7 +2,7 @@ import type { PortalGrant } from "@/types/otp-portal";
 
 export type CustomerOtpGrant = Pick<PortalGrant,
   "id" | "email" | "label" | "status" | "account_status" | "expires_at"
->;
+> & { assigned_at?: string };
 
 export function grantDisplay(grant: CustomerOtpGrant, now: number) {
   const expires = Date.parse(grant.expires_at);
@@ -17,6 +17,7 @@ export function grantDisplay(grant: CustomerOtpGrant, now: number) {
   if (grant.account_status !== "ACTIVE") return { label: "Tạm ngừng", tone: "muted", deadline } as const;
   if (!Number.isFinite(expires)) return { label: "Chưa có hạn dùng", tone: "muted", deadline } as const;
   if (remaining <= 0) return { label: "Đã hết hạn", tone: "expired", deadline } as const;
+  if (grant.assigned_at && Date.parse(grant.assigned_at) > now) return { label: "Chưa tới ngày sử dụng", tone: "muted", deadline } as const;
   const days = Math.ceil(remaining / 86_400_000);
   return {
     label: remaining < 86_400_000 ? "Còn dưới 1 ngày" : `Còn ${days} ngày`,

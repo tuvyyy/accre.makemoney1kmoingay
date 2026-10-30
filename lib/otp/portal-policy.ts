@@ -15,12 +15,13 @@ export function normalizePhone(raw: string) {
 }
 
 export function grantIsUsable(
-  grant: { status: string; expires_at: string; account_status: string },
+  grant: { status: string; expires_at: string; account_status: string; assigned_at?: string },
   now = Date.now(),
 ) {
   return (
     grant.status === "ACTIVE" &&
     grant.account_status === "ACTIVE" &&
+    (grant.assigned_at === undefined || (Number.isFinite(Date.parse(grant.assigned_at)) && Date.parse(grant.assigned_at) <= now)) &&
     Number.isFinite(Date.parse(grant.expires_at)) &&
     Date.parse(grant.expires_at) > now
   );

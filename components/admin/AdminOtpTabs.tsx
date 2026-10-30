@@ -7,7 +7,8 @@ import { LayoutDashboard, KeyRound, ScrollText, ExternalLink, Users } from "luci
 import { cn } from "@/lib/utils";
 
 const tabs = [
-  { href: "/admin/otp", label: "Tổng quan", icon: LayoutDashboard, exact: true },
+  { href: "/admin/otp", label: "Bảng quản lý", icon: LayoutDashboard, exact: true },
+  { href: "/admin/otp/overview", label: "Tổng quan", icon: LayoutDashboard, exact: true },
   { href: "/admin/otp/accounts", label: "Tài khoản", icon: KeyRound, exact: false },
   { href: "/admin/users", label: "Người dùng", icon: Users, exact: false },
   { href: "/admin/otp/logs", label: "Nhật ký", icon: ScrollText, exact: false },
@@ -36,9 +37,9 @@ export function AdminOtpTabs({ actions }: { actions?: ReactNode }) {
         </div>
 
         <div className="flex items-center gap-1 overflow-x-auto rounded-xl border border-slate-200/80 bg-slate-100/80 p-1">
-          {tabs.map((tab) => {
+          {tabs.map(tab => {
             const Icon = tab.icon;
-            const active = isActive(tab.href, tab.exact);
+            const active = isActive(tab.href, tab.exact) || tab.href === "/admin/otp" && pathname === "/admin/otp/sheet";
             const isNavigating = navigatingHref === tab.href;
             return (
               <Link

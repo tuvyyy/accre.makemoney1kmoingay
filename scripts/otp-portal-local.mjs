@@ -128,6 +128,8 @@ try {
     ),
   );
   await owner.unsafe(await readFile(path.join(root, "supabase/migrations/073_registration_email_verification.sql"), "utf8"));
+  await owner.unsafe(await readFile(path.join(root, "scripts/fixtures/otp-sheet-local.sql"), "utf8"));
+  await owner.unsafe(await readFile(path.join(root, "supabase/migrations/074_otp_management_sheet.sql"), "utf8"));
   // SQL literal contains only locally generated hex, never application secrets.
   await owner.unsafe(
     `create role otp_runtime login inherit password '${runtimePassword}'; grant app_runtime to otp_runtime`,
@@ -187,8 +189,8 @@ try {
     ["b", "only-b", 30],
     ["a", "disabled", 30],
   ]) {
-    await owner`insert into private.otp_access_grants(customer_id,account_id,expires_at)
-      values(${customers[`${customer}@preview.invalid`]},${accounts[`${email}@preview.invalid`]},now()+${days}*interval '1 day')`;
+    await owner`insert into private.otp_access_grants(customer_id,account_id,assigned_at,expires_at)
+      values(${customers[`${customer}@preview.invalid`]},${accounts[`${email}@preview.invalid`]},now()-interval '2 days',now()+${days}*interval '1 day')`;
   }
   const appUrl = `http://127.0.0.1:${port}`;
   await mkdir(stateDir, { recursive: true });
