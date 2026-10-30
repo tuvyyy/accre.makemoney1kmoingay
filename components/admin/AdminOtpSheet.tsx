@@ -16,11 +16,12 @@ const temporary = (id: string) => id.startsWith("new-");
 const accountValues = (a: OtpSheetAccount): AccountDraft => ({ email: a.email, accountType: a.account_type, recordedOn: a.recorded_on, purchasedOn: a.purchased_on || "" });
 const grantValues = (g: OtpSheetGrant): GrantDraft => ({ accountId: g.account_id, customerId: g.customer_id, startsOn: sheetDate(g.assigned_at), endsOn: sheetDate(g.expires_at) });
 
-export function AdminOtpSheet({ initial, localPreview = false }: { initial: OtpSheetData; localPreview?: boolean }) {
+export function AdminOtpSheet({ initial, localPreview: _localPreview = false }: { initial: OtpSheetData; localPreview?: boolean }) {
   const [data, setData] = useState(initial);
   const [now, setNow] = useState(initial.now);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
+  const [accountStatus, setAccountStatus] = useState("ACTIVE");
   const [accountDrafts, setAccountDrafts] = useState<Record<string, AccountDraft>>({});
   const [grantDrafts, setGrantDrafts] = useState<Record<string, GrantDraft>>({});
   const [newAccounts, setNewAccounts] = useState<string[]>([]);
@@ -62,7 +63,7 @@ export function AdminOtpSheet({ initial, localPreview = false }: { initial: OtpS
   function addAccount() {
     const id = `new-${crypto.randomUUID()}`, today = sheetDate(new Date(now).toISOString());
     setAccountDrafts(prev => ({ ...prev, [id]: { email: "", accountType: "ACC SHARE", recordedOn: today, purchasedOn: today } }));
-    setNewAccounts(prev => [...prev, id]); setQuery(""); setFilter("all");
+    setNewAccounts(prev => [...prev, id]); setQuery(""); setFilter("all"); setAccountStatus("ACTIVE");
   }
   function addGrant(accountId: string) {
     const id = `new-${crypto.randomUUID()}`;
@@ -137,9 +138,10 @@ export function AdminOtpSheet({ initial, localPreview = false }: { initial: OtpS
     });
   }
 
-  const accounts = [...data.accounts, ...newAccounts.map(id => ({ id, email: "", account_type: "ACC SHARE", recorded_on: "", purchased_on: null, password_configured: false, totp_configured: false }))];
+  const accounts: OtpSheetAccount[] = [...data.accounts, ...newAccounts.map(id => ({ id, email: "", status: "ACTIVE" as const, account_type: "ACC SHARE", recorded_on: "", purchased_on: null, password_configured: false, totp_configured: false }))];
   const shown = accounts.filter(a => {
     if (temporary(a.id)) return true;
+    if (accountStatus !== "ALL" && a.status !== accountStatus) return false;
     const grants = data.grants.filter(g => g.account_id === a.id);
     const people = grants.map(g => data.customers.find(c => c.id === g.customer_id)).flatMap(c => c ? [c.name, c.phone, c.email] : []).join(" ");
     if (!`${a.email} ${a.account_type} ${people}`.toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi"))) return false;
@@ -148,8 +150,36 @@ export function AdminOtpSheet({ initial, localPreview = false }: { initial: OtpS
       return days && (filter === "expired" ? days.remaining === 0 : !days.upcoming && days.remaining > 0 && days.remaining <= 3);
     });
   });
-  const soon = data.grants.filter(g => { const d = sheetUsage(g.assigned_at, g.expires_at, now); return d && !d.upcoming && d.remaining > 0 && d.remaining <= 3; }).length;
+  const activeAccountIds = new Set(data.accounts.filter(a => a.status === "ACTIVE").map(a => a.id));
+  const soon = data.grants.filter(g => { const d = sheetUsage(g.assigned_at, g.expires_at, now); return activeAccountIds.has(g.account_id) && d && !d.upcoming && d.remaining > 0 && d.remaining <= 3; }).length;
   const unsaved = Object.keys(accountDrafts).length + Object.keys(grantDrafts).length;
+
+  useEffect(() => {
+    if (busy || unsaved) return;
+    let disposed = false;
+    let refreshing = false;
+    const sync = async () => {
+      if (document.visibilityState !== "visible" || refreshing) return;
+      refreshing = true;
+      try {
+        const response = await fetch("/api/admin/otp/sheet", { cache: "no-store" });
+        if (!response.ok) return;
+        const result = await response.json();
+        if (!disposed) { setData(result.data); setNow(result.data.now); }
+      } catch { /* Keep the current sheet when a background read fails. */ }
+      finally { refreshing = false; }
+    };
+    const refresh = () => { void sync(); };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    const timer = window.setInterval(refresh, 30_000);
+    return () => {
+      disposed = true;
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+      window.clearInterval(timer);
+    };
+  }, [busy, unsaved]);
 
   function secretCell(a: OtpSheetAccount, field: SecretField, index: number) {
     const key = `${a.id}-${field}`, label = `${field === "password" ? "Pass" : "2FA"} acc ${index + 1}`;
@@ -183,6 +213,9 @@ export function AdminOtpSheet({ initial, localPreview = false }: { initial: OtpS
     return <>
       <td rowSpan={rowSpan} className={styles.number}>{index + 1}</td>
       <td rowSpan={rowSpan} className={styles.account}>
+        {!temporary(a.id) && <span className={`${styles.accountStatus} ${a.status === "ACTIVE" ? styles.active : a.status === "DISABLED" ? styles.paused : styles.expired}`}>
+          {a.status === "ACTIVE" ? "Đang hoạt động" : a.status === "DISABLED" ? "Tạm dừng" : "Die / Lỗi"}
+        </span>}
         <div className={styles.credentials}>
           {editing ? <>
             <div className={styles.credentialEditRow}><span className={styles.credentialLabel}>Email</span><input autoFocus aria-label={`Email acc ${index + 1}`} type="email" value={d.email} placeholder="email@..." onChange={e => editAccount(a, { email: e.target.value })} /></div>
@@ -195,7 +228,7 @@ export function AdminOtpSheet({ initial, localPreview = false }: { initial: OtpS
           <button disabled={!!busy} onClick={() => discardAccount(a.id)} aria-label={`Hủy sửa acc ${index + 1}`}><X size={16} /></button>
         </div>}
         {!temporary(a.id) && <div className={styles.accountTools}>
-          <button type="button" disabled={!!busy} onClick={() => addGrant(a.id)} aria-label="Thêm dòng khách"><Plus size={16} />Thêm khách</button>
+          <button type="button" disabled={!!busy || a.status !== "ACTIVE"} title={a.status !== "ACTIVE" ? "Chỉ thêm khách vào acc đang hoạt động" : undefined} onClick={() => addGrant(a.id)} aria-label="Thêm dòng khách"><Plus size={16} />Thêm khách</button>
           <button type="button" title="Sửa tài khoản" aria-label={`Sửa tài khoản acc ${index + 1}`} disabled={!!busy || !!editing} onClick={() => setEditingAccounts(prev => ({ ...prev, [a.id]: true }))}><Pencil size={16} />Chỉnh sửa</button>
         </div>}
       </td>
@@ -210,7 +243,7 @@ export function AdminOtpSheet({ initial, localPreview = false }: { initial: OtpS
     const end = stored && !dirty ? stored.expires_at : sheetInstant(d.endsOn, true);
     const days = start && end ? sheetUsage(start, end, now) : null;
     return <>
-      <td><div className={styles.customerCell}><select aria-label={`Khách của ${a.email || "acc mới"} dòng ${id}`} value={d.customerId} onChange={e => update({ customerId: e.target.value })}>
+      <td><div className={styles.customerCell}><select aria-label={`Khách của ${a.email || "acc mới"} dòng ${id}`} value={d.customerId} disabled={a.status !== "ACTIVE"} onChange={e => update({ customerId: e.target.value })}>
         <option value="">Chọn khách…</option>
         {data.customers.map(c => <option key={c.id} value={c.id} disabled={c.approval_status !== "APPROVED" || !c.is_active}>{c.name || c.phone || c.email}{c.phone && c.name !== c.phone ? ` · ${c.phone}` : ""}{c.approval_status !== "APPROVED" ? " (chưa duyệt)" : !c.is_active ? " (đã khóa)" : ""}</option>)}
       </select>
@@ -223,32 +256,43 @@ export function AdminOtpSheet({ initial, localPreview = false }: { initial: OtpS
           }}><Trash2 size={16} aria-hidden="true" /></button>}
       </div>
         {dirty && <div className={styles.rowActions}>
-          <button className={styles.save} disabled={!!busy || !d.customerId} onClick={() => { void saveGrant(id, a.id); }}>{busy === `grant-${id}` ? "Đang lưu…" : "Lưu"}</button>
+          <button className={styles.save} disabled={!!busy || !d.customerId || a.status !== "ACTIVE"} onClick={() => { void saveGrant(id, a.id); }}>{busy === `grant-${id}` ? "Đang lưu…" : "Lưu"}</button>
           <button disabled={!!busy} onClick={() => discardGrant(id, a.id)} aria-label={`Hủy sửa dòng ${id}`}><X size={16} /></button>
         </div>}
       </td>
-      <td><input aria-label={`Ngày bắt đầu dòng ${id}`} type="date" value={d.startsOn} onChange={e => update({ startsOn: e.target.value })} /></td>
-      <td><input aria-label={`Ngày hết hạn dòng ${id}`} type="date" value={d.endsOn} onChange={e => update({ endsOn: e.target.value })} /></td>
+      <td><input aria-label={`Ngày bắt đầu dòng ${id}`} type="date" value={d.startsOn} disabled={a.status !== "ACTIVE"} onChange={e => update({ startsOn: e.target.value })} /></td>
+      <td><input aria-label={`Ngày hết hạn dòng ${id}`} type="date" value={d.endsOn} disabled={a.status !== "ACTIVE"} onChange={e => update({ endsOn: e.target.value })} /></td>
       <td className={styles.days}>{days ? `${days.used} ngày` : "—"}</td>
       <td className={styles.days}><span className={!days ? "" : days.upcoming ? styles.upcoming : days.remaining === 0 ? styles.expired : days.remaining <= 3 ? styles.soon : styles.active}>{days ? days.upcoming ? "Chưa bắt đầu" : `${days.remaining} ngày` : "—"}</span></td>
     </>;
   }
 
   return <div className={styles.sheet}>
-    <AdminOtpTabs />
-    <div className={styles.heading}>
-      <div><div className={styles.eyebrow}>BẢNG QUẢN LÝ 2FA{localPreview ? " · LOCAL" : ""}</div><h2>Tài khoản & khách sử dụng</h2><p>Gắn khách, chỉnh ngày và theo dõi hạn ngay trên từng dòng.</p></div>
-      <button className={styles.add} onClick={addAccount} disabled={!!busy}><Plus size={16} />Thêm hàng acc</button>
-    </div>
-    <div className={styles.summary}>
-      <span><strong>{data.accounts.length}</strong> tài khoản</span><span><strong>{data.grants.length}</strong> lượt cấp khách</span><span className={styles.soon}><strong>{soon}</strong> sắp hết hạn</span>
-      {unsaved > 0 && <span className={styles.unsaved}>{unsaved} dòng chưa lưu</span>}
-    </div>
+    <h2 className="sr-only">Tài khoản & khách sử dụng</h2>
+    <AdminOtpTabs
+      actions={
+        <button
+          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-emerald-800 transition disabled:opacity-50 cursor-pointer"
+          onClick={addAccount}
+          disabled={!!busy}
+        >
+          <Plus size={15} />
+          <span>Thêm hàng acc</span>
+        </button>
+      }
+    />
     <div className={styles.toolbar}>
-      <label className={styles.search}><Search size={18} /><input aria-label="Tìm trong bảng 2FA" placeholder="Tìm email, tên khách, SĐT…" value={query} onChange={e => setQuery(e.target.value)} /></label>
+      <label className={styles.search}><Search size={16} /><input aria-label="Tìm trong bảng 2FA" placeholder="Tìm email, tên khách, SĐT…" value={query} onChange={e => setQuery(e.target.value)} /></label>
+      <select aria-label="Lọc trạng thái tài khoản" value={accountStatus} onChange={e => setAccountStatus(e.target.value)}><option value="ACTIVE">Đang hoạt động</option><option value="DISABLED">Tạm dừng</option><option value="DEAD">Die / Lỗi</option><option value="ALL">Tất cả trạng thái</option></select>
       <select aria-label="Lọc hạn sử dụng" value={filter} onChange={e => setFilter(e.target.value)}><option value="all">Tất cả hạn dùng</option><option value="soon">Còn 1–3 ngày</option><option value="expired">Đã hết hạn</option></select>
-      <button disabled={!!busy} onClick={() => { void run("refresh", async () => { const result = await request(); setData(result.data); setNow(result.data.now); }); }}><RefreshCw size={16} />Tải lại</button>
-      <span className={styles.hint}>Bấm từng dòng để sao chép</span>
+      <button disabled={!!busy} onClick={() => { void run("refresh", async () => { const result = await request(); setData(result.data); setNow(result.data.now); }); }}><RefreshCw size={14} />Tải lại</button>
+      <div className={styles.toolbarStats}>
+        {_localPreview && <span className={styles.soonBadge}>LOCAL</span>}
+        <span><strong>{activeAccountIds.size}</strong> acc</span>
+        <span><strong>{data.grants.length}</strong> lượt cấp</span>
+        {soon > 0 && <span className={styles.soonBadge}><strong>{soon}</strong> sắp hết hạn</span>}
+        {unsaved > 0 && <span className={styles.unsavedBadge}>{unsaved} chưa lưu</span>}
+      </div>
     </div>
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {notice && <p role="status" className={styles.notice}>{notice}</p>}
@@ -265,7 +309,7 @@ export function AdminOtpSheet({ initial, localPreview = false }: { initial: OtpS
               : <tr>{accountCells(a, 1, index)}<td colSpan={5} className={styles.emptyCustomer}>{temporary(a.id) ? "Lưu acc trước, rồi bấm Thêm khách để thêm dòng." : "Chưa gắn khách. Bấm Thêm khách bên dưới tài khoản để thêm dòng."}</td></tr>}
           </tbody>;
         })}
-        {!shown.length && <tbody><tr><td colSpan={7} className={styles.empty}>Không có dòng phù hợp. Thêm hàng acc để bắt đầu.</td></tr></tbody>}
+        {!shown.length && <tbody><tr><td colSpan={7} className={styles.empty}>Không có tài khoản phù hợp với bộ lọc. Thử chọn trạng thái hoặc hạn dùng khác.</td></tr></tbody>}
       </table>
     </div>
     <div className={styles.bottom}><button onClick={addAccount} disabled={!!busy}><Plus size={16} />Thêm hàng acc</button><span>Ngày giờ theo Việt Nam · Mỗi dòng khách là một lượt cấp acc thực tế.</span></div>

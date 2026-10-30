@@ -11,7 +11,12 @@
 .summary strong { margin-right: 4px; color: #263f2f; font-size: 18px; }
 .summary .soon strong { color: #a16b13; }
 .summary .unsaved { margin-left: auto; color: #a16b13; font-size: 13px; }
-.toolbar { display: flex; align-items: center; gap: 10px; border: 1px solid #d8e0d9; border-bottom: 0; border-radius: 10px 10px 0 0; padding: 12px; background: #fff; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border: 1px solid #d8e0d9; border-bottom: 0; border-radius: 10px 10px 0 0; padding: 10px 12px; background: #fff; }
+.toolbarStats { margin-left: auto; display: flex; align-items: center; gap: 14px; font-size: 13px; color: #64756a; }
+.toolbarStats strong { color: #263f2f; font-weight: 700; margin-right: 2px; }
+.soonBadge { background: #fff0c9; color: #8d6016; padding: 2px 8px; border-radius: 9999px; font-size: 12px; font-weight: 600; }
+.soonBadge strong { color: #8d6016; }
+.unsavedBadge { background: #fde8e4; color: #a64e3b; padding: 2px 8px; border-radius: 9999px; font-size: 12px; font-weight: 600; }
 .search { display: flex; align-items: center; gap: 8px; width: 310px; max-width: 100%; border: 1px solid #dce3dd; border-radius: 6px; padding: 7px 10px; color: #7c8b80; }
 .search input { width: 100%; min-width: 0; border: 0; outline: 0; color: #35483b; background: transparent; font-size: 14px; }
 .toolbar > select, .toolbar > button { border: 1px solid #dce3dd; border-radius: 6px; padding: 7px 10px; color: #4d6153; background: #fff; font-size: 13px; }
@@ -53,6 +58,9 @@
 .table .days { padding-top: 12px; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .days span { display: inline-block; border-radius: 4px; padding: 5px 7px; font-size: 13px; font-weight: 600; }
 .active { background: #e3eedc; color: #47733d; }
+.accountStatus { display: inline-block; margin: 2px 6px 5px; padding: 4px 7px; border-radius: 4px; font-size: 12px; font-weight: 600; }
+.paused { background: #fff0c9; color: #8d6016; }
+.table input:disabled, .table select:disabled { color: #879084; cursor: not-allowed; }
 .soon { background: #fff0c9; color: #9d6915; }
 .expired { background: #f9e1d8; color: #a45237; }
 .upcoming { background: #e3eafa; color: #546a99; }
