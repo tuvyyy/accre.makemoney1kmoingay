@@ -42,16 +42,16 @@ export function SourceSelector({
   }
 
   return <details className="group relative min-w-0" ref={detailsRef}>
-    <summary className="flex h-10 w-full cursor-pointer list-none items-center justify-between gap-3 rounded-md border border-slate-300 bg-white px-3 text-sm font-semibold text-ink hover:border-slate-400">
+    <summary className="flex h-9 w-full cursor-pointer list-none items-center justify-between gap-2.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-ink hover:border-slate-400 transition shadow-2xs">
       <span className="truncate">{selected.name}</span>
-      <ChevronDown className="shrink-0 transition group-open:rotate-180" size={16} />
+      <ChevronDown className="shrink-0 text-slate-400 transition group-open:rotate-180" size={14} />
     </summary>
-    <div className="absolute left-0 top-12 z-40 w-[min(320px,calc(100vw-3rem))] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
+    <div className="absolute left-0 top-11 z-40 w-[min(320px,calc(100vw-3rem))] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
       <div className="relative border-b border-slate-200 p-2.5">
-        <Search className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
+        <Search className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
         <input
           autoFocus
-          className="h-9 w-full rounded-md border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm outline-none focus:border-slate-400"
+          className="h-9 w-full rounded-md border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs outline-none focus:border-slate-400"
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Tìm nguồn hàng..."
           value={query}
