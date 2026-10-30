@@ -1,10 +1,13 @@
 "use client";
 
 import {
+  AlertTriangle,
   CalendarDays,
   Check,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Copy,
   Eye,
   LoaderCircle,
@@ -12,6 +15,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  ShieldAlert,
   X,
 } from "lucide-react";
 import Link from "next/link";
@@ -183,47 +187,113 @@ export function AdminOrderTable({
     <>
       {message ? <div aria-live="polite" className={cn("fixed right-5 top-5 z-[170] flex items-center gap-2 rounded-md px-4 py-3 text-sm font-semibold text-white shadow-xl", message.error ? "bg-red-600" : "bg-emerald-600")}>{message.error ? <X size={16} /> : <Check size={16} />}{message.text}</div> : null}
 
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div><p className="text-[11px] font-bold uppercase tracking-[0.14em] text-emerald-700">Vận hành sau bán</p><h1 className="mt-1 text-2xl font-bold text-ink">Trung tâm xử lý đơn</h1><p className="mt-1 text-sm text-slate-500">Chỉ ra vấn đề, nguyên nhân và đúng thao tác admin cần làm tiếp theo.</p></div>
-        <div className="flex flex-wrap items-center gap-2"><span className="rounded-md bg-amber-50 px-3 py-2 text-sm font-bold text-amber-800">{result.counts.attention} cần xử lý</span><span className="rounded-md bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700">Hôm nay {formatCurrency(result.counts.revenueToday)}</span><Button className="h-10" onClick={openCreate}><Plus size={16} />Thêm đơn</Button></div>
-      </header>
+      <h2 className="sr-only">Trung tâm xử lý đơn hàng</h2>
 
-      {query.work === "ATTENTION" ? <section className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4" aria-label="Tóm tắt hàng chờ xử lý">
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3"><span className="text-xs font-semibold text-red-700">Đối soát thanh toán</span><strong className="mt-1 block text-2xl text-red-950">{result.counts.paymentReview}</strong></div>
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3"><span className="text-xs font-semibold text-amber-700">Lỗi hoặc rủi ro giao</span><strong className="mt-1 block text-2xl text-amber-950">{result.counts.fulfillmentRisk}</strong></div>
-        <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3"><span className="text-xs font-semibold text-blue-700">Chờ admin giao</span><strong className="mt-1 block text-2xl text-blue-950">{result.counts.manualDelivery}</strong></div>
-        <div className="rounded-lg border border-violet-200 bg-violet-50 px-4 py-3"><span className="text-xs font-semibold text-violet-700">Đã nhận tiền, chưa giao</span><strong className="mt-1 block text-2xl text-violet-950">{result.counts.paidWaiting}</strong></div>
-      </section> : null}
+      {query.work === "ATTENTION" ? (
+        <section className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Tóm tắt hàng chờ xử lý">
+          <div className="flex items-center justify-between rounded-xl border border-red-200/90 bg-gradient-to-br from-red-50/70 to-white p-4 shadow-2xs transition hover:shadow-sm">
+            <div>
+              <span className="text-xs font-semibold text-red-700">Đối soát thanh toán</span>
+              <strong className="mt-1 block text-2xl font-bold text-red-950 tabular-nums">{result.counts.paymentReview}</strong>
+            </div>
+            <div className="grid h-10 w-10 place-items-center rounded-lg bg-red-100/80 text-red-700">
+              <ShieldAlert size={20} />
+            </div>
+          </div>
+          <div className="flex items-center justify-between rounded-xl border border-amber-200/90 bg-gradient-to-br from-amber-50/70 to-white p-4 shadow-2xs transition hover:shadow-sm">
+            <div>
+              <span className="text-xs font-semibold text-amber-700">Lỗi hoặc rủi ro giao</span>
+              <strong className="mt-1 block text-2xl font-bold text-amber-950 tabular-nums">{result.counts.fulfillmentRisk}</strong>
+            </div>
+            <div className="grid h-10 w-10 place-items-center rounded-lg bg-amber-100/80 text-amber-700">
+              <AlertTriangle size={20} />
+            </div>
+          </div>
+          <div className="flex items-center justify-between rounded-xl border border-blue-200/90 bg-gradient-to-br from-blue-50/70 to-white p-4 shadow-2xs transition hover:shadow-sm">
+            <div>
+              <span className="text-xs font-semibold text-blue-700">Chờ admin giao</span>
+              <strong className="mt-1 block text-2xl font-bold text-blue-950 tabular-nums">{result.counts.manualDelivery}</strong>
+            </div>
+            <div className="grid h-10 w-10 place-items-center rounded-lg bg-blue-100/80 text-blue-700">
+              <Clock size={20} />
+            </div>
+          </div>
+          <div className="flex items-center justify-between rounded-xl border border-violet-200/90 bg-gradient-to-br from-violet-50/70 to-white p-4 shadow-2xs transition hover:shadow-sm">
+            <div>
+              <span className="text-xs font-semibold text-violet-700">Đã nhận tiền, chưa giao</span>
+              <strong className="mt-1 block text-2xl font-bold text-violet-950 tabular-nums">{result.counts.paidWaiting}</strong>
+            </div>
+            <div className="grid h-10 w-10 place-items-center rounded-lg bg-violet-100/80 text-violet-700">
+              <CheckCircle2 size={20} />
+            </div>
+          </div>
+        </section>
+      ) : null}
 
-      <section className="mt-4 overflow-visible rounded-lg border border-slate-200 bg-white shadow-soft">
-        <div className="flex flex-wrap gap-1 border-b border-slate-200 bg-slate-50 p-2">
-          {([
-            { label: "Cần xử lý", value: "ATTENTION" as AdminOrderWorkFilter, count: result.counts.attention },
-            { label: "Tất cả đơn", value: "ALL" as AdminOrderWorkFilter, count: result.counts.all },
-            { label: "Đã giao", value: "DELIVERED" as AdminOrderWorkFilter, count: result.counts.delivered },
-          ]).map((item) => <Link className={cn("inline-flex h-9 items-center rounded-md px-3 text-sm font-bold", query.work === item.value ? "bg-white text-ink shadow-sm ring-1 ring-slate-200" : "text-slate-500 hover:text-slate-800")} href={adminOrderListHref(query, { page: 1, status: null, work: item.value })} key={item.value}>{item.label} <span className="ml-1 tabular-nums text-slate-400">{item.count}</span></Link>)}
+      <section className="overflow-visible rounded-xl border border-slate-200 bg-white shadow-soft">
+        <div className="flex flex-col gap-3 border-b border-slate-200/80 bg-slate-50/70 p-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-1.5 overflow-x-auto">
+            {([
+              { label: "Cần xử lý", value: "ATTENTION" as AdminOrderWorkFilter, count: result.counts.attention },
+              { label: "Tất cả đơn", value: "ALL" as AdminOrderWorkFilter, count: result.counts.all },
+              { label: "Đã giao", value: "DELIVERED" as AdminOrderWorkFilter, count: result.counts.delivered },
+            ]).map((item) => (
+              <Link
+                key={item.value}
+                href={adminOrderListHref(query, { page: 1, status: null, work: item.value })}
+                className={cn(
+                  "inline-flex h-9 items-center gap-2 rounded-lg px-3.5 text-xs font-bold transition whitespace-nowrap",
+                  query.work === item.value
+                    ? "bg-white text-slate-900 shadow-2xs ring-1 ring-slate-200/80"
+                    : "text-slate-600 hover:text-slate-900 hover:bg-white/60",
+                )}
+              >
+                <span>{item.label}</span>
+                <span
+                  className={cn(
+                    "rounded-full px-1.5 py-0.5 text-[11px] tabular-nums",
+                    query.work === item.value ? "bg-slate-100 text-slate-700" : "bg-slate-200/60 text-slate-500",
+                  )}
+                >
+                  {item.count}
+                </span>
+              </Link>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 shadow-2xs">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              Hôm nay: {formatCurrency(result.counts.revenueToday)}
+            </span>
+            <Button className="h-9 gap-1.5 rounded-lg bg-navy px-3.5 text-xs font-semibold text-white shadow-2xs hover:bg-navy/90" onClick={openCreate}>
+              <Plus size={15} />
+              <span>Thêm đơn</span>
+            </Button>
+          </div>
         </div>
-        <form className="grid gap-2 p-3 md:grid-cols-2 xl:grid-cols-[minmax(280px,1.5fr)_minmax(170px,0.75fr)_minmax(170px,0.75fr)_minmax(150px,0.65fr)_auto_auto]" method="get">
+
+        <form className="flex flex-wrap items-center gap-2.5 p-3" method="get">
           <input name="work" type="hidden" value={query.work} />
-          <label className="relative block">
-            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
-            <Input className="h-10 pl-10" defaultValue={query.query} name="q" placeholder="Mã đơn, SĐT/email, sản phẩm, nội dung CK..." />
-          </label>
-          <select className="h-10 rounded-md border border-slate-200 bg-white px-3 text-sm text-ink outline-none focus:border-mint" defaultValue={query.status ?? "ALL"} name="status">
+          <div className="relative flex-1 min-w-[240px]">
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
+            <Input className="h-9 pl-9 text-xs" defaultValue={query.query} name="q" placeholder="Mã đơn, SĐT/email, sản phẩm, nội dung CK..." />
+          </div>
+          <select className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-ink outline-none transition focus:border-slate-400" defaultValue={query.status ?? "ALL"} name="status">
             {STATUS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
           </select>
-          <select className="h-10 rounded-md border border-slate-200 bg-white px-3 text-sm text-ink outline-none focus:border-mint" defaultValue={query.providerId ?? "ALL"} name="provider">
+          <select className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-ink outline-none transition focus:border-slate-400" defaultValue={query.providerId ?? "ALL"} name="provider">
             <option value="ALL">Tất cả nguồn hàng</option>
             {providers.map((provider) => <option key={provider.id} value={provider.id}>{provider.name}</option>)}
           </select>
-          <label className="relative block">
-            <CalendarDays className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
-            <select className="h-10 w-full rounded-md border border-slate-200 bg-white pl-9 pr-3 text-sm text-ink outline-none focus:border-mint" defaultValue={query.period} name="period">
+          <div className="relative">
+            <CalendarDays className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
+            <select className="h-9 rounded-lg border border-slate-200 bg-white pl-8 pr-3 text-xs font-medium text-ink outline-none transition focus:border-slate-400" defaultValue={query.period} name="period">
               <option value="ALL">Mọi thời gian</option><option value="TODAY">Hôm nay</option><option value="7D">7 ngày qua</option><option value="30D">30 ngày qua</option>
             </select>
-          </label>
-          <Button className="h-10" type="submit"><Search size={16} />Lọc</Button>
-          <Link className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-4 text-sm font-semibold text-ink hover:bg-slate-50" href="/admin/orders"><RefreshCw size={16} />Đặt lại</Link>
+          </div>
+          <Button className="h-9 gap-1 rounded-lg px-3.5 text-xs font-semibold" type="submit"><Search size={14} /><span>Lọc</span></Button>
+          <Link className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition shadow-2xs" href="/admin/orders"><RefreshCw size={13} /><span>Đặt lại</span></Link>
         </form>
       </section>
 
