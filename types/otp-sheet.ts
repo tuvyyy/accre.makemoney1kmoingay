@@ -1,5 +1,5 @@
 export type OtpSheetAccount = {
-  id: string; email: string; account_type: string; recorded_on: string;
+  id: string; email: string; status: "ACTIVE" | "DISABLED" | "DEAD"; account_type: string; recorded_on: string;
   purchased_on: string | null; password_configured: boolean; totp_configured: boolean;
 };
 export type OtpSheetCustomer = {

@@ -18,7 +18,7 @@ function text(value: unknown, max: number) {
 export async function getOtpSheet(): Promise<OtpSheetData> {
   const sql = database();
   const [accounts, customers, grants] = await Promise.all([
-    sql<OtpSheetAccount[]>`select a.id,a.email,coalesce(m.account_type,'ACC SHARE') as account_type,
+    sql<OtpSheetAccount[]>`select a.id,a.email,a.status,coalesce(m.account_type,'ACC SHARE') as account_type,
       coalesce(m.recorded_on,(a.created_at at time zone 'Asia/Ho_Chi_Minh')::date)::text as recorded_on,
       m.purchased_on::text,(m.password_ciphertext is not null) as password_configured,
       (a.totp_secret_ciphertext is not null) as totp_configured
