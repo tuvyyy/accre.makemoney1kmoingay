@@ -246,23 +246,6 @@ export function AdminUsersManager({
 
   return (
     <div className="space-y-4">
-      {/* Page Header (No redundant subtitle) */}
-      <div className="flex flex-col gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-bold uppercase text-emerald-600">Quản trị hệ thống</p>
-          <h1 className="mt-1 text-3xl font-bold text-ink">Người dùng</h1>
-        </div>
-        <div className="relative w-full sm:max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
-          <input
-            className="h-11 w-full rounded-md border border-slate-300 bg-white pl-10 pr-3 text-sm outline-none transition focus:border-slate-500"
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Tìm tên, email hoặc liên hệ"
-            value={query}
-          />
-        </div>
-      </div>
-
       {notice && (
         <div
           className={cn(
@@ -276,8 +259,8 @@ export function AdminUsersManager({
         </div>
       )}
 
-      {/* Filter Tabs + Button "Tạo tài khoản" at yellow box position */}
-      <div className="flex flex-col gap-3 border-b border-slate-200 pb-3 sm:flex-row sm:items-center sm:justify-between">
+      {/* Filter Tabs + Search + Button "Tạo tài khoản" */}
+      <div className="flex flex-col gap-3 border-b border-slate-200 pb-3 xl:flex-row xl:items-center xl:justify-between">
         <div className="flex gap-2 overflow-x-auto">
           {filters.map((item) => (
             <button
@@ -304,18 +287,30 @@ export function AdminUsersManager({
           ))}
         </div>
 
-        {otpPortal && canWrite && (
-          <button
-            type="button"
-            onClick={() => setShowCreate((value) => !value)}
-            aria-expanded={showCreate}
-            aria-controls="create-customer"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-ink px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 transition"
-          >
-            <UserPlus size={16} />
-            <span>{showCreate ? "Đóng tạo tài khoản" : "Tạo tài khoản"}</span>
-          </button>
-        )}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          <div className="relative w-full sm:w-64">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+            <input
+              className="h-9 w-full rounded-md border border-slate-300 bg-white pl-9 pr-3 text-sm text-ink outline-none transition focus:border-slate-500"
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Tìm tên, email hoặc liên hệ"
+              value={query}
+            />
+          </div>
+
+          {otpPortal && canWrite && (
+            <button
+              type="button"
+              onClick={() => setShowCreate((value) => !value)}
+              aria-expanded={showCreate}
+              aria-controls="create-customer"
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md bg-ink px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 transition"
+            >
+              <UserPlus size={16} />
+              <span>{showCreate ? "Đóng tạo tài khoản" : "Tạo tài khoản"}</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Dropdown Form for Creating Customer */}

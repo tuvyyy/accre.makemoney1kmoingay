@@ -7,6 +7,7 @@ import { isDevAdminAuthBypassEnabled } from "@/lib/auth/dev-admin-bypass";
 import { getSupportAttentionCount } from "@/lib/db/support-cases";
 import { hasAdminPermission } from "@/lib/auth/rbac";
 import { AdminGlobalSearch } from "@/components/admin/AdminGlobalSearch";
+import { AdminTopBarTitle } from "@/components/admin/AdminTopBarTitle";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const session = await getAdminSession();
@@ -42,8 +43,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
               Đăng nhập admin đang được tạm tắt trên máy local. Production vẫn bắt buộc xác thực.
             </div>
           ) : null}
-          <div className="sticky top-[65px] z-40 -mx-4 -mt-2 mb-5 flex justify-end border-b border-slate-200 bg-cloud/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-8 lg:-mt-6 lg:px-8">
-            <AdminGlobalSearch />
+          <div className="sticky top-[65px] z-40 -mx-4 -mt-2 mb-5 flex items-center justify-between gap-4 border-b border-slate-200 bg-cloud/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-8 lg:-mt-6 lg:px-8">
+            <AdminTopBarTitle />
+            <div className="w-full max-w-xs sm:max-w-md lg:max-w-xl shrink">
+              <AdminGlobalSearch />
+            </div>
           </div>
           {children}
         </main>

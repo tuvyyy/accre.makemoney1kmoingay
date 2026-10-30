@@ -1,4 +1,3 @@
-import { Activity } from "lucide-react";
 import { PeriodFilter, TrackingTabs, type TrackingTab } from "@/components/admin/activity/TrackingShared";
 import {
   getActivityEvents, getAdminTrackingOverview, getAuditDetail, getAuditEventTypes, getAuditLogs,
@@ -60,7 +59,7 @@ export default async function AdminActivityPage({ searchParams }: { searchParams
   return (
     <div className="space-y-4">
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-4">
-        <div><p className="flex items-center gap-2 text-xs font-bold uppercase text-emerald-700"><Activity size={15} /> Quản trị hệ thống</p><h1 className="mt-1 text-3xl font-bold text-slate-950">Nhật ký & Theo dõi</h1><p className="mt-1 text-sm text-slate-500">Theo dõi truy cập, hành vi khách hàng và lịch sử thay đổi hệ thống.</p></div>
+        <div><h1 className="mt-1 text-3xl font-bold text-slate-950">Nhật ký & Theo dõi</h1><p className="mt-1 text-sm text-slate-500">Theo dõi truy cập, hành vi khách hàng và lịch sử thay đổi hệ thống.</p></div>
         {schema.tracking ? <PeriodFilter range={range} showBots={tab !== "audit"} tab={tab} /> : null}
       </header>
       <TrackingTabs active={tab} params={urlParams} />

@@ -111,7 +111,6 @@ export function AdminVouchersWorkspace({
     <div className="space-y-4">
       <header className="flex flex-col gap-3 border-b border-slate-200 pb-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-bold uppercase text-emerald-700">Quản trị hệ thống</p>
           <h1 className="mt-1 text-2xl font-bold text-slate-950">Mã giảm giá</h1>
           <p className="mt-1 text-sm text-slate-500">Tạo và quản lý mã giảm giá cho đơn hàng.</p>
         </div>
