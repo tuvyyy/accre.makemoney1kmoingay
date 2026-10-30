@@ -225,13 +225,10 @@ thực sự sử dụng. Kho có endpoint HTTP, contract chưa xác minh hoặc 
 ## Đồng bộ và kiểm tra giá kho
 
 ```powershell
-npm run sync:sumistore
-npm run sync:hatde
 npm run sync:canboso
-npm run sync:gpt-gia-re
-npm run sync:hit-meow
-npm run sync:blackhatworld
 ```
+
+Chỉ giữ kết nối Bảo Thắng/CANBOSO. Xem `docs/disconnected-provider-apis.md` về 7 nguồn API đã ngắt.
 
 Kiểm tra chênh lệch giá:
 

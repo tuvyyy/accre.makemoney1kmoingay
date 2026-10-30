@@ -1,3 +1,4 @@
+import "./provider-api-removed.mjs";
 import { createDataClient } from "./postgres-data-client.mjs";
 import { shopSellPrice } from "./pricing.mjs";
 

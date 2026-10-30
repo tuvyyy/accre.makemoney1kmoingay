@@ -1,3 +1,4 @@
+import "./provider-api-removed.mjs";
 import { createDataClient } from "./postgres-data-client.mjs";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";

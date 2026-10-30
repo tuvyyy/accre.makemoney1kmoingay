@@ -1,5 +1,6 @@
 import "server-only";
 import { env } from "@/lib/env";
+import { isProviderDisconnected } from "@/lib/product-providers/disconnected";
 
 export type ProviderFulfillmentState = {
   provider_api_enabled?: boolean | string | null;
@@ -25,6 +26,10 @@ export function getProviderFulfillmentBlock(
   options: { ignoreWalletLow?: boolean } = {},
 ): ProviderFulfillmentBlock | null {
   const providerCode = state.provider_code?.trim().toUpperCase() ?? "";
+
+  if (isProviderDisconnected(providerCode)) {
+    return { code: "PROVIDER_DISABLED", message: "Kết nối API kho này đã được gỡ. Đơn cũ cần admin xử lý thủ công." };
+  }
 
   if (!env.providerFulfillmentEnabled) {
     return { code: "AUTOMATION_DISABLED", message: "Giao hàng tự động đang tạm dừng; đơn cần admin xử lý." };

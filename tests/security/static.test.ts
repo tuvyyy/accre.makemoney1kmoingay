@@ -92,17 +92,17 @@ describe("security boundaries", () => {
     expect(payment.indexOf("if (requiresAdmin)")).toBeLessThan(payment.indexOf("insert into private.fulfillment_jobs"));
   });
 
-  it("keeps the Hit Meow key server-only and allowlists its host", () => {
+  it("keeps historical provider keys server-only and removed adapters unregistered", () => {
     const env = read("lib/env.ts");
     const providers = read("lib/product-providers/index.ts");
     const security = read("lib/product-providers/security.ts");
     expect(env).toContain("process.env.HIT_MEOW_API_KEY");
     expect(env).not.toContain(["NEXT_PUBLIC", "HIT_MEOW_API_KEY"].join("_"));
-    expect(providers).toContain('normalized === "HIT_MEOW"');
+    expect(providers).not.toContain('normalized === "HIT_MEOW"');
     expect(security).toContain('HIT_MEOW: new Set(["canboso.com"])');
     expect(env).toContain("process.env.LEHAI_PREMIUM_API_KEY");
     expect(env).not.toContain(["NEXT_PUBLIC", "LEHAI_PREMIUM_API_KEY"].join("_"));
-    expect(providers).toContain('normalized === "LEHAI_PREMIUM"');
+    expect(providers).not.toContain('normalized === "LEHAI_PREMIUM"');
     expect(security).toContain('LEHAI_PREMIUM: new Set(["api.lehaipremium.me"])');
   });
 

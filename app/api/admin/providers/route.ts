@@ -8,6 +8,7 @@ import { database } from "@/lib/database";
 import { getProviderBalance, getProviderBalances } from "@/lib/services/provider-balances";
 import { getAdminSession } from "@/lib/auth/session";
 import { writeAuditLog } from "@/lib/security/audit";
+import { isProviderDisconnected } from "@/lib/product-providers/disconnected";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -15,14 +16,7 @@ export const runtime = "nodejs";
 const SYNC_TIMEOUT_MS = 25_000;
 type SyncStats = { errors: number } | { products_synced: number };
 const SYNC_SCRIPTS: Record<string, string> = {
-  BLACKHATWORLD: "sync-blackhatworld.mjs",
   CANBOSO: "sync-canboso.mjs",
-  GPT_GIA_RE: "sync-gpt-gia-re.mjs",
-  HATDE: "sync-hatde.mjs",
-  HIT_MEOW: "sync-hit-meow.mjs",
-  LEHAI_PREMIUM: "sync-lehai-premium.mjs",
-  VIOTP: "sync-viotp.mjs",
-  SUMISTORE: "sync-sumistore.mjs",
 };
 
 export async function GET(request: Request) {
@@ -37,6 +31,7 @@ export async function GET(request: Request) {
   const includeBalance = searchParams.get("include_balance") === "true";
   const refreshBalances = searchParams.get("refresh_balances") === "true";
   const providerCode = searchParams.get("provider_code")?.trim().toUpperCase() ?? "";
+  if (isProviderDisconnected(providerCode)) return NextResponse.json({ ok: false, message: "Kết nối API kho này đã được gỡ." }, { status: 410 });
   if (providerCode && !/^[A-Z0-9_-]{1,64}$/.test(providerCode)) {
     return NextResponse.json({ ok: false, message: "Mã kho không hợp lệ" }, { status: 400 });
   }
@@ -143,6 +138,7 @@ export async function POST(request: Request) {
   const session = await getAdminSession();
   const body = await request.json().catch(() => null) as { provider_code?: string } | null;
   const providerCode = body?.provider_code?.trim().toUpperCase() ?? "";
+  if (isProviderDisconnected(providerCode)) return NextResponse.json({ ok: false, message: "Kết nối API kho này đã được gỡ." }, { status: 410 });
   const scriptName = SYNC_SCRIPTS[providerCode];
   if (!scriptName) {
     return NextResponse.json({ ok: false, message: "Kho này không hỗ trợ đồng bộ tự động" }, { status: 400 });

@@ -18,6 +18,7 @@ import {
   VoucherOrderError,
 } from "@/lib/services/voucher-service";
 import { reserveLocalInventoryForOrder } from "@/lib/services/order-inventory-reservation";
+import { isProviderDisconnected } from "@/lib/product-providers/disconnected";
 import { validOrderQuantity } from "@/lib/order-quantity";
 
 type PublicShopProductRow = {
@@ -227,6 +228,7 @@ async function getActiveProductsForChannel(channel: ProductSalesChannel, filter?
   if (!hasDatabaseConfig()) {
     return fallbackProducts.filter(
       (product) => isProductVisibleOnChannel(product, channel)
+        && (product.fulfillment_mode === "LOCAL_INVENTORY" || !isProviderDisconnected(product.provider?.code))
         && !["HSOULZ", "QUAN_CANBOSO", "VH_CANBOSO"].includes(product.provider?.code?.toUpperCase() ?? ""),
     ).map((product) => normalizePublicProduct({
       ...toPublicProductResponse(product),
@@ -319,6 +321,7 @@ async function getActiveProductsForChannel(channel: ProductSalesChannel, filter?
             and p.is_active = true and p.archived_at is null)
         )
         and coalesce(p.code, '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO')
+        and (sp.fulfillment_mode = 'LOCAL_INVENTORY' or coalesce(upper(p.code), '') not in ('SUMISTORE', 'HATDE', 'HATDESHOP', 'GPT_GIA_RE', 'HIT_MEOW', 'LEHAI_PREMIUM', 'BLACKHATWORLD', 'BHW', 'VIOTP'))
       order by sp.name
     `);
     return rows.map(normalizePublicProduct).sort((a, b) => Number(b.is_featured) - Number(a.is_featured));
@@ -326,6 +329,7 @@ async function getActiveProductsForChannel(channel: ProductSalesChannel, filter?
     logDbFallback(`getActiveProductsFor${channel}`, error);
     return fallbackProducts.filter(
       (product) => isProductVisibleOnChannel(product, channel)
+        && (product.fulfillment_mode === "LOCAL_INVENTORY" || !isProviderDisconnected(product.provider?.code))
         && !["HSOULZ", "QUAN_CANBOSO", "VH_CANBOSO"].includes(product.provider?.code?.toUpperCase() ?? ""),
     ).map((product) => normalizePublicProduct({
       ...toPublicProductResponse(product),
@@ -405,7 +409,7 @@ export async function getPaymentSettings(): Promise<PaymentSettings> {
 
 export async function getProviders(): Promise<Provider[]> {
   if (!hasDatabaseConfig()) return fallbackProviders;
-  try { return await withDatabaseReadRetry((sql) => sql<Provider[]>`select * from private.providers where archived_at is null and code not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO') order by created_at`); }
+  try { return await withDatabaseReadRetry((sql) => sql<Provider[]>`select * from private.providers where archived_at is null and code not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO') and upper(code) not in ('SUMISTORE', 'HATDE', 'HATDESHOP', 'GPT_GIA_RE', 'HIT_MEOW', 'LEHAI_PREMIUM', 'BLACKHATWORLD', 'BHW', 'VIOTP') order by created_at`); }
   catch (error) { logDbFallback("getProviders", error); return fallbackProviders; }
 }
 
@@ -414,7 +418,7 @@ export async function getAdminProviders(): Promise<Provider[]> {
   try {
     return await withDatabaseReadRetry((sql) => sql<Provider[]>`
       select * from private.providers
-      where code not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO')
+      where code not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO') and upper(code) not in ('SUMISTORE', 'HATDE', 'HATDESHOP', 'GPT_GIA_RE', 'HIT_MEOW', 'LEHAI_PREMIUM', 'BLACKHATWORLD', 'BHW', 'VIOTP')
       order by archived_at nulls first, created_at
     `);
   } catch (error) {
@@ -442,7 +446,7 @@ export async function getAdminProductProviderSummary() {
     from public.shop_products sp
     left join private.provider_products pp on pp.id = sp.provider_product_id
     left join private.providers p on p.id = pp.provider_id
-    where coalesce(p.code, '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO')
+    where coalesce(p.code, '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO', 'SUMISTORE', 'HATDE', 'HATDESHOP', 'GPT_GIA_RE', 'HIT_MEOW', 'LEHAI_PREMIUM', 'BLACKHATWORLD', 'BHW', 'VIOTP')
     group by p.code, p.name
     order by p.name
   `);
@@ -918,6 +922,7 @@ export async function createOrder(
     if (!product) {
       throw new Error("Sản phẩm vừa hết hàng hoặc đã ngừng bán. Vui lòng quay lại chọn sản phẩm khác.");
     }
+    if (product.fulfillment_type !== "LOCAL_INVENTORY" && isProviderDisconnected(product.provider_code)) throw new Error("Sản phẩm thuộc nguồn API đã ngắt kết nối, hiện không nhận đơn mới.");
     if (quantity > 1 && product.provider_code === "VIOTP") throw new Error("Sản phẩm này hỗ trợ một phiên mỗi đơn.");
     const sourceStock = product.provider_product?.raw_data;
     const stockStats = sourceStock?.stats && typeof sourceStock.stats === "object" ? sourceStock.stats as Record<string, unknown> : null;

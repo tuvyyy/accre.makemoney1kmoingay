@@ -1,5 +1,6 @@
 import "server-only";
 import { database } from "@/lib/database";
+import { isProviderDisconnected } from "@/lib/product-providers/disconnected";
 import { env } from "@/lib/env";
 import { parseProviderBalancePayload } from "@/lib/services/provider-balance-parser";
 
@@ -242,103 +243,7 @@ function maskedViotpBalanceEndpoint(baseUrl: string) {
 }
 
 async function fetchProviderBalances(): Promise<ProviderBalance[]> {
-  const balances = await Promise.all([
-    checkBalance({
-      code: "SUMISTORE",
-      endpoint: joinUrl(env.sumistoreApiBaseUrl, "/api/tele-balance"),
-      init: env.sumistoreApiId
-        ? {
-            headers: {
-              "X-Tele-API-ID": env.sumistoreApiId,
-            },
-          }
-        : undefined,
-      missingMessage: env.sumistoreApiId ? undefined : "Thiếu SUMISTORE_API_ID",
-      name: "Sumistore",
-    }),
-    checkBalance({
-      code: "HATDE",
-      endpoint: joinUrl(env.hatdeApiBaseUrl, "/balance"),
-      init: env.hatdeApiKey
-        ? {
-            headers: {
-              "X-API-Key": env.hatdeApiKey,
-            },
-          }
-        : undefined,
-      missingMessage: env.hatdeApiKey ? undefined : "Thiếu HATDE_API_KEY",
-      name: "HatDeShop",
-    }),
-    checkBalance({
-      code: "CANBOSO",
-      displayEndpoint: maskedBuyerV2BalanceEndpoint(env.canbosoApiBaseUrl),
-      endpoint: env.canbosoApiKey
-        ? buyerV2BalanceEndpoint(env.canbosoApiBaseUrl, env.canbosoApiKey)
-        : joinUrl(env.canbosoApiBaseUrl, "/api/v2/telegram-buyer/balance"),
-      missingMessage: env.canbosoApiKey ? undefined : "Thiếu CANBOSO_API_KEY",
-      name: "Bảo Thắng",
-    }),
-    checkBalance({
-      code: "GPT_GIA_RE",
-      endpoint: joinUrl(env.gptGiaReApiBaseUrl, "/account/balance"),
-      init: env.gptGiaReApiKey
-        ? { headers: { "X-API-Key": env.gptGiaReApiKey } }
-        : undefined,
-      missingMessage:
-        env.gptGiaReApiEnabled && env.gptGiaReApiKey
-          ? undefined
-          : "Thiếu GPT_GIA_RE_API_KEY hoặc kho đang tắt",
-      name: "GPT Giá Rẻ",
-    }),
-    checkBalance({
-      code: "HIT_MEOW",
-      displayEndpoint: maskedBuyerV2BalanceEndpoint(env.hitMeowApiBaseUrl),
-      endpoint: env.hitMeowApiKey
-        ? buyerV2BalanceEndpoint(env.hitMeowApiBaseUrl, env.hitMeowApiKey)
-        : joinUrl(env.hitMeowApiBaseUrl, "/api/v2/telegram-buyer/balance"),
-      missingMessage:
-        env.hitMeowApiEnabled && env.hitMeowApiKey
-          ? undefined
-          : "Thiếu HIT_MEOW_API_KEY hoặc kho đang tắt",
-      name: "Hit Meow",
-    }),
-    checkBalance({
-      code: "LEHAI_PREMIUM",
-      endpoint: joinUrl(env.lehaiPremiumApiBaseUrl, "/api/telegram-buyer/balance"),
-      init: env.lehaiPremiumApiKey
-        ? { headers: { "X-API-Key": env.lehaiPremiumApiKey } }
-        : undefined,
-      missingMessage:
-        env.lehaiPremiumApiEnabled && env.lehaiPremiumApiKey
-          ? undefined
-          : "Thieu LEHAI_PREMIUM_API_KEY hoac kho dang tat",
-      name: "LeHaiPremium",
-    }),
-    checkBalance({
-      code: "VIOTP",
-      displayEndpoint: maskedViotpBalanceEndpoint(env.viotpApiBaseUrl),
-      endpoint: env.viotpApiToken
-        ? viotpBalanceEndpoint(env.viotpApiBaseUrl, env.viotpApiToken)
-        : joinUrl(env.viotpApiBaseUrl, "/users/balance"),
-      missingMessage:
-        env.viotpApiEnabled && env.viotpApiToken
-          ? undefined
-          : "Thiếu VIOTP_API_TOKEN hoặc dịch vụ đang tắt",
-      name: "VIOTP - SIM Việt Nam",
-    }),
-    checkBalance({
-      code: "BLACKHATWORLD",
-      displayEndpoint: maskedBuyerBalanceEndpoint(env.buyerApiUrl),
-      endpoint: env.buyerApiKey
-        ? buyerBalanceEndpoint(env.buyerApiUrl, env.buyerApiKey)
-        : joinUrl(env.buyerApiUrl, "/api/telegram-buyer/balance"),
-      missingMessage:
-        env.buyerApiEnabled && env.buyerApiKey
-          ? undefined
-          : "Thiếu BUYER_API_KEY hoặc BUYER_API_ENABLED đang tắt",
-      name: "BlackHatWorld",
-    }),
-  ]);
+  const balances = await Promise.all([fetchSingleProviderBalance("CANBOSO")]);
   const balanceStatuses = balances.flatMap((balance) => {
     if (balance.status !== "OK") return [];
     const effectiveBalance = balance.vndAmount ?? balance.amount;
@@ -405,6 +310,7 @@ async function persistSingleBalance(balance: ProviderBalance) {
 
 export async function getProviderBalance(code: string, options: { forceRefresh?: boolean } = {}) {
   const normalized = code.trim().toUpperCase();
+  if (isProviderDisconnected(normalized)) return { code: normalized, name: normalized, endpoint: "", status: "SKIPPED" as const, message: "Kết nối API kho này đã được gỡ." };
   const cached = singleBalanceCache.get(normalized);
   if (!options.forceRefresh && cached && cached.expiresAt > Date.now()) return cached.value;
   const active = singleBalanceRequests.get(normalized);
