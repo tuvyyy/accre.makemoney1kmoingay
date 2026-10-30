@@ -10,6 +10,9 @@ const nextConfig: NextConfig = {
     "/api/admin/providers": [
       "./scripts/sync-sunnycapcut.mjs", "./scripts/sync-canboso.mjs",
       "./scripts/postgres-data-client.mjs", "./scripts/pricing.mjs",
+      // Sync scripts run in a separate Node process, outside webpack's bundle.
+      // Include both package metadata and ESM source files for bare imports.
+      "./node_modules/postgres/**/*",
     ],
   },
   images: {
