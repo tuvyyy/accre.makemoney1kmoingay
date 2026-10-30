@@ -64,6 +64,7 @@ export async function createPhoneCustomer(
   rawPhone: string,
   password: string,
   approval: "PENDING" | "APPROVED",
+  rawName?: string,
 ) {
   const phone = normalizePhone(rawPhone);
   if (
@@ -74,11 +75,12 @@ export async function createPhoneCustomer(
       "Nhập SĐT hợp lệ và mật khẩu từ 12–128 ký tự.",
     );
   }
+  const name = rawName?.trim() || phone;
   const passwordHash = await hashPassword(password);
   try {
     const [row] = await database()<PortalCustomer[]>`
       insert into private.customers(name,contact,phone,password_hash,password_changed_at,is_active,approval_status,approved_at)
-      values(${phone},${phone},${phone},${passwordHash},now(),true,${approval},
+      values(${name},${phone},${phone},${passwordHash},now(),true,${approval},
         case when ${approval}='APPROVED' then now() else null end)
       returning id,name,email,phone,approval_status,is_active`;
     return row;
@@ -94,7 +96,7 @@ export async function listCustomerGrants(customerId: string) {
     select g.id,g.customer_id,g.account_id,a.email,a.label,g.status,a.status as account_status,
       g.assigned_at::text,g.expires_at::text
     from private.otp_access_grants g join otp.accounts a on a.id=g.account_id
-    where g.customer_id=${customerId} order by g.expires_at desc`;
+    where g.customer_id=${customerId} and g.status='ACTIVE' order by g.expires_at desc`;
 }
 
 export async function getCustomerOtpSummary(customerId: string, name: string | null) {
@@ -102,8 +104,8 @@ export async function getCustomerOtpSummary(customerId: string, name: string | n
   return {
     name,
     now: Date.now(),
-    grants: grants.map(({ id, email, label, status, account_status, expires_at }) => ({
-      id, email, label, status, account_status, expires_at,
+    grants: grants.map(({ id, email, label, status, account_status, expires_at, assigned_at }) => ({
+      id, email, label, status, account_status, expires_at, assigned_at,
     })),
   };
 }
@@ -173,7 +175,7 @@ export async function recordPortalEvent(
       and (${!requireActiveGrant} or (s.revoked_at is null and s.expires_at>now() and s.absolute_expires_at>now()
         and exists(select 1 from private.otp_access_grants g join private.customers c on c.id=g.customer_id
           join otp.accounts a on a.id=g.account_id
-          where g.customer_id=s.customer_id and g.account_id=${accountId} and g.status='ACTIVE' and g.expires_at>now()
+          where g.customer_id=s.customer_id and g.account_id=${accountId} and g.status='ACTIVE' and g.assigned_at<=now() and g.expires_at>now()
             and c.is_active=true and c.approval_status='APPROVED' and a.status='ACTIVE')))
     returning id`;
   return rows.length === 1;
@@ -231,9 +233,9 @@ export async function requestPortalOtp(
   >`select a.id,a.totp_secret_ciphertext,a.totp_secret_iv,a.totp_secret_auth_tag,a.totp_key_version,
       a.totp_algorithm,a.totp_digits,a.totp_period,
       (a.status='ACTIVE' and c.approval_status='APPROVED' and c.is_active=true
-       and g.status='ACTIVE' and g.expires_at>now() and s.revoked_at is null
+       and g.status='ACTIVE' and g.assigned_at<=now() and g.expires_at>now() and s.revoked_at is null
        and s.expires_at>now() and s.absolute_expires_at>now()) as allowed,
-      case when g.status<>'ACTIVE' then 'GRANT_REVOKED' when g.expires_at<=now() then 'GRANT_EXPIRED'
+      case when g.status<>'ACTIVE' then 'GRANT_REVOKED' when g.assigned_at>now() then 'GRANT_NOT_STARTED' when g.expires_at<=now() then 'GRANT_EXPIRED'
        when a.status<>'ACTIVE' then 'ACCOUNT_DISABLED' else 'SESSION_INACTIVE' end as reason
     from otp.accounts a join private.otp_access_grants g on g.account_id=a.id
     join private.customers c on c.id=g.customer_id

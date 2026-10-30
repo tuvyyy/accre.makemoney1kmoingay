@@ -62,6 +62,7 @@ export type AdminCustomer = {
   name: string | null;
   email: string | null;
   contact: string | null;
+  phone?: string | null;
   approval_status: CustomerApprovalStatus;
   is_active: boolean;
   approved_at: string | null;
