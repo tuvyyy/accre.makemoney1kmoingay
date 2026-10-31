@@ -74,6 +74,7 @@ try {
   await expired.getByRole("button", { name: "Đóng", exact: true }).click();
   const logout = page.getByRole("button", { name: "Đăng xuất admin", exact: true });
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Mở menu quản trị", exact: true }).click();
   assert.ok(await logout.isVisible());
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await logout.click();
