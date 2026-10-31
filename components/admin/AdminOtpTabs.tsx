@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { LayoutDashboard, KeyRound, ScrollText, ExternalLink, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -16,6 +16,7 @@ const tabs = [
 
 export function AdminOtpTabs({ actions }: { actions?: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [pendingNav, setPendingNav] = useState<{ fromPathname: string; href: string } | null>(null);
   const navigatingHref = pendingNav && pendingNav.fromPathname === pathname ? pendingNav.href : null;
 
@@ -27,8 +28,14 @@ export function AdminOtpTabs({ actions }: { actions?: ReactNode }) {
   };
 
   return (
-    <div className="mb-4 flex flex-col gap-3 border-b border-slate-200 pb-3 lg:flex-row lg:items-center lg:justify-between">
-      <div className="flex items-center gap-1 overflow-x-auto rounded-xl border border-slate-200/80 bg-slate-100/80 p-1">
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 sm:mb-4 sm:flex-col sm:items-stretch sm:gap-3 lg:flex-row lg:items-center">
+      <select
+        aria-label="Chuyển trang quản lý OTP"
+        className="h-11 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 text-base font-semibold text-slate-800 sm:hidden"
+        value={tabs.find(tab => isActive(tab.href, tab.exact) || tab.href === "/admin/otp" && pathname === "/admin/otp/sheet")?.href ?? "/admin/otp"}
+        onChange={event => router.push(event.target.value)}
+      >{tabs.map(tab => <option key={tab.href} value={tab.href}>{tab.label}</option>)}</select>
+      <div className="hidden items-center gap-1 overflow-x-auto rounded-xl border border-slate-200/80 bg-slate-100/80 p-1 sm:flex">
         {tabs.map(tab => {
           const Icon = tab.icon;
           const active = isActive(tab.href, tab.exact) || tab.href === "/admin/otp" && pathname === "/admin/otp/sheet";
@@ -66,16 +73,17 @@ export function AdminOtpTabs({ actions }: { actions?: ReactNode }) {
         })}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2 [&>button]:min-h-11 sm:[&>button]:min-h-0">
         {actions}
         <Link
           href="/otp"
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition shadow-2xs cursor-pointer"
+          aria-label="Mở trang khách"
+          className="inline-flex h-11 w-11 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 transition shadow-2xs cursor-pointer sm:h-auto sm:w-auto sm:px-3 sm:py-1.5"
         >
-          <span>Trang khách</span>
-          <ExternalLink className="h-4 w-4 text-slate-400" />
+          <span className="hidden sm:inline">Trang khách</span>
+          <ExternalLink className="h-5 w-5 text-slate-500 sm:h-4 sm:w-4" />
         </Link>
       </div>
     </div>

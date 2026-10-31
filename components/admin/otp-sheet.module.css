@@ -90,14 +90,29 @@
 .deleteDialogActions button { border: 1px solid #d5dfd7; border-radius: 7px; padding: 8px 13px; background: #fff; color: #48604f; font-size: 14px; font-weight: 600; }
 .deleteDialogActions .confirmDelete { border-color: #ad513e; background: #ad513e; color: #fff; }
 @media (max-width: 767px) {
+  :global(main):has(> .sheet) { display: flex; flex-direction: column; height: calc(100dvh - 57px); }
+  .sheet { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+  .sheet > * { flex-shrink: 0; }
   .table tbody .account { position: static; }
   .table thead .account { left: auto; z-index: 5; }
   .heading { align-items: flex-start; flex-direction: column; gap: 12px; }
   .heading h2 { font-size: 21px; }
-  .toolbar { flex-wrap: wrap; }
+  .toolbar { flex-wrap: wrap; gap: 8px; padding: 8px; }
   .search { width: 100%; }
+  .search input, .table input, .table input[type="date"], .table select { font-size: 16px; }
+  .search { min-height: 44px; }
+  .toolbar > select, .toolbar > button { min-height: 44px; }
+  .toolbar > select { font-size: 16px; }
+  .toolbar > select { flex: 1; min-width: 0; }
+  .toolbarStats { width: 100%; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
   .hint { display: none; }
   .summary { gap: 14px; }
-  .bottom { align-items: flex-start; flex-direction: column; }
-  .tableWrap { max-height: 65dvh; }
+  .bottom { align-items: flex-start; flex-direction: column; padding: 0 10px; }
+  .bottom button { min-height: 44px; }
+  .tableWrap { flex: 1; min-height: 160px; max-height: none; overscroll-behavior: contain; }
+  .table { width: max-content; min-width: 0; }
+  .table col:nth-child(2) { width: clamp(235px, calc(100vw - 82px), 380px) !important; }
+  .table .copyLine, .viewSecret, .secretCell button, .accountTools button, .removeCustomer { min-height: 44px; }
+  .viewSecret, .secretCell button, .removeCustomer { min-width: 44px; }
+  .table .copyLine { padding-inline: 4px; }
 }

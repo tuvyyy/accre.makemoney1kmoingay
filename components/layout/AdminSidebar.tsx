@@ -9,6 +9,9 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { AccReLogo } from "@/components/brand/AccReLogo";
 import { AdminThemeToggle } from "@/components/admin/AdminTheme";
+import { AdminTopBarTitle } from "@/components/admin/AdminTopBarTitle";
+import { AdminMobileSearch } from "@/components/admin/AdminMobileSearch";
+import { AdminLogoutButton } from "@/components/admin/AdminLogoutButton";
 import {
   ADMIN_ROLE_LABELS, hasAdminPermission, type AdminPermission, type AdminRole,
 } from "@/lib/auth/rbac";
@@ -103,20 +106,21 @@ export function AdminSidebar({
 
   return (
     <aside className="relative sticky top-0 z-50 shrink-0 border-b border-slate-800/80 bg-[radial-gradient(120%_60%_at_0%_0%,rgba(56,189,248,0.07),transparent_55%),radial-gradient(90%_50%_at_100%_100%,rgba(213,176,120,0.07),transparent_55%),linear-gradient(180deg,#0d1424_0%,#11192c_52%,#0b101d_100%)] text-white shadow-[4px_0_32px_rgba(4,8,18,0.35)] lg:flex lg:h-screen lg:w-72 lg:flex-col lg:self-start lg:overflow-y-auto lg:border-b-0 lg:border-r lg:border-white/[0.08]">
-      <div className="flex items-center justify-between gap-3 px-4 py-3 lg:px-5 lg:pt-5 lg:pb-3.5">
+      <div className="flex h-14 items-center justify-between gap-2 px-3 lg:h-auto lg:gap-3 lg:px-5 lg:pt-5 lg:pb-3.5">
         <Link
           href="/admin"
-          className="group/brand inline-flex items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30"
+          className="group/brand hidden items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30 lg:inline-flex"
         >
           <AccReLogo markClassName="h-10 w-10 text-[1.2rem] lg:h-11 lg:w-11 lg:text-[1.35rem]" tone="light" />
         </Link>
-        <div className="flex items-center gap-2 lg:hidden">
-          <AdminThemeToggle />
+        <div className="flex min-w-0 flex-1 items-center gap-2 lg:hidden"><AdminTopBarTitle compact /></div>
+        <div className="flex shrink-0 items-center gap-1 lg:hidden">
+          <AdminMobileSearch />
           <button
             aria-controls="admin-navigation"
             aria-expanded={mobileMenuOpen}
             aria-label={mobileMenuOpen ? "Đóng menu quản trị" : "Mở menu quản trị"}
-            className="grid h-10 w-10 place-items-center rounded-lg border border-white/15 bg-white/[0.04] text-slate-100 transition hover:bg-white/10 active:scale-95 cursor-pointer"
+            className="grid h-11 w-11 place-items-center rounded-lg border border-white/15 bg-white/[0.04] text-slate-100 transition hover:bg-white/10 active:scale-95 cursor-pointer"
             onClick={() => setMobileMenuOpen((open) => !open)}
             type="button"
           >
@@ -129,7 +133,7 @@ export function AdminSidebar({
 
       <nav
         className={cn(
-          "max-h-[calc(100dvh-4.5rem)] grid-cols-2 gap-1.5 overflow-y-auto border-t border-white/10 px-3 py-3 lg:flex lg:max-h-none lg:flex-1 lg:flex-col lg:gap-0.5 lg:overflow-visible lg:border-0 lg:px-3.5 lg:pb-2 lg:pt-1",
+          "absolute inset-x-0 top-full max-h-[calc(100dvh-3.5rem)] grid-cols-2 gap-1.5 overflow-y-auto border-t border-white/10 bg-[#11192c] px-3 py-3 shadow-xl lg:static lg:flex lg:max-h-none lg:flex-1 lg:flex-col lg:gap-0.5 lg:overflow-visible lg:border-0 lg:bg-transparent lg:px-3.5 lg:pb-2 lg:pt-1 lg:shadow-none",
           mobileMenuOpen ? "grid" : "hidden lg:flex",
         )}
         id="admin-navigation"
@@ -238,6 +242,10 @@ export function AdminSidebar({
             </div>
           );
         })}
+        <div className="col-span-2 mt-2 flex items-center justify-between gap-3 border-t border-white/10 pt-3 lg:hidden">
+          <AdminThemeToggle />
+          <AdminLogoutButton />
+        </div>
       </nav>
 
       <div className="hidden p-3.5 lg:block">

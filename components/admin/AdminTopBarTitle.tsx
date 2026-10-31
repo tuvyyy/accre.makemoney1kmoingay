@@ -21,7 +21,7 @@ const TAB_TITLES: Array<{ prefix: string; exact?: boolean; title: string }> = [
   { prefix: "/admin", exact: true, title: "TRUNG TÂM ĐIỀU HÀNH - DASHBOARD" },
 ];
 
-export function AdminTopBarTitle() {
+export function AdminTopBarTitle({ compact = false }: { compact?: boolean }) {
   const pathname = usePathname();
 
   const matched = TAB_TITLES.find((item) =>
@@ -29,6 +29,26 @@ export function AdminTopBarTitle() {
   );
 
   const title = matched?.title ?? "TRUNG TÂM QUẢN TRỊ HỆ THỐNG";
+  const mobileTitles: Record<string, string> = {
+    "/admin": "Tổng quan",
+    "/admin/orders": "Đơn hàng",
+    "/admin/revenue": "Doanh thu",
+    "/admin/fulfillment-jobs": "Giao hàng",
+    "/admin/support": "Hỗ trợ & bảo hành",
+    "/admin/otp": "Quản lý 2FA OTP",
+    "/admin/products": "Sản phẩm",
+    "/admin/payments": "Thanh toán",
+    "/admin/balances": "Số dư ví",
+    "/admin/providers": "Nguồn hàng / API",
+    "/admin/vouchers": "Mã giảm giá",
+    "/admin/activity": "Nhật ký",
+    "/admin/telegram": "Telegram",
+    "/admin/admins": "Phân quyền",
+    "/admin/settings": "Cài đặt",
+    "/admin/users": "Người dùng",
+  };
+
+  if (compact) return <h1 className="min-w-0 flex-1 truncate text-base font-bold text-white">{mobileTitles[matched?.prefix ?? ""] ?? "Quản trị"}</h1>;
 
   return (
     <div className="flex items-center gap-2 min-w-0 shrink-0">

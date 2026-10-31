@@ -289,7 +289,7 @@ export function AdminOtpSheet({ initial, localPreview: _localPreview = false }: 
           disabled={!!busy}
         >
           <Plus size={15} />
-          <span>Thêm hàng acc</span>
+          <span className="sm:hidden">Thêm acc</span><span className="hidden sm:inline">Thêm hàng acc</span>
         </button>
       }
     />

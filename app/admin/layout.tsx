@@ -38,13 +38,13 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           initialSupportAttention={supportAttention}
           role={session.role}
         />
-        <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <main className="min-w-0 flex-1 px-3 py-3 sm:px-6 sm:py-6 lg:px-8">
           {isDevAdminAuthBypassEnabled() ? (
             <div className="mb-4 rounded-md border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900">
               Đăng nhập admin đang được tạm tắt trên máy local. Production vẫn bắt buộc xác thực.
             </div>
           ) : null}
-          <div className="sticky top-[65px] z-40 -mx-4 -mt-2 mb-5 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 bg-cloud/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:flex-nowrap sm:px-6 lg:top-0 lg:-mx-8 lg:-mt-6 lg:px-8">
+          <div className="sticky top-0 z-40 -mx-8 -mt-6 mb-5 hidden items-center justify-between gap-4 border-b border-slate-200 bg-cloud/95 px-8 py-3 backdrop-blur lg:flex">
             <AdminTopBarTitle />
             <div className="order-3 w-full min-w-0 sm:order-none sm:ml-auto sm:max-w-md sm:flex-1 lg:max-w-xl">
               <AdminGlobalSearch />

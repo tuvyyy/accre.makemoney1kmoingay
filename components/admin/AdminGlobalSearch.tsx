@@ -4,7 +4,7 @@ import {
   ArrowRight, Boxes, CircleUserRound, CreditCard, LoaderCircle, ReceiptText, Search, X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   ADMIN_GLOBAL_SEARCH_MIN_LENGTH,
   type AdminGlobalSearchItem,
@@ -46,8 +46,9 @@ function readableMeta(value: string | null) {
   return labels[value] ?? value.replaceAll("_", " ");
 }
 
-export function AdminGlobalSearch() {
+export function AdminGlobalSearch({ active = true }: { active?: boolean }) {
   const router = useRouter();
+  const resultsId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
@@ -64,7 +65,9 @@ export function AdminGlobalSearch() {
   })).filter((group) => group.items.length), [items]);
 
   useEffect(() => {
+    if (!active) return;
     function onShortcut(event: KeyboardEvent) {
+      if (!rootRef.current?.getClientRects().length) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setOpen(true);
@@ -81,7 +84,7 @@ export function AdminGlobalSearch() {
       window.removeEventListener("keydown", onShortcut);
       window.removeEventListener("pointerdown", onPointerDown);
     };
-  }, []);
+  }, [active]);
 
   useEffect(() => {
     const normalized = query.trim();
@@ -151,10 +154,10 @@ export function AdminGlobalSearch() {
         <Search aria-hidden="true" className="ml-3 shrink-0 text-slate-400" size={18} />
         <input
           aria-autocomplete="list"
-          aria-controls="admin-global-search-results"
+          aria-controls={resultsId}
           aria-expanded={open}
           aria-label="Tìm kiếm toàn hệ thống"
-          className="h-full min-w-0 flex-1 bg-transparent px-3 text-sm text-ink outline-none"
+          className="h-full min-w-0 flex-1 bg-transparent px-3 text-base text-ink outline-none sm:text-sm"
           onChange={(event) => {
             const nextQuery = event.target.value;
             setQuery(nextQuery);
@@ -194,7 +197,7 @@ export function AdminGlobalSearch() {
       {open ? (
         <div
           className="absolute left-0 right-0 top-full z-[120] mt-2 max-h-[min(70dvh,38rem)] overflow-y-auto rounded-lg border border-slate-200 bg-white p-2 shadow-2xl shadow-slate-900/15"
-          id="admin-global-search-results"
+          id={resultsId}
           role="listbox"
         >
           {normalizedLength < ADMIN_GLOBAL_SEARCH_MIN_LENGTH ? (
