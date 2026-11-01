@@ -2,32 +2,40 @@ import Image from "next/image";
 import { useId, type CSSProperties } from "react";
 import styles from "@/components/loading/loading.module.css";
 
-// Related contours with independent silhouettes, rather than copies of one blot.
+// Static, seeded polygons give dry, torn ink edges without per-frame noise filters.
 function inkContour(seed: number) {
-  // Quantize coordinates so Node and browser trig rounding hydrate identically.
-  const coordinates = (values: readonly number[]) => values.map(value => Math.round(value * 1000) / 1000).join(",");
-  const points = Array.from({ length: 64 }, (_, index) => {
-    const angle = index / 64 * Math.PI * 2;
-    const radius = 400 * (1 + .11 * Math.sin(angle * 3 + seed) + .065 * Math.cos(angle * 5 - seed * .7)
-      + .025 * Math.sin(angle * 11 + seed * 1.3) + .012 * Math.cos(angle * 17 - seed));
-    return [Math.cos(angle) * radius * 1.15, Math.sin(angle) * radius] as const;
-  });
-  return points.map((point, index) => {
-    const previous = points[(index + points.length - 1) % points.length];
-    const next = points[(index + 1) % points.length];
-    const after = points[(index + 2) % points.length];
-    const c1 = [point[0] + (next[0] - previous[0]) / 6, point[1] + (next[1] - previous[1]) / 6];
-    const c2 = [next[0] - (after[0] - point[0]) / 6, next[1] - (after[1] - point[1]) / 6];
-    return (index === 0 ? "M" + coordinates(point) : "") + " C" + coordinates(c1) + " " + coordinates(c2) + " " + coordinates(next);
-  }).join("") + "Z";
+  let state = (Math.round(seed * 10000) ^ 0x9e3779b9) >>> 0;
+  const random = () => {
+    state ^= state << 13; state ^= state >>> 17; state ^= state << 5;
+    return (state >>> 0) / 4294967296;
+  };
+  const coordinates = (x: number, y: number) => [x, y].map(value => Math.round(value * 100) / 100).join(",");
+  function blot(cx: number, cy: number, radius: number, steps: number, stretch = 1) {
+    return Array.from({ length: steps }, (_, index) => {
+      const angle = index / steps * Math.PI * 2;
+      const r = radius * (1 + .11 * Math.sin(angle * 3 + seed) + .07 * Math.cos(angle * 7 - seed)
+        + .035 * Math.sin(angle * 13 + seed * .6) + .018 * Math.cos(angle * 23 + seed)
+        + .035 * (random() * 2 - 1));
+      return (index ? "L" : "M") + coordinates(cx + Math.cos(angle) * r * stretch, cy + Math.sin(angle) * r);
+    }).join("") + "Z";
+  }
+  let path = blot(0, 0, 400, 208, 1.15);
+  // Small detached marks grow with each parent pool and are absorbed as fronts join.
+  for (let index = 0; index < 14; index++) {
+    const angle = (index + random() * .6) / 14 * Math.PI * 2;
+    const distance = 440 + random() * 150;
+    path += blot(Math.cos(angle) * distance * 1.12, Math.sin(angle) * distance,
+      7 + random() * 18, 12);
+  }
+  return path;
 }
 
 const INK_ORIGINS = [
-  { x: 220, y: 230, angle: -26, sx: 1.05, sy: .85, delay: 40, duration: 1260, seed: .8 },
-  { x: 1300, y: 200, angle: 64, sx: .74, sy: 1.1, delay: 220, duration: 1150, seed: 2.2 },
-  { x: 780, y: 440, angle: 12, sx: .9, sy: .8, delay: 150, duration: 1200, seed: 3.9 },
-  { x: 980, y: 820, angle: -12, sx: 1.14, sy: .8, delay: 360, duration: 1080, seed: 5.3 },
-  { x: 420, y: 740, angle: 32, sx: .86, sy: .78, delay: 550, duration: 900, seed: 7.8 },
+  { x: 220, y: 230, angle: -26, sx: 1.05, sy: .85, delay: 0, duration: 1300, seed: .8 },
+  { x: 1300, y: 200, angle: 64, sx: .74, sy: 1.1, delay: 90, duration: 1280, seed: 2.2 },
+  { x: 780, y: 440, angle: 12, sx: .9, sy: .8, delay: 460, duration: 980, seed: 3.9 },
+  { x: 980, y: 820, angle: -12, sx: 1.14, sy: .8, delay: 160, duration: 1280, seed: 5.3 },
+  { x: 420, y: 740, angle: 32, sx: .86, sy: .78, delay: 260, duration: 1150, seed: 7.8 },
 ].map(origin => ({ ...origin, path: inkContour(origin.seed) }));
 const CORNERS = ["tl", "tr", "bl", "br"] as const;
 
@@ -47,7 +55,7 @@ function InkCurtain({ id }: { id: string }) {
       </mask>)}
     </defs>
     {/* Five staggered openings with a shared thin edge, not full-screen repeated waves. */}
-    <rect width="1600" height="1000" fill="#b39360" fillOpacity=".48" mask={"url(#" + id + "-edge)"} />
+    <rect width="1600" height="1000" fill="#b39360" fillOpacity=".22" mask={"url(#" + id + "-edge)"} />
     <rect width="1600" height="1000" fill={"url(#" + id + "-surface)"} mask={"url(#" + id + "-ink)"} />
   </svg>;
 }

@@ -27,9 +27,9 @@
 .inkBleedCurtain { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; pointer-events: none; }
 .inkAperture { transform: scale(0); transform-origin: 0 0; }
 .inkFace { --ink-scale: 1.9; }
-.inkEdge { --ink-scale: 1.88; }
+.inkEdge { --ink-scale: 1.889; }
 .globalOverlayLeaving .inkAperture {
-  animation: inkOpen var(--ink-duration) cubic-bezier(.4, 0, .55, 1) var(--ink-delay) both;
+  animation: inkOpen var(--ink-duration) cubic-bezier(.3, .1, .25, 1) var(--ink-delay) both;
 }
 @keyframes inkOpen {
   0% { transform: scale(0) rotate(-9deg); }
