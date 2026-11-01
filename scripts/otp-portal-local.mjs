@@ -130,6 +130,7 @@ try {
   await owner.unsafe(await readFile(path.join(root, "supabase/migrations/073_registration_email_verification.sql"), "utf8"));
   await owner.unsafe(await readFile(path.join(root, "scripts/fixtures/otp-sheet-local.sql"), "utf8"));
   await owner.unsafe(await readFile(path.join(root, "supabase/migrations/074_otp_management_sheet.sql"), "utf8"));
+  await owner.unsafe(await readFile(path.join(root, "scripts/fixtures/storefront-local.sql"), "utf8"));
   // SQL literal contains only locally generated hex, never application secrets.
   await owner.unsafe(
     `create role otp_runtime login inherit password '${runtimePassword}'; grant app_runtime to otp_runtime`,

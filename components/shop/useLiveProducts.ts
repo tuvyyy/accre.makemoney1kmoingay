@@ -42,6 +42,9 @@ export function useLiveProducts(initialProducts: Product[]) {
   }, []);
 
   useEffect(() => {
+    let disposed = false;
+    // A missing SSE revision must not leave an initially empty catalog loading.
+    queueMicrotask(() => { if (!disposed) void refresh(); });
     let events: EventSource | undefined;
     try {
       events = new EventSource("/api/products/stream");
@@ -56,6 +59,7 @@ export function useLiveProducts(initialProducts: Product[]) {
     const onVisible = () => { if (document.visibilityState === "visible") void refresh(); };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
+      disposed = true;
       events?.close();
       window.clearInterval(fallback);
       document.removeEventListener("visibilitychange", onVisible);
