@@ -3,6 +3,8 @@
 import {
   ArrowRight,
   ArrowUp,
+  ChevronLeft,
+  ChevronRight,
   MessageCircle,
   PackageSearch,
   Search,
@@ -36,6 +38,7 @@ const ProductDetailDrawer = dynamic(
 );
 
 const DEFAULT_CATEGORY = "Tất cả";
+const PAGE_SIZE = 12;
 const FALLBACK_CATEGORIES = [
   DEFAULT_CATEGORY,
   "AI",
@@ -194,9 +197,18 @@ export function MagazineProductsPage({
   }, [category, displayProducts, query, sort]);
 
   const resultKey = `${category}|${query.trim().toLocaleLowerCase("vi")}|${sort}`;
-  const [visibleState, setVisibleState] = useState({ key: resultKey, count: 30 });
-  const visibleCount = visibleState.key === resultKey ? visibleState.count : 30;
-  const visibleProducts = list.slice(0, visibleCount);
+  const [pageState, setPageState] = useState({ key: resultKey, page: 1 });
+  const pageCount = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+  const currentPage = Math.min(pageState.key === resultKey ? pageState.page : 1, pageCount);
+  const visibleProducts = list.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  function updateQuery(value: string) {
+    setQuery(value);
+    setPageState({ key: "", page: 1 });
+  }
+  function changePage(page: number) {
+    setPageState({ key: resultKey, page });
+    document.getElementById("customer-content-scroller")?.scrollTo({ top: 0, behavior: "instant" });
+  }
   const supportHref = support.support_zalo_url || support.support_zalo_qr_image;
 
   useEffect(() => {
@@ -266,21 +278,18 @@ export function MagazineProductsPage({
 
         <section className={catalogueStyles.catalogue} id="products" aria-labelledby="catalogue-title">
           <div className="customerContainer">
+            <h1 className={catalogueStyles.srOnly} id="catalogue-title">Sản phẩm</h1>
             <div className={catalogueStyles.topbar} id="top">
-              <div className={catalogueStyles.heading}>
-                <h1 className={catalogueStyles.title} id="catalogue-title">Tài khoản <em>số.</em></h1>
-                <span aria-live="polite" className={catalogueStyles.count}>{list.length} sản phẩm</span>
-              </div>
               <div className={catalogueStyles.search}>
                 <Search aria-hidden="true" size={17} />
                 <input
                   aria-label="Tìm sản phẩm"
-                  onChange={(event) => setQuery(event.target.value)}
+                  onChange={(event) => updateQuery(event.target.value)}
                   placeholder="Tìm sản phẩm…"
                   value={query}
                 />
                 {query ? (
-                  <button aria-label="Xóa tìm kiếm" onClick={() => setQuery("")} type="button">
+                  <button aria-label="Xóa tìm kiếm" onClick={() => updateQuery("")} type="button">
                     <X aria-hidden="true" size={15} />
                   </button>
                 ) : null}
@@ -289,7 +298,10 @@ export function MagazineProductsPage({
               <select
                 aria-label="Sắp xếp sản phẩm"
                 className={catalogueStyles.sort}
-                onChange={(event) => setSort(event.target.value)}
+                onChange={(event) => {
+                  setSort(event.target.value);
+                  setPageState({ key: "", page: 1 });
+                }}
                 value={sort}
               >
                 <option value="default">Ưu tiên</option>
@@ -300,6 +312,7 @@ export function MagazineProductsPage({
             </div>
 
             <div className={catalogueStyles.filters}>
+              <span className={catalogueStyles.filterLabel}>Danh mục</span>
               <div className={catalogueStyles.tabs} role="tablist" aria-label="Danh mục">
                 {categories.map((item) => (
                   <button
@@ -308,11 +321,14 @@ export function MagazineProductsPage({
                       category === item ? ` ${catalogueStyles.activeTab}` : ""
                     }`}
                     key={item}
-                    onClick={() => setCategory(item)}
+                    onClick={() => {
+                      setCategory(item);
+                      setPageState({ key: "", page: 1 });
+                    }}
                     role="tab"
                     type="button"
                   >
-                    {item}
+                    {item} ({item === DEFAULT_CATEGORY ? displayProducts.length : displayProducts.filter((product) => product.displayCategory === item).length})
                   </button>
                 ))}
               </div>
@@ -322,7 +338,7 @@ export function MagazineProductsPage({
               <ProductGridSkeleton />
             ) : list.length > 0 ? (
               <>
-                <div className="vintage-product-grid">
+                <div className={`vintage-product-grid ${catalogueStyles.grid}`}>
                   {visibleProducts.map((product, index) => (
                     <ProductCatalogueCard
                       attention={index === 0}
@@ -333,19 +349,18 @@ export function MagazineProductsPage({
                   ))}
                 </div>
 
-                {visibleProducts.length < list.length ? (
-                  <div className="vintage-more">
-                    <button
-                      className="vintage-button"
-                      onClick={() =>
-                        setVisibleState({ key: resultKey, count: visibleCount + 30 })
-                      }
-                      type="button"
-                    >
-                      Xem thêm {Math.min(30, list.length - visibleProducts.length)} sản phẩm
-                      <ArrowRight aria-hidden="true" size={15} />
-                    </button>
-                  </div>
+                {pageCount > 1 ? (
+                  <nav className={catalogueStyles.pagination} aria-label="Phân trang sản phẩm">
+                    <button aria-label="Trang trước" disabled={currentPage === 1} onClick={() => changePage(currentPage - 1)} type="button"><ChevronLeft size={18} aria-hidden="true" /></button>
+                    <label>
+                      <span>Trang</span>
+                      <select aria-label="Chọn trang sản phẩm" value={currentPage} onChange={(event) => changePage(Number(event.target.value))}>
+                        {Array.from({ length: pageCount }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}</option>)}
+                      </select>
+                      <span aria-live="polite">/ {pageCount}</span>
+                    </label>
+                    <button aria-label="Trang sau" disabled={currentPage === pageCount} onClick={() => changePage(currentPage + 1)} type="button"><ChevronRight size={18} aria-hidden="true" /></button>
+                  </nav>
                 ) : null}
               </>
             ) : (

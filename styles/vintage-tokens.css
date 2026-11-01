@@ -1544,7 +1544,7 @@ body.customer-scroll-locked {
     --window-right: 13px;
     --window-bottom: 18px;
     --window-left: 13px;
-    --customer-header-height: 108px;
+    --customer-header-height: 60px;
   }
 
   .vintage-frame__ornament--left,
@@ -1802,7 +1802,7 @@ body.customer-scroll-locked {
 }
 
 @media (min-width: 768px) and (max-width: 1023px) {
-  .vintage-root { --customer-header-height: 108px; }
+  .vintage-root { --customer-header-height: 60px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

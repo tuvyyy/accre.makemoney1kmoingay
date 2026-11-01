@@ -20,6 +20,7 @@ export type EnvelopeProduct = {
 
 type EnvelopeProductCardProps = {
   attention?: boolean;
+  compactOnMobile?: boolean;
   product: EnvelopeProduct;
   onOpen?: () => void;
 };
@@ -261,6 +262,7 @@ function ProductPostage({ product }: { product: EnvelopeProduct }) {
 
 export function EnvelopeProductCard({
   attention = false,
+  compactOnMobile = false,
   product,
   onOpen,
 }: EnvelopeProductCardProps) {
@@ -269,7 +271,7 @@ export function EnvelopeProductCard({
 
   return (
     <article
-      className={`${styles.cardShell}${
+      className={`${styles.cardShell}${compactOnMobile ? ` ${styles.compactMobile}` : ""}${
         attention ? ` ${styles.attention}` : ""
       }${unavailable ? ` ${styles.unavailable}` : ""}`}
       data-status={product.status ?? "available"}

@@ -81,6 +81,7 @@ export function ProductCatalogueCard({
 
   return (
     <EnvelopeProductCard
+      compactOnMobile
       attention={attention}
       onOpen={() => onView(product)}
       product={{

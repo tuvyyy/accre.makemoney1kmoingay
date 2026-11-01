@@ -762,6 +762,26 @@
   }
 }
 
+/* Catalogue cards keep their envelope, with more room for browsing on phones. */
+@media (max-width: 767px) {
+  .compactMobile .envelopeCard { height: 240px; border-radius: 8px; animation: none; transform: none; }
+  .compactMobile .closedFlap, .compactMobile .flapDepth { height: 78px; }
+  .compactMobile .closedFlap { border-radius: 8px 8px 0 0; }
+  .compactMobile .frontPocket { height: 158px; }
+  .compactMobile .postage { top: 8px; right: 8px; width: 42px; height: 50px; padding: 4px; }
+  .compactMobile .postage::after { width: 20px; height: 20px; left: -10px; }
+  .compactMobile .waxSeal { top: 64px; width: 28px; height: 28px; }
+  .compactMobile .waxSeal::before { width: 34px; height: 34px; }
+  .compactMobile .featuredStamp { top: 10px; min-height: 19px; padding: 0 10px 0 6px; font-size: 8px; letter-spacing: .04em; }
+  .compactMobile .coverSummary { left: 10px; right: 10px; bottom: 10px; height: 128px; grid-template-rows: 12px 36px 74px; gap: 3px; }
+  .compactMobile .coverCategory { height: 12px; font-size: 9px; letter-spacing: .08em; }
+  .compactMobile .coverSummary h3 { height: 36px; min-height: 36px; max-height: 36px; font-size: 16px; line-height: 18px; }
+  .compactMobile .actionRail { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 24px 44px; height: 74px; min-height: 0; gap: 4px; padding-top: 2px; }
+  .compactMobile .price strong { font-size: 21px; }
+  .compactMobile .actionButton { width: 100%; min-height: 44px; padding: 0 5px; font-size: 12px; gap: 6px; box-shadow: inset 0 1px #ffffff21; }
+  .compactMobile .actionButton svg { width: 13px; height: 13px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .envelopeCard,
   .closedFlap,

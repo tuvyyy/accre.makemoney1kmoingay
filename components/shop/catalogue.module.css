@@ -1,9 +1,6 @@
-.catalogue { padding: clamp(28px, 3.5vw, 48px) 0 64px; color: #edddc3; }
-.topbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, min(32vw, 460px)) 136px; align-items: center; gap: 16px; }
-.heading { display: flex; align-items: baseline; gap: 18px; min-width: 0; }
-.title { margin: 0; font: 400 clamp(32px, 3.4vw, 50px)/1.15 Georgia, serif; letter-spacing: -1.5px; white-space: nowrap; color: #efdfc2; }
-.title em { font-weight: 400; color: #c09868; }
-.count { flex-shrink: 0; color: #bda88b; font-size: 13px; white-space: nowrap; }
+.catalogue { padding: 24px 0 64px; color: #edddc3; }
+.srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.topbar { display: grid; grid-template-columns: minmax(0, 1fr) 136px; align-items: center; gap: 12px; }
 .search { position: relative; display: flex; align-items: center; gap: 10px; min-width: 0; height: 48px; padding: 0 14px; border: 1px solid #a7855566; border-radius: 8px; background: #2b21187a; color: #c6ad88; transition: border-color 160ms ease, background 160ms ease; }
 .search:focus-within { border-color: #d5b680; background: #36291d; }
 .search > svg { flex-shrink: 0; }
@@ -13,29 +10,30 @@
 .search button:hover { background: #c9a67014; }
 .sort { height: 48px; min-width: 0; width: 100%; padding: 0 10px; border: 1px solid #a785554d; border-radius: 8px; background: #251d16; color: #deceb3; outline-offset: 3px; font-size: 13px; cursor: pointer; color-scheme: dark; }
 .sort option { color: #eedcbe; background: #251d16; }
-.filters { margin: 22px 0 24px; padding-top: 18px; border-top: 1px solid #9d7a4638; }
-.tabs { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 1px; }
-.tabs::-webkit-scrollbar { display: none; }
+.filters { display: flex; align-items: center; gap: 14px; margin: 16px 0 22px; }
+.filterLabel { flex-shrink: 0; font-size: 13px; color: #bba789; }
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; padding: 2px 1px; }
 .tab { min-height: 38px; padding: 0 15px; flex-shrink: 0; border: 1px solid #a17c453d; border-radius: 6px; background: transparent; color: #c9b491; font-size: 13px; font-weight: 500; cursor: pointer; transition: background 160ms ease, color 160ms ease; }
 .tab:hover { color: #f2e2c5; background: #b9986220; }
 .activeTab, .activeTab:hover { border-color: #cfb07a; background: #d9c29a; color: #35271a; }
 .tab:focus-visible, .search button:focus-visible { outline: 2px solid #e0be84; outline-offset: 2px; }
-@media (max-width: 1023px) {
-  .topbar { grid-template-columns: minmax(0, 1fr) 110px; gap: 18px 10px; }
-  .heading { grid-column: 1 / -1; justify-content: space-between; }
-  .title { font-size: 36px; }
-}
+.pagination { display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: 26px; font-size: 14px; }
+.pagination label { display: flex; align-items: center; gap: 9px; }
+.pagination button, .pagination select { height: 44px; min-width: 44px; border: 1px solid #a7855566; border-radius: 6px; background: #251d16; color: #edddc3; cursor: pointer; }
+.pagination select { padding: 0 8px; color-scheme: dark; }
+.pagination button { display: grid; place-items: center; }
+.pagination button:disabled { opacity: .35; cursor: default; }
 @media (max-width: 600px) {
-  .catalogue { padding-top: 26px; padding-bottom: 40px; }
-  .topbar { grid-template-columns: minmax(0, 1fr) 96px; gap: 18px 9px; }
-  .heading { gap: 8px; }
-  .title { font-size: clamp(28px, 7.4vw, 36px); letter-spacing: -.8px; }
-  .count { font-size: 12px; }
+  .catalogue { padding-top: 14px; padding-bottom: 32px; }
+  .topbar { grid-template-columns: minmax(0, 1fr) 88px; gap: 8px; }
   .search { height: 44px; padding: 0 10px; gap: 7px; }
   .search input { font-size: 16px; }
   .search button { width: 24px; }
   .sort { height: 44px; padding-inline: 6px; font-size: 12px; }
-  .filters { margin-top: 17px; margin-bottom: 18px; padding-top: 13px; }
-  .tab { min-height: 40px; padding-inline: 12px; }
+  .filters { display: block; margin: 12px 0 14px; }
+  .filterLabel { display: block; margin-bottom: 6px; font-size: 12px; }
+  .tabs { gap: 6px; }
+  .tab { min-height: 36px; padding-inline: 10px; font-size: 12px; }
 }
+@media (max-width: 767px) { .catalogue .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } }
 @media (prefers-reduced-motion: reduce) { .search, .tab { transition: none; } }
