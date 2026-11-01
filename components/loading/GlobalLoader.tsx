@@ -38,6 +38,7 @@ const INK_ORIGINS = [
   { x: 420, y: 740, angle: 32, sx: .86, sy: .78, delay: 260, duration: 1150, seed: 7.8 },
 ].map(origin => ({ ...origin, path: inkContour(origin.seed) }));
 const CORNERS = ["tl", "tr", "bl", "br"] as const;
+const INK_TIME_SCALE = 2;
 
 function InkCurtain({ id }: { id: string }) {
   return <svg aria-hidden="true" focusable="false" className={styles.inkBleedCurtain} viewBox="0 0 1600 1000" preserveAspectRatio="none">
@@ -49,13 +50,13 @@ function InkCurtain({ id }: { id: string }) {
         <rect width="1600" height="1000" fill="white" />
         {INK_ORIGINS.map((origin, index) => <g key={index} transform={`translate(${origin.x} ${origin.y}) rotate(${origin.angle}) scale(${origin.sx} ${origin.sy})`}>
           <path d={origin.path} fill="black" data-ink-origin={layer === "ink" ? index : undefined}
-            style={{ "--ink-delay": `${origin.delay}ms`, "--ink-duration": `${origin.duration}ms` } as CSSProperties}
+            style={{ "--ink-delay": `${origin.delay * INK_TIME_SCALE}ms`, "--ink-duration": `${origin.duration * INK_TIME_SCALE}ms` } as CSSProperties}
             className={styles.inkAperture + " " + (layer === "edge" ? styles.inkEdge : styles.inkFace)} />
         </g>)}
       </mask>)}
     </defs>
     {/* Five staggered openings with a shared thin edge, not full-screen repeated waves. */}
-    <rect width="1600" height="1000" fill="#b39360" fillOpacity=".22" mask={"url(#" + id + "-edge)"} />
+    <rect width="1600" height="1000" fill="#b39360" fillOpacity=".32" mask={"url(#" + id + "-edge)"} />
     <rect width="1600" height="1000" fill={"url(#" + id + "-surface)"} mask={"url(#" + id + "-ink)"} />
   </svg>;
 }

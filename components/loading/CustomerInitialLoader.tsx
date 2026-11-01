@@ -6,7 +6,8 @@ import { GlobalLoader } from "@/components/loading/GlobalLoader";
 import styles from "@/components/loading/loading.module.css";
 
 const DISPLAY_DURATION_MS = 850;
-const EXIT_DURATION_MS = 1540;
+// The last ink pool completes at 2880ms; retain a small cleanup margin.
+const EXIT_DURATION_MS = 3100;
 
 export function CustomerInitialLoader() {
   const pathname = usePathname();
