@@ -28,6 +28,7 @@ import { VintageShell } from "@/components/vintage/VintageShell";
 import { getShortDescription } from "@/lib/utils";
 import { trackActivity } from "@/lib/tracking/client";
 import type { PaymentSettings, Product } from "@/types";
+import catalogueStyles from "./catalogue.module.css";
 
 const ProductDetailDrawer = dynamic(
   () => import("@/components/vintage/ProductDetailDrawer").then((module) => module.ProductDetailDrawer),
@@ -196,10 +197,6 @@ export function MagazineProductsPage({
   const [visibleState, setVisibleState] = useState({ key: resultKey, count: 30 });
   const visibleCount = visibleState.key === resultKey ? visibleState.count : 30;
   const visibleProducts = list.slice(0, visibleCount);
-  const minPrice = displayProducts.reduce((minimum, product) => {
-    if (product.sell_price <= 0) return minimum;
-    return minimum === 0 ? product.sell_price : Math.min(minimum, product.sell_price);
-  }, 0);
   const supportHref = support.support_zalo_url || support.support_zalo_qr_image;
 
   useEffect(() => {
@@ -267,53 +264,19 @@ export function MagazineProductsPage({
     >
       {banner}
 
-        <section className="customerContainer vintage-hero" id="top">
-          <div>
-            <div className="vintage-kicker">Danh mục tài khoản số</div>
-            <h1 className="vintage-hero__title">
-              Tài nguyên số, <em>ghi chép rõ ràng.</em>
-            </h1>
-            <p className="vintage-hero__copy">
-              ChatGPT, Gemini, CapCut, Google Drive và các dịch vụ số được sắp xếp
-              như một danh mục hàng hóa cổ điển: rõ giá, rõ bảo hành và rõ phương thức giao.
-            </p>
-          </div>
-
-          <aside className="vintage-hero__aside" aria-label="Tóm tắt danh mục">
-            <div className="vintage-hero__count">
-              <strong>{displayProducts.length}</strong>
-              <span>mặt hàng đang bán</span>
-            </div>
-            <div className="vintage-hero__stat">
-              <span>{categories.length - 1} danh mục</span>
-              <span>từ {minPrice ? `${Math.round(minPrice / 1000)}k` : "-"}</span>
-            </div>
-          </aside>
-        </section>
-
-        <div aria-hidden="true" className="vintage-section-divider customerContainer" />
-
-        <section className="vintage-catalogue" id="products">
+        <section className={catalogueStyles.catalogue} id="products" aria-labelledby="catalogue-title">
           <div className="customerContainer">
-            <div className="vintage-catalogue__intro-row">
-              <div className="vintage-catalogue__identity">
-                <div className="vintage-kicker">Antique product catalogue</div>
-                <h2 className="vintage-catalogue__title">Chọn tài khoản phù hợp</h2>
+            <div className={catalogueStyles.topbar} id="top">
+              <div className={catalogueStyles.heading}>
+                <h1 className={catalogueStyles.title} id="catalogue-title">Tài khoản <em>số.</em></h1>
+                <span aria-live="polite" className={catalogueStyles.count}>{list.length} sản phẩm</span>
               </div>
-
-              <div aria-live="polite" className="vintage-catalogue__count">
-                <strong>{list.length}</strong>
-                <span>sản phẩm phù hợp</span>
-              </div>
-            </div>
-
-            <div className="vintage-catalogue__control-panel">
-              <div className="vintage-search">
+              <div className={catalogueStyles.search}>
                 <Search aria-hidden="true" size={17} />
                 <input
                   aria-label="Tìm sản phẩm"
                   onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Tìm tên sản phẩm, dịch vụ..."
+                  placeholder="Tìm sản phẩm…"
                   value={query}
                 />
                 {query ? (
@@ -325,7 +288,7 @@ export function MagazineProductsPage({
 
               <select
                 aria-label="Sắp xếp sản phẩm"
-                className="vintage-sort"
+                className={catalogueStyles.sort}
                 onChange={(event) => setSort(event.target.value)}
                 value={sort}
               >
@@ -336,13 +299,13 @@ export function MagazineProductsPage({
               </select>
             </div>
 
-            <div className="vintage-catalogue__filter-row">
-              <div className="vintage-catalogue__tabs" role="tablist" aria-label="Danh mục">
+            <div className={catalogueStyles.filters}>
+              <div className={catalogueStyles.tabs} role="tablist" aria-label="Danh mục">
                 {categories.map((item) => (
                   <button
                     aria-selected={category === item}
-                    className={`vintage-catalogue__tab${
-                      category === item ? " vintage-catalogue__tab--active" : ""
+                    className={`${catalogueStyles.tab}${
+                      category === item ? ` ${catalogueStyles.activeTab}` : ""
                     }`}
                     key={item}
                     onClick={() => setCategory(item)}
