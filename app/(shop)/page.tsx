@@ -2,6 +2,8 @@ import { MaintenanceBanner } from "@/components/shop/MaintenanceBanner";
 import { MagazineProductsPage } from "@/components/shop/MagazineProductsPage";
 import { getActiveProducts, getPaymentSettings, getSettings } from "@/lib/db";
 import { getCustomerSession } from "@/lib/auth/session";
+import { listCustomerGrants } from "@/lib/otp/portal-service";
+import { grantIsUsable, otpPortalEnabled } from "@/lib/otp/portal-policy";
 
 export const dynamic = "force-dynamic";
 
@@ -17,11 +19,13 @@ export default async function ShopHomePage({
     getPaymentSettings(),
     getCustomerSession(),
   ]);
+  const grants = customer && otpPortalEnabled() ? await listCustomerGrants(customer.customer_id) : [];
+  const hasOtpAccess = grants.some(grant => grantIsUsable(grant));
 
   return (
     <MagazineProductsPage
       banner={<MaintenanceBanner settings={settings} />}
-      customer={customer ? { email: customer.email, name: customer.name } : null}
+      customer={customer ? { email: customer.email, name: customer.name, hasOtpAccess } : null}
       initialProductSlug={params?.product?.slice(0, 180)}
       products={products}
       support={support}

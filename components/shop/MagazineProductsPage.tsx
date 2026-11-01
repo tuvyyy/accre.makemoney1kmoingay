@@ -23,7 +23,7 @@ import { useLiveProducts } from "@/components/shop/useLiveProducts";
 import { InlineLoader } from "@/components/loading/InlineLoader";
 import { ProductGridSkeleton } from "@/components/loading/ProductSkeleton";
 import { ProductCatalogueCard, type VintageProductPresentation } from "@/components/vintage/ProductCatalogueCard";
-import { VintageHeader } from "@/components/vintage/VintageHeader";
+import { VintageHeader, type HeaderCustomer } from "@/components/vintage/VintageHeader";
 import { VintageShell } from "@/components/vintage/VintageShell";
 import { getShortDescription } from "@/lib/utils";
 import { trackActivity } from "@/lib/tracking/client";
@@ -122,7 +122,7 @@ export function MagazineProductsPage({
   support,
 }: {
   banner?: ReactNode;
-  customer: { email: string | null; name: string | null } | null;
+  customer: HeaderCustomer | null;
   initialProductSlug?: string;
   products: Product[];
   support: PaymentSettings;
@@ -239,7 +239,6 @@ export function MagazineProductsPage({
       header={
         <VintageHeader
           customer={customer}
-          productCount={displayProducts.length}
         />
       }
       overlay={

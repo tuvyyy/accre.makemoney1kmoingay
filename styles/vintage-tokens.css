@@ -333,6 +333,10 @@ body.customer-scroll-locked {
   overflow: visible;
 }
 
+.vintage-root #products,
+.vintage-root #lookup,
+.vintage-root #support { scroll-margin-top: calc(var(--customer-header-height) + 18px); }
+
 .customerPortalLayer {
   position: relative;
   z-index: 100;
@@ -1540,7 +1544,7 @@ body.customer-scroll-locked {
     --window-right: 13px;
     --window-bottom: 18px;
     --window-left: 13px;
-    --customer-header-height: 58px;
+    --customer-header-height: 108px;
   }
 
   .vintage-frame__ornament--left,
@@ -1795,6 +1799,10 @@ body.customer-scroll-locked {
   .vintage-product-grid {
     grid-template-columns: 1fr;
   }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .vintage-root { --customer-header-height: 108px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
