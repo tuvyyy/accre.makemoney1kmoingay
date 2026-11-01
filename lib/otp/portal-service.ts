@@ -9,7 +9,8 @@ import {
 import { decryptTotpSecret } from "@/lib/security/crypto";
 import { generateTotpCode } from "./totp-service";
 import { checkOtpRateLimits } from "@/lib/security/rate-limit";
-import { normalizePhone, portalExpiryError } from "./portal-policy";
+import { normalizePhone, portalExpiryError, portalRenewalExpiry } from "./portal-policy";
+import { writeAuditLog } from "@/lib/security/audit";
 import type {
   PortalAccountOption,
   PortalCustomer,
@@ -145,16 +146,62 @@ export async function updatePortalGrant(input: {
     const [grant] = await tx<{ id: string }[]>`
       insert into private.otp_access_grants(customer_id,account_id,expires_at)
       values(${input.customerId},${account.id},${expires.toISOString()})
-      on conflict(customer_id,account_id) do update set status='ACTIVE',expires_at=excluded.expires_at,revoked_at=null
+      on conflict(customer_id,account_id) do update set status='ACTIVE',assigned_at=excluded.assigned_at,expires_at=excluded.expires_at,revoked_at=null
+      where private.otp_access_grants.status='REVOKED'
       returning id`;
+    if (!grant) throw new PortalInputError("Khách đã có gói của acc này. Chọn Gia hạn 1 tháng hoặc Sửa hạn tại gói đã cấp.");
     return grant;
   });
 }
 
-export async function revokePortalGrant(grantId: string) {
-  if (!/^[0-9a-f-]{36}$/i.test(grantId))
-    throw new PortalInputError("Mã cấp quyền không hợp lệ.");
-  await database()`update private.otp_access_grants set status='REVOKED',revoked_at=now() where id=${grantId}`;
+export async function managePortalGrant(input: {
+  action: "UPDATE" | "RENEW" | "REVOKE";
+  grantId: string;
+  customerId: string;
+  expectedExpiresAt: string;
+  expiresAt?: string;
+}, actorId?: string) {
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuid.test(input.grantId) || !uuid.test(input.customerId) || !Number.isFinite(Date.parse(input.expectedExpiresAt)))
+    throw new PortalInputError("Gói hoặc khách chưa hợp lệ. Tải lại danh sách để kiểm tra.");
+  if (input.action === "UPDATE") {
+    const error = portalExpiryError(input.expiresAt ?? "");
+    if (error) throw new PortalInputError(error);
+  }
+  return withTransaction(async tx => {
+    const [owner] = await tx<{ account_id: string }[]>`select account_id from private.otp_access_grants where id=${input.grantId} and customer_id=${input.customerId}`;
+    if (!owner) throw new PortalInputError("Không tìm thấy gói của khách này. Tải lại danh sách để kiểm tra.");
+    // Match the sheet/assignment lock order so capacity checks stay serialized.
+    const [account] = await tx<{ status: string; max_users: number }[]>`select status,max_users from otp.accounts where id=${owner.account_id} for update`;
+    const [customer] = await tx<{ is_active: boolean; approval_status: string }[]>`select is_active,approval_status from private.customers where id=${input.customerId} for update`;
+    const [grant] = await tx<{ status: string; assigned_at: string; expires_at: string }[]>`select status,assigned_at::text,expires_at::text from private.otp_access_grants where id=${input.grantId} and customer_id=${input.customerId} and account_id=${owner.account_id} for update`;
+    if (!grant || grant.status !== "ACTIVE" || Date.parse(grant.expires_at) !== Date.parse(input.expectedExpiresAt))
+      throw new PortalInputError("Gói đã thay đổi hoặc bị xóa ở nơi khác. Tải lại danh sách trước khi thao tác tiếp.");
+    const now = Date.now();
+    const expiresAt = input.action === "RENEW" ? portalRenewalExpiry(grant.expires_at, now)
+      : input.action === "UPDATE" ? new Date(input.expiresAt!).toISOString() : grant.expires_at;
+    let assignedAt = grant.assigned_at;
+    if (input.action !== "REVOKE") {
+      if (!account || account.status !== "ACTIVE") throw new PortalInputError("Acc đang tạm dừng hoặc không còn tồn tại. Mở lại acc trước khi gia hạn.");
+      if (!customer?.is_active || customer.approval_status !== "APPROVED") throw new PortalInputError("Khách chưa được duyệt hoặc đang bị khóa.");
+      if (Date.parse(expiresAt) <= Date.parse(grant.assigned_at)) throw new PortalInputError("Hạn mới phải sau ngày bắt đầu của gói.");
+      const [usage] = await tx<{ count: number }[]>`select count(*)::int as count from private.otp_access_grants where account_id=${owner.account_id} and id<>${input.grantId} and status='ACTIVE' and expires_at>now()`;
+      if (Number(usage.count) >= account.max_users) throw new PortalInputError("Acc đã đủ số khách được cấp quyền. Kiểm tra sức chứa trước khi gia hạn.");
+      if (input.action === "RENEW" && Date.parse(grant.expires_at) <= now) {
+        assignedAt = new Date(now).toISOString();
+        await tx`update private.otp_access_grants set expires_at=${expiresAt},assigned_at=${assignedAt} where id=${input.grantId} and customer_id=${input.customerId}`;
+      } else {
+        await tx`update private.otp_access_grants set expires_at=${expiresAt} where id=${input.grantId} and customer_id=${input.customerId}`;
+      }
+    } else {
+      await tx`update private.otp_access_grants set status='REVOKED',revoked_at=now() where id=${input.grantId} and customer_id=${input.customerId}`;
+    }
+    await writeAuditLog({ eventType: `ADMIN_OTP_GRANT_${input.action}`, actorType: "ADMIN", actorId, outcome: "SUCCESS", sql: tx,
+      metadata: { grantId: input.grantId, customerId: input.customerId, accountId: owner.account_id,
+        before: { status: grant.status, assignedAt: grant.assigned_at, expiresAt: grant.expires_at },
+        after: { status: input.action === "REVOKE" ? "REVOKED" : "ACTIVE", assignedAt, expiresAt } } });
+    return { id: input.grantId, expiresAt };
+  });
 }
 
 export async function recordPortalEvent(

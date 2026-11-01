@@ -49,3 +49,21 @@ export function portalExpiryError(value: string, now = Date.now()) {
   }
   return null;
 }
+
+export function portalDateTimeInput(value: string) {
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? new Date(time + 7 * 3600000).toISOString().slice(0, 19) : "";
+}
+
+// One calendar month in Vietnam; Jan 31 becomes Feb 28/29, without losing time.
+export function portalRenewalExpiry(expiresAt: string, now = Date.now()) {
+  const base = Math.max(Date.parse(expiresAt), now);
+  if (!Number.isFinite(base)) return "";
+  const local = new Date(base + 7 * 3600000);
+  const day = local.getUTCDate();
+  local.setUTCDate(1);
+  local.setUTCMonth(local.getUTCMonth() + 1);
+  const lastDay = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth() + 1, 0)).getUTCDate();
+  local.setUTCDate(Math.min(day, lastDay));
+  return new Date(local.getTime() - 7 * 3600000).toISOString();
+}

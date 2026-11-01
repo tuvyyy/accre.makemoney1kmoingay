@@ -9,6 +9,8 @@ import {
 } from "react";
 import { csrfHeader } from "@/lib/client/csrf";
 import { OtpAccountSelect } from "@/components/admin/OtpAccountSelect";
+import { AdminPortalGrantDialog, type PortalGrantAction } from "@/components/admin/AdminPortalGrantDialog";
+import { CalendarPlus, Pencil, Trash2 } from "lucide-react";
 import { grantIsUsable, portalDate, portalExpiryError } from "@/lib/otp/portal-policy";
 import type { AdminCustomer } from "@/types";
 import type { PortalAccountOption, PortalEvent, PortalGrant } from "@/types/otp-portal";
@@ -43,6 +45,9 @@ export function AdminUserOtpDetails({
   const [selectedAccount, setSelectedAccount] = useState<PortalAccountOption | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [operation, setOperation] = useState<{ grant: PortalGrant; action: PortalGrantAction } | null>(null);
+  const [showRevoked, setShowRevoked] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
   const generation = useRef(0);
   const queryKey = JSON.stringify({
     ...filters,
@@ -74,6 +79,7 @@ export function AdminUserOtpDetails({
           throw new Error(result.message || "Không tải được gói và nhật ký.");
         if (!signal.aborted && current === generation.current) {
           setStored(result);
+          setNow(Date.now());
           setLoadedKey(queryKey);
         }
       } catch (error) {
@@ -95,7 +101,7 @@ export function AdminUserOtpDetails({
     return () => controller.abort();
   }, [load, revision]);
 
-  async function mutate(body: unknown) {
+  async function mutate(body: unknown, success = "Đã cấp gói cho khách.") {
     setBusy(true);
     setError("");
     setNotice("");
@@ -111,10 +117,12 @@ export function AdminUserOtpDetails({
       const result = await response.json();
       if (!response.ok)
         throw new Error(result.message || "Chưa cập nhật được gói.");
-      setNotice("Đã cập nhật gói của khách.");
+      setNotice(success);
       setRevision((value) => value + 1);
+      return true;
     } catch (error) {
       setError(error instanceof Error ? error.message : "Lỗi kết nối.");
+      return false;
     } finally {
       setBusy(false);
     }
@@ -189,11 +197,12 @@ export function AdminUserOtpDetails({
           onSubmit={assign}
           className="space-y-3 rounded-md border border-slate-200 bg-white p-4"
         >
-          <h3 className="font-bold">acc share</h3>
+          <h3 className="font-bold">Cấp thêm acc cho khách</h3>
           <p className="text-xs text-slate-500">
             Cấp cho {customer.name || customer.contact}. Hạn hiển thị theo giờ
             Việt Nam (UTC+7).
           </p>
+          <p className="text-sm text-slate-600">Để mua tiếp cho acc đã cấp, dùng nút Gia hạn 1 tháng hoặc Sửa hạn ở gói bên dưới.</p>
           <div className="grid gap-3 sm:grid-cols-2">
             <OtpAccountSelect value={selectedAccount} onSelect={setSelectedAccount} disabled={busy || !approved} />
             <label className="space-y-1 text-xs">
@@ -201,6 +210,7 @@ export function AdminUserOtpDetails({
               <input
                 name="expiresAt"
                 type="datetime-local"
+                step="1"
                 aria-describedby="otp-grant-expiry-help"
                 required
                 className={field}
@@ -211,7 +221,7 @@ export function AdminUserOtpDetails({
             </label>
           </div>
           <button disabled={busy || !approved || !selectedAccount} className={button}>
-            Lưu hạn sử dụng
+            Cấp acc
           </button>
           {!approved && (
             <p className="text-sm text-amber-700">
@@ -279,9 +289,15 @@ export function AdminUserOtpDetails({
         </p>
       )}
       <section className="overflow-hidden rounded-md border border-slate-200 bg-white">
-        <h3 className="border-b p-4 font-bold">Gói được cấp</h3>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4">
+          <h3 className="font-bold">Gói được cấp</h3>
+          {data.grants.some(grant => grant.status === "REVOKED") && <label className="flex min-h-11 items-center gap-2 text-sm">
+            <input type="checkbox" checked={showRevoked} onChange={event => setShowRevoked(event.target.checked)} />
+            Hiện gói đã xóa ({data.grants.filter(grant => grant.status === "REVOKED").length})
+          </label>}
+        </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <table className="w-full min-w-[850px] text-left text-sm">
             <thead className="bg-slate-50 text-xs text-slate-500">
               <tr>
                 <th className="p-3">Acc ChatGPT</th>
@@ -291,31 +307,35 @@ export function AdminUserOtpDetails({
               </tr>
             </thead>
             <tbody>
-              {data.grants.map((grant) => (
-                <tr key={grant.id} className="border-t">
+              {data.grants.filter(grant => showRevoked || grant.status !== "REVOKED").map((grant) => (
+                <tr key={grant.id} data-grant-id={grant.id} className="border-t">
                   <td className="p-3 font-mono text-xs">{grant.email}</td>
                   <td className="whitespace-nowrap p-3 text-xs">
                     {portalDate(grant.expires_at)}
                   </td>
                   <td className="p-3 text-xs">
-                    {grantIsUsable(grant)
+                    {grantIsUsable(grant, now)
                       ? "Còn hạn"
                       : grant.status === "REVOKED"
-                        ? "Đã ngừng OTP"
-                        : "Hết hạn / acc tạm dừng"}
+                        ? "Đã xóa gói"
+                        : grant.account_status !== "ACTIVE" ? "Acc tạm dừng"
+                        : Date.parse(grant.assigned_at) > now ? "Chưa bắt đầu" : "Hết hạn"}
                   </td>
                   {canWrite && (
                     <td className="p-3">
                       {grant.status === "ACTIVE" && (
-                        <button
-                          disabled={busy}
-                          onClick={() =>
-                            void mutate({ action: "REVOKE", grantId: grant.id })
-                          }
-                          className="text-xs font-semibold text-rose-700 underline"
-                        >
-                          Ngừng cấp OTP
-                        </button>
+                        <div className="flex flex-wrap gap-2">
+                          {([
+                            ["RENEW", "Gia hạn 1 tháng", CalendarPlus],
+                            ["UPDATE", "Sửa hạn", Pencil],
+                            ["REVOKE", "Xóa gói", Trash2],
+                          ] as const).map(([action, label, Icon]) => <button key={action} type="button"
+                            disabled={busy || loading || action !== "REVOKE" && (!approved || grant.account_status !== "ACTIVE")}
+                            onClick={() => { setError(""); setNotice(""); setOperation({ grant, action }); }}
+                            className={`inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-40 ${action === "REVOKE" ? "border-rose-200 text-rose-700" : "border-slate-200 text-slate-800"}`}>
+                            <Icon size={17} />{label}
+                          </button>)}
+                        </div>
                       )}
                     </td>
                   )}
@@ -324,7 +344,7 @@ export function AdminUserOtpDetails({
             </tbody>
           </table>
         </div>
-        {!loading && !data.grants.length && (
+        {!loading && !data.grants.some(grant => showRevoked || grant.status !== "REVOKED") && (
           <p className="p-4 text-sm text-slate-500">Chưa có gói khớp bộ lọc.</p>
         )}
       </section>
@@ -444,6 +464,13 @@ export function AdminUserOtpDetails({
           Trang sau
         </button>
       </div>
+      {operation && <AdminPortalGrantDialog key={`${operation.action}-${operation.grant.id}`} {...operation} busy={busy} error={error}
+        onClose={() => { if (!busy) setOperation(null); }}
+        onConfirm={async expiresAt => {
+          const { grant, action } = operation;
+          const success = action === "RENEW" ? "Đã gia hạn thêm 1 tháng cho khách." : action === "UPDATE" ? "Đã sửa hạn sử dụng của gói." : "Đã xóa gói và ngừng quyền lấy OTP của khách trên acc này.";
+          if (await mutate({ action, grantId: grant.id, customerId: customer.id, expectedExpiresAt: grant.expires_at, ...(expiresAt ? { expiresAt } : {}) }, success)) setOperation(null);
+        }} />}
     </div>
   );
 }

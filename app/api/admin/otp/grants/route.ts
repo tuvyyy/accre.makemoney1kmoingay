@@ -3,7 +3,7 @@ import { requireAdminApi } from "@/lib/api-auth";
 import { getAdminSession } from "@/lib/auth/session";
 import {
   PortalInputError,
-  revokePortalGrant,
+  managePortalGrant,
   updatePortalGrant,
 } from "@/lib/otp/portal-service";
 import {
@@ -25,11 +25,16 @@ export async function POST(request: Request) {
   if (blocked) return blocked;
   try {
     const body = await request.json().catch(() => null);
+    const session = await getAdminSession();
+    if (["UPDATE", "RENEW", "REVOKE"].includes(body?.action) && typeof body.grantId === "string"
+      && typeof body.customerId === "string" && typeof body.expectedExpiresAt === "string"
+      && (body.action !== "UPDATE" || typeof body.expiresAt === "string")) {
+      const data = await managePortalGrant({ action: body.action, grantId: body.grantId, customerId: body.customerId,
+        expectedExpiresAt: body.expectedExpiresAt, expiresAt: body.expiresAt }, session?.adminId);
+      return NextResponse.json({ ok: true, data }, { headers: portalHeaders });
+    }
     let grantId: string;
-    if (body?.action === "REVOKE" && typeof body.grantId === "string") {
-      await revokePortalGrant(body.grantId);
-      grantId = body.grantId;
-    } else if (
+    if (
       body?.action === "ASSIGN" &&
       typeof body.customerId === "string" &&
       typeof body.email === "string" &&
@@ -40,7 +45,7 @@ export async function POST(request: Request) {
     await writeAuditLog({
       eventType: `ADMIN_OTP_GRANT_${body.action}`,
       actorType: "ADMIN",
-      actorId: (await getAdminSession())?.adminId,
+      actorId: session?.adminId,
       outcome: "SUCCESS",
       metadata: { grantId },
     });
