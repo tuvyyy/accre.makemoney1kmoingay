@@ -38,7 +38,7 @@ const INK_ORIGINS = [
   { x: 420, y: 740, angle: 32, sx: .86, sy: .78, delay: 260, duration: 1150, seed: 7.8 },
 ].map(origin => ({ ...origin, path: inkContour(origin.seed) }));
 const CORNERS = ["tl", "tr", "bl", "br"] as const;
-const INK_TIME_SCALE = 1.6;
+const INK_TIME_SCALE = 1.504;
 
 function InkCurtain({ id }: { id: string }) {
   return <svg aria-hidden="true" focusable="false" className={styles.inkBleedCurtain} viewBox="0 0 1600 1000" preserveAspectRatio="none">
