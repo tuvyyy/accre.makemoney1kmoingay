@@ -34,8 +34,6 @@ export function AdminUserOtpDetails({
   customer: AdminCustomer;
   canWrite: boolean;
 }) {
-  const [draft, setDraft] = useState({ account: "", from: "", to: "" });
-  const [filters, setFilters] = useState(draft);
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
   const [stored, setStored] = useState<Data>(empty);
@@ -50,7 +48,6 @@ export function AdminUserOtpDetails({
   const [now, setNow] = useState(() => Date.now());
   const generation = useRef(0);
   const queryKey = JSON.stringify({
-    ...filters,
     page,
     customerId: customer.id,
   });
@@ -66,7 +63,6 @@ export function AdminUserOtpDetails({
       setError("");
       try {
         const params = new URLSearchParams({
-          ...filters,
           page: String(page),
           customerId: customer.id,
         });
@@ -90,7 +86,7 @@ export function AdminUserOtpDetails({
           setLoading(false);
       }
     },
-    [filters, page, customer.id, queryKey],
+    [page, customer.id, queryKey],
   );
 
   useEffect(() => {
@@ -230,59 +226,6 @@ export function AdminUserOtpDetails({
           )}
         </form>
       )}
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          setPage(1);
-          setFilters({ ...draft });
-        }}
-        className="grid items-end gap-3 rounded-md border border-slate-200 bg-white p-4 sm:grid-cols-4"
-      >
-        <label className="space-y-1 text-xs">
-          Email acc ChatGPT
-          <input
-            value={draft.account}
-            onChange={(event) =>
-              setDraft({ ...draft, account: event.target.value })
-            }
-            className={field}
-            placeholder="Lọc theo acc…"
-          />
-        </label>
-        <label className="space-y-1 text-xs">
-          Từ ngày
-          <input
-            type="date"
-            value={draft.from}
-            onChange={(event) =>
-              setDraft({ ...draft, from: event.target.value })
-            }
-            className={field}
-          />
-        </label>
-        <label className="space-y-1 text-xs">
-          Đến ngày
-          <input
-            type="date"
-            value={draft.to}
-            onChange={(event) => setDraft({ ...draft, to: event.target.value })}
-            className={field}
-          />
-        </label>
-        <div className="flex gap-2">
-          <button disabled={loading} className={button}>
-            Lọc
-          </button>
-          <button
-            type="button"
-            onClick={() => setRevision((value) => value + 1)}
-            disabled={loading}
-            className="rounded-md border px-3 py-2 text-sm"
-          >
-            Tải lại
-          </button>
-        </div>
-      </form>
       {loading && (
         <p role="status" className="text-sm text-slate-500">
           Đang tải gói và nhật ký…
@@ -291,6 +234,8 @@ export function AdminUserOtpDetails({
       <section className="overflow-hidden rounded-md border border-slate-200 bg-white">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4">
           <h3 className="font-bold">Gói được cấp</h3>
+          <button type="button" onClick={() => setRevision(value => value + 1)} disabled={loading || busy}
+            className="ml-auto min-h-11 rounded-md border px-3 py-2 text-sm disabled:opacity-40">Tải lại</button>
           {data.grants.some(grant => grant.status === "REVOKED") && <label className="flex min-h-11 items-center gap-2 text-sm">
             <input type="checkbox" checked={showRevoked} onChange={event => setShowRevoked(event.target.checked)} />
             Hiện gói đã xóa ({data.grants.filter(grant => grant.status === "REVOKED").length})
@@ -345,7 +290,7 @@ export function AdminUserOtpDetails({
           </table>
         </div>
         {!loading && !data.grants.some(grant => showRevoked || grant.status !== "REVOKED") && (
-          <p className="p-4 text-sm text-slate-500">Chưa có gói khớp bộ lọc.</p>
+          <p className="p-4 text-sm text-slate-500">Khách chưa có gói được cấp.</p>
         )}
       </section>
       <section className="overflow-hidden rounded-md border border-slate-200 bg-white">
@@ -441,7 +386,7 @@ export function AdminUserOtpDetails({
         </div>
         {!loading && !data.events.length && (
           <p className="p-4 text-sm text-slate-500">
-            Chưa có hoạt động khớp bộ lọc.
+            Khách chưa có hoạt động được ghi nhận.
           </p>
         )}
       </section>
