@@ -54,30 +54,20 @@ function InkCurtain({ id }: { id: string }) {
 
 export function GlobalLoader({ leaving = false, message = "Đang mở kho lưu trữ" }: { leaving?: boolean; message?: string }) {
   const id = useId().replace(/:/g, "");
-  return <div role="status" aria-live="polite" aria-busy="true" data-archive-loader="" data-phase={leaving ? "leaving" : "loading"}
+  return <div role="status" aria-label={message} aria-live="polite" aria-busy="true" data-archive-loader="" data-phase={leaving ? "leaving" : "loading"}
     className={styles.loadingTheme + " " + styles.globalOverlay + (leaving ? " " + styles.globalOverlayLeaving : "")}>
     <InkCurtain id={id} />
-    <div aria-hidden="true" className={styles.engravingBackdrop} />
     <div className={styles.archiveEmblem}>
-      <svg aria-hidden="true" className={styles.emblemRules} viewBox="0 0 520 350" fill="none" preserveAspectRatio="none">
-        <path className={styles.engravedLine} d="M81 70 C148 70 141 35 211 43 Q260 14 309 43 C379 35 372 70 439 70 M81 280 C148 280 141 315 211 307 Q260 336 309 307 C379 315 372 280 439 280" />
-        <path className={styles.engravedAccent} d="M131 65 C174 45 208 59 240 40 M280 40 C312 59 346 45 389 65 M131 285 C174 305 208 291 240 310 M280 310 C312 291 346 305 389 285" />
-        <path className={styles.engravedDiamond} d="M260 24l5 7-5 7-5-7z M260 312l5 7-5 7-5-7z" />
-      </svg>
       {CORNERS.map((corner, index) => <div key={corner} aria-hidden="true" data-loader-corner={corner}
         className={styles.emblemCorner + " " + styles["emblemCorner" + corner.toUpperCase()]} style={{ "--corner-order": index } as CSSProperties}>
         <Image alt="" src={"/vintage-frame/corner-" + corner + ".png"} width={158} height={162} unoptimized priority />
         <span className={styles.cornerGilding} style={{ maskImage: "url(/vintage-frame/corner-" + corner + ".png)", WebkitMaskImage: "url(/vintage-frame/corner-" + corner + ".png)" }} />
       </div>)}
       <div className={styles.emblemCopy}>
-        <span aria-hidden="true" className={styles.archiveEyebrow}><i />THE DIGITAL COLLECTION<i /></span>
-        <span aria-hidden="true" className={styles.archiveWordmark}>acc re<span>.</span></span>
-        <span aria-hidden="true" className={styles.archiveSubtitle}>Digital merchant archive</span>
-        <Image className={styles.centerOrnament} alt="" aria-hidden="true" src="/vintage-frame/ornament-bottom.png" width={214} height={50} priority unoptimized />
-      </div>
-      <div className={styles.archiveLoadingMeta}>
-        <p className={styles.archiveMessage}>{message}<span className={styles.archiveEllipsis} aria-hidden="true">…</span></p>
-        <div className={styles.archiveProgress} aria-hidden="true"><span /></div>
+        <span aria-hidden="true" className={styles.archiveWordmark}>
+          {Array.from("acc re.").map((letter, index) => <span key={index} className={styles.archiveLetter}
+            style={{ "--letter-order": index } as CSSProperties}>{letter === " " ? "\u00a0" : letter}</span>)}
+        </span>
       </div>
     </div>
   </div>;
