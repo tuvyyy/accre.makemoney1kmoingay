@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Check, Database, LoaderCircle, Package, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, Check, Database, LoaderCircle, Package, Plus, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { OwnProductsSection } from "@/components/admin/products/OwnProductsSection";
 import { ProductEditorDrawer } from "@/components/admin/products/ProductEditorDrawer";
@@ -375,19 +375,19 @@ export function AdminProductsWorkspace({
     {toast ? <div className={cn("fixed right-5 top-5 z-[160] flex max-w-sm items-center gap-3 rounded-md px-4 py-3 text-sm font-semibold text-white shadow-2xl", toast.tone === "success" ? "bg-emerald-600" : "bg-red-600")}>{toast.tone === "success" ? <Check size={17} /> : <AlertTriangle size={17} />}{toast.text}</div> : null}
 
     {/* Top Workspace Switcher: Sản phẩm của tôi vs Sản phẩm nguồn API */}
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+    <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200/80 bg-slate-100/80 p-1">
         <button
           type="button"
           onClick={() => switchTab("OWN")}
           className={cn(
-            "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-semibold transition cursor-pointer",
+            "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition cursor-pointer",
             isOwnTab
-              ? "bg-white text-slate-900 shadow-2xs"
-              : "text-slate-600 hover:text-slate-900 hover:bg-white/60",
+              ? "bg-white text-ink shadow-sm ring-1 ring-slate-200/70"
+              : "text-slate-600 hover:text-ink hover:bg-white/60",
           )}
         >
-          <Package className={cn("h-4 w-4", isOwnTab ? "text-emerald-600" : "text-slate-400")} />
+          <Package className={cn("h-3.5 w-3.5", isOwnTab ? "text-emerald-600" : "text-slate-400")} />
           <span>Sản phẩm của tôi</span>
         </button>
 
@@ -395,19 +395,19 @@ export function AdminProductsWorkspace({
           type="button"
           onClick={() => switchTab("API")}
           className={cn(
-            "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-semibold transition cursor-pointer",
+            "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition cursor-pointer",
             !isOwnTab
-              ? "bg-white text-slate-900 shadow-2xs"
-              : "text-slate-600 hover:text-slate-900 hover:bg-white/60",
+              ? "bg-white text-ink shadow-sm ring-1 ring-slate-200/70"
+              : "text-slate-600 hover:text-ink hover:bg-white/60",
           )}
         >
-          <Database className={cn("h-4 w-4", !isOwnTab ? "text-emerald-600" : "text-slate-400")} />
+          <Database className={cn("h-3.5 w-3.5", !isOwnTab ? "text-emerald-600" : "text-slate-400")} />
           <span>Sản phẩm nguồn API</span>
         </button>
       </div>
 
       <Button
-        className="h-9 gap-1.5 rounded-lg bg-navy px-3.5 text-xs font-semibold text-white shadow-2xs hover:bg-navy/90"
+        className="h-9 gap-1.5 rounded-lg px-3.5 text-xs font-semibold shadow-sm"
         onClick={() => setEditor({ mode: "CREATE" })}
       >
         <Plus size={15} />
@@ -458,7 +458,7 @@ export function AdminProductsWorkspace({
     )}
 
     {deleteTarget ? (
-      <div className="fixed inset-0 z-[120] grid place-items-center bg-slate-950/45 p-4 backdrop-blur-[1px]">
+      <div className="fixed inset-0 z-[120] grid place-items-center bg-slate-950/50 p-4 backdrop-blur-[2px]">
         <button
           aria-label="Đóng hộp thoại xóa"
           className="fixed inset-0 cursor-default"
@@ -468,37 +468,58 @@ export function AdminProductsWorkspace({
         />
         <section
           aria-modal="true"
-          className="relative z-10 w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-2xl"
+          className="relative z-10 w-full max-w-[390px] overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl"
           role="dialog"
         >
-          <div className="flex items-start gap-3.5">
-            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-red-200 bg-red-50 text-red-600">
-              <Trash2 size={18} />
+          <button
+            aria-label="Đóng"
+            disabled={busyIds.has(deleteTarget.id)}
+            onClick={() => setDeleteTarget(null)}
+            type="button"
+            className="absolute right-3.5 top-3.5 grid h-7 w-7 place-items-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+          >
+            <X size={15} />
+          </button>
+
+          <div className="flex flex-col items-center text-center">
+            <div className="grid h-11 w-11 place-items-center rounded-full bg-red-50 text-red-600 ring-4 ring-red-50/70">
+              <Trash2 size={19} />
             </div>
-            <div className="min-w-0 flex-1">
-              <h4 className="text-base font-bold text-ink">Xóa sản phẩm này?</h4>
-              <p className="mt-1 text-xs leading-5 text-slate-600">
-                Bạn sắp xóa vĩnh viễn{" "}
-                <strong className="font-semibold text-ink">“{deleteTarget.name}”</strong>{" "}
-                khỏi danh sách sản phẩm của bạn.
-              </p>
+
+            <h4 className="mt-3 text-base font-bold text-ink">Xóa sản phẩm này?</h4>
+            <p className="mt-1 text-xs leading-relaxed text-slate-500">
+              Sản phẩm sẽ bị gỡ vĩnh viễn khỏi danh sách bán hàng của bạn.
+            </p>
+          </div>
+
+          <div className="mt-3.5 rounded-xl border border-slate-200/90 bg-slate-50/80 px-3.5 py-2.5 text-left">
+            <p className="line-clamp-2 text-xs font-bold leading-snug text-ink">
+              {deleteTarget.name}
+            </p>
+            <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
+              <span className="font-semibold text-emerald-700 tabular-nums">
+                {formatCurrency(deleteTarget.sell_price)}
+              </span>
+              <span>
+                {deleteTarget.fulfillment_mode === "LOCAL_INVENTORY" ? "Kho tự động" : "Giao thủ công"}
+              </span>
             </div>
           </div>
 
-          <div className="mt-5 flex items-center justify-end gap-2">
-            <Button
-              className="h-9 px-3.5 text-xs"
+          <div className="mt-4 grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
               disabled={busyIds.has(deleteTarget.id)}
               onClick={() => setDeleteTarget(null)}
-              variant="secondary"
+              className="inline-flex h-9 items-center justify-center rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
             >
-              Hủy
-            </Button>
-            <Button
-              className="h-9 gap-1.5 px-3.5 text-xs"
+              Hủy bỏ
+            </button>
+            <button
+              type="button"
               disabled={busyIds.has(deleteTarget.id)}
               onClick={() => void confirmDeleteProduct(deleteTarget)}
-              variant="danger"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-red-600 px-3 text-xs font-semibold text-white shadow-sm transition hover:bg-red-700 disabled:opacity-50 cursor-pointer"
             >
               {busyIds.has(deleteTarget.id) ? (
                 <LoaderCircle className="animate-spin" size={14} />
@@ -506,7 +527,7 @@ export function AdminProductsWorkspace({
                 <Trash2 size={14} />
               )}
               <span>{busyIds.has(deleteTarget.id) ? "Đang xóa..." : "Xóa vĩnh viễn"}</span>
-            </Button>
+            </button>
           </div>
         </section>
       </div>
