@@ -375,19 +375,19 @@ export function AdminProductsWorkspace({
     {toast ? <div className={cn("fixed right-5 top-5 z-[160] flex max-w-sm items-center gap-3 rounded-md px-4 py-3 text-sm font-semibold text-white shadow-2xl", toast.tone === "success" ? "bg-emerald-600" : "bg-red-600")}>{toast.tone === "success" ? <Check size={17} /> : <AlertTriangle size={17} />}{toast.text}</div> : null}
 
     {/* Top Workspace Switcher: Sản phẩm của tôi vs Sản phẩm nguồn API */}
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200/80 bg-slate-100/80 p-1">
+    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="grid w-full grid-cols-2 gap-1.5 rounded-xl border border-slate-200/90 bg-slate-100/90 p-1.5 shadow-2xs sm:w-auto sm:min-w-[460px] md:min-w-[560px]">
         <button
           type="button"
           onClick={() => switchTab("OWN")}
           className={cn(
-            "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition cursor-pointer",
+            "inline-flex h-10 items-center justify-center gap-2 rounded-lg px-5 text-sm font-bold transition-all cursor-pointer",
             isOwnTab
-              ? "bg-white text-ink shadow-sm ring-1 ring-slate-200/70"
-              : "text-slate-600 hover:text-ink hover:bg-white/60",
+              ? "bg-emerald-600 text-white shadow-sm ring-1 ring-emerald-500"
+              : "text-slate-600 hover:text-ink hover:bg-slate-200/70",
           )}
         >
-          <Package className={cn("h-3.5 w-3.5", isOwnTab ? "text-emerald-600" : "text-slate-400")} />
+          <Package className={cn("h-4 w-4", isOwnTab ? "text-white" : "text-slate-500")} />
           <span>Sản phẩm của tôi</span>
         </button>
 
@@ -395,22 +395,22 @@ export function AdminProductsWorkspace({
           type="button"
           onClick={() => switchTab("API")}
           className={cn(
-            "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition cursor-pointer",
+            "inline-flex h-10 items-center justify-center gap-2 rounded-lg px-5 text-sm font-bold transition-all cursor-pointer",
             !isOwnTab
-              ? "bg-white text-ink shadow-sm ring-1 ring-slate-200/70"
-              : "text-slate-600 hover:text-ink hover:bg-white/60",
+              ? "bg-blue-600 text-white shadow-sm ring-1 ring-blue-500"
+              : "text-slate-600 hover:text-ink hover:bg-slate-200/70",
           )}
         >
-          <Database className={cn("h-3.5 w-3.5", !isOwnTab ? "text-emerald-600" : "text-slate-400")} />
+          <Database className={cn("h-4 w-4", !isOwnTab ? "text-white" : "text-slate-500")} />
           <span>Sản phẩm nguồn API</span>
         </button>
       </div>
 
       <Button
-        className="h-9 gap-1.5 rounded-lg px-3.5 text-xs font-semibold shadow-sm"
+        className="h-10 shrink-0 gap-2 rounded-xl bg-navy px-4 text-xs font-bold text-white shadow-sm hover:bg-navy/90"
         onClick={() => setEditor({ mode: "CREATE" })}
       >
-        <Plus size={15} />
+        <Plus size={16} />
         <span>Tạo sản phẩm mới</span>
       </Button>
     </div>
