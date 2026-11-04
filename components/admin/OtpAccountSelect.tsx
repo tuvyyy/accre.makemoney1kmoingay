@@ -78,7 +78,7 @@ export function OtpAccountSelect({ value, onSelect, disabled }: {
         <input ref={input} id={id} role="combobox" aria-autocomplete="list"
           aria-expanded={expanded} aria-controls={`${id}-options`}
           aria-activedescendant={expanded && items[active] ? `${id}-option-${active}` : undefined}
-          aria-describedby={`${id}-hint`} autoComplete="off" spellCheck={false}
+          autoComplete="off" spellCheck={false}
           disabled={disabled} value={query} onFocus={openList} onKeyDown={onKeyDown}
           onChange={event => {
             setQuery(event.target.value); onSelect(null); setResult(null); setActive(0); setOpen(true);
@@ -99,10 +99,7 @@ export function OtpAccountSelect({ value, onSelect, disabled }: {
           </button>
         </div>
       </div>
-      <p id={`${id}-hint`} className="text-xs text-slate-500">
-        {value ? "Đã chọn acc trong kho." : "Chỉ hiển thị acc đang hoạt động. Gõ email để tìm, rồi chọn một acc."}
-      </p>
-      {expanded && <div className="absolute left-0 right-0 top-[3.9rem] z-30 overflow-hidden rounded-md border border-slate-200 bg-white shadow-lg">
+      {expanded && <div className="absolute left-0 right-0 top-full mt-1 z-30 overflow-hidden rounded-md border border-slate-200 bg-white shadow-lg">
         <div role="listbox" id={`${id}-options`} aria-label="Acc OTP đang hoạt động"
           aria-busy={!current} className="max-h-60 overflow-y-auto">
           {items.map((item, index) => <div key={item.id} id={`${id}-option-${index}`}

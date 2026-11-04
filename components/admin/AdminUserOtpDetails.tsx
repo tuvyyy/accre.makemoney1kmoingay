@@ -11,7 +11,7 @@ import { csrfHeader } from "@/lib/client/csrf";
 import { OtpAccountSelect } from "@/components/admin/OtpAccountSelect";
 import { AdminPortalGrantDialog, type PortalGrantAction } from "@/components/admin/AdminPortalGrantDialog";
 import { CalendarPlus, Pencil, Trash2 } from "lucide-react";
-import { grantIsUsable, portalDate, portalExpiryError } from "@/lib/otp/portal-policy";
+import { grantIsUsable, portalDate, portalDateTimeInput, portalExpiryError } from "@/lib/otp/portal-policy";
 import type { AdminCustomer } from "@/types";
 import type { PortalAccountOption, PortalEvent, PortalGrant } from "@/types/otp-portal";
 
@@ -41,6 +41,9 @@ export function AdminUserOtpDetails({
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [selectedAccount, setSelectedAccount] = useState<PortalAccountOption | null>(null);
+  const [expiresAtInput, setExpiresAtInput] = useState(() =>
+    portalDateTimeInput(new Date().toISOString()),
+  );
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [operation, setOperation] = useState<{ grant: PortalGrant; action: PortalGrantAction } | null>(null);
@@ -193,13 +196,8 @@ export function AdminUserOtpDetails({
           onSubmit={assign}
           className="space-y-3 rounded-md border border-slate-200 bg-white p-4"
         >
-          <h3 className="font-bold">Cấp thêm acc cho khách</h3>
-          <p className="text-xs text-slate-500">
-            Cấp cho {customer.name || customer.contact}. Hạn hiển thị theo giờ
-            Việt Nam (UTC+7).
-          </p>
-          <p className="text-sm text-slate-600">Để mua tiếp cho acc đã cấp, dùng nút Gia hạn 1 tháng hoặc Sửa hạn ở gói bên dưới.</p>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <h3 className="font-bold text-sm">Cấp thêm acc cho khách</h3>
+          <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
             <OtpAccountSelect value={selectedAccount} onSelect={setSelectedAccount} disabled={busy || !approved} />
             <label className="space-y-1 text-xs">
               Ngày giờ hết hạn (UTC+7)
@@ -207,18 +205,16 @@ export function AdminUserOtpDetails({
                 name="expiresAt"
                 type="datetime-local"
                 step="1"
-                aria-describedby="otp-grant-expiry-help"
+                value={expiresAtInput}
+                onChange={(event) => setExpiresAtInput(event.target.value)}
                 required
                 className={field}
               />
-              <span id="otp-grant-expiry-help" className="block text-slate-500">
-                Chọn ngày giờ sau hiện tại để khách có thể sử dụng acc.
-              </span>
             </label>
+            <button disabled={busy || !approved || !selectedAccount} className={`${button} h-[38px] whitespace-nowrap`}>
+              Cấp acc
+            </button>
           </div>
-          <button disabled={busy || !approved || !selectedAccount} className={button}>
-            Cấp acc
-          </button>
           {!approved && (
             <p className="text-sm text-amber-700">
               Duyệt và mở tài khoản khách trước khi cấp gói.
@@ -232,11 +228,11 @@ export function AdminUserOtpDetails({
         </p>
       )}
       <section className="overflow-hidden rounded-md border border-slate-200 bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4">
-          <h3 className="font-bold">Gói được cấp</h3>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-2.5">
+          <h3 className="font-bold text-sm">Gói được cấp</h3>
           <button type="button" onClick={() => setRevision(value => value + 1)} disabled={loading || busy}
-            className="ml-auto min-h-11 rounded-md border px-3 py-2 text-sm disabled:opacity-40">Tải lại</button>
-          {data.grants.some(grant => grant.status === "REVOKED") && <label className="flex min-h-11 items-center gap-2 text-sm">
+            className="ml-auto rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40">Tải lại</button>
+          {data.grants.some(grant => grant.status === "REVOKED") && <label className="flex items-center gap-2 text-xs text-slate-600">
             <input type="checkbox" checked={showRevoked} onChange={event => setShowRevoked(event.target.checked)} />
             Hiện gói đã xóa ({data.grants.filter(grant => grant.status === "REVOKED").length})
           </label>}
@@ -294,12 +290,8 @@ export function AdminUserOtpDetails({
         )}
       </section>
       <section className="overflow-hidden rounded-md border border-slate-200 bg-white">
-        <div className="border-b p-4">
-          <h3 className="font-bold">Nhật ký khách & thiết bị</h3>
-          <p className="mt-1 text-xs text-slate-500">
-            Đăng nhập web và lấy OTP được ghi tự động. Dùng ngày giờ và thông
-            tin trình duyệt để bạn đối chiếu phiên ChatGPT.
-          </p>
+        <div className="border-b px-4 py-3">
+          <h3 className="font-bold text-sm">Nhật ký khách & thiết bị</h3>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">

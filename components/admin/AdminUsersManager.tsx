@@ -561,19 +561,30 @@ export function AdminUsersManager({
 
       {/* Customer OTP Details Section */}
       {otpPortal && selectedCustomer && (
-        <section id="customer-otp-details" className="scroll-mt-24 space-y-4 rounded-md border border-slate-300 bg-slate-50 p-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-bold text-ink">Gói OTP và nhật ký</h2>
-              <p className="mt-1 text-sm text-slate-600">
-                {[...new Set([selectedCustomer.name, selectedCustomer.contact || selectedCustomer.email].filter(Boolean))].join(" · ") ||
-                  "Chưa đặt tên"}
-              </p>
+        <section id="customer-otp-details" className="scroll-mt-24 space-y-3 rounded-md border border-slate-300 bg-slate-50 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="text-base font-bold text-ink">Gói OTP và nhật ký</h2>
+              <div className="inline-flex flex-wrap items-center gap-1.5 rounded-md border border-indigo-200 bg-indigo-50/80 px-2.5 py-1 text-xs shadow-2xs">
+                {selectedCustomer.name?.trim() ? (
+                  <span className="font-bold text-indigo-700">{selectedCustomer.name.trim()}</span>
+                ) : (
+                  <span className="italic text-slate-500">Chưa đặt tên</span>
+                )}
+                {(selectedCustomer.contact || selectedCustomer.email) && (
+                  <>
+                    <span className="text-indigo-300">·</span>
+                    <span className="font-mono font-bold text-emerald-700">
+                      {selectedCustomer.contact || selectedCustomer.email}
+                    </span>
+                  </>
+                )}
+              </div>
             </div>
             <button
               type="button"
               onClick={() => setSelectedCustomerId(null)}
-              className="rounded-md border bg-white px-3 py-2 text-sm"
+              className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition"
             >
               Đóng chi tiết
             </button>
