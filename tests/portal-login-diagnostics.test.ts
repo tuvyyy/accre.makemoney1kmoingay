@@ -37,4 +37,11 @@ describe("private login rejection diagnostics", () => {
     expect(rejected).not.toHaveBeenCalled();
     expect((await authenticatePortalCustomer(account.phone, "fixture-password"))?.id).toBe(account.id);
   });
+  it("authenticates an existing email-only customer with the same password checks", async () => {
+    mocks.query.mockResolvedValue([{ ...account, phone: null, email: "test@gmail.com" }]);
+    mocks.verify.mockResolvedValue(true);
+    expect((await authenticatePortalCustomer(" TEST@gmail.com ", "fixture-password"))?.id).toBe(account.id);
+    expect(mocks.verify).toHaveBeenCalledWith("fixture-hash", "fixture-password");
+    expect(mocks.query.mock.calls[0]).toContain("test@gmail.com");
+  });
 });

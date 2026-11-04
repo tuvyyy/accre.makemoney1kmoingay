@@ -149,7 +149,7 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
         password, rememberMe,
       });
       if (register) { setAwaitingApproval(result.pendingApproval === true); setStage("success"); }
-      else window.location.replace(otpPortal ? "/otp" : "/");
+      else window.location.replace(result.redirectTo === "/" ? "/" : otpPortal ? "/otp" : "/");
     } catch (error) { showError(error); }
     finally { setBusy(false); }
   }
@@ -224,10 +224,10 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
                       value={draft.name} onChange={event => setDraft(value => ({ ...value, name: event.target.value }))} />
                   </label>}
                   <div className={styles.fieldGroup}>
-                  <label className={styles.label}>{otpPortal ? "Số điện thoại Zalo" : "Email"}{register && otpPortal && <span className={styles.labelNote} aria-hidden="true"> (shop sẽ hỗ trợ qua số này)</span>}{requiredMark}
+                  <label className={styles.label}>{otpPortal ? register ? "Số điện thoại Zalo" : "SĐT hoặc email" : "Email"}{register && otpPortal && <span className={styles.labelNote} aria-hidden="true"> (shop sẽ hỗ trợ qua số này)</span>}{requiredMark}
                     <span className={styles.validatedInput}>
-                    <input name="contact" type={otpPortal ? "tel" : "email"} required maxLength={otpPortal ? 20 : 255}
-                      autoComplete={register ? otpPortal ? "tel" : "email" : "username"} className={`${styles.input} ${register ? styles.checkedInput : ""}`} placeholder={otpPortal ? "Nhập SĐT Zalo" : "Nhập email"}
+                    <input name="contact" type={otpPortal ? register ? "tel" : "text" : "email"} required maxLength={otpPortal && register ? 20 : 255}
+                      autoComplete={register ? otpPortal ? "tel" : "email" : "username"} className={`${styles.input} ${register ? styles.checkedInput : ""}`} placeholder={otpPortal ? register ? "Nhập SĐT Zalo" : "Nhập SĐT hoặc email" : "Nhập email"}
                       data-availability={register ? contactFeedback : undefined}
                       aria-invalid={register && (contactFeedback === "duplicate" || contactFeedback === "invalid")}
                       aria-describedby={register ? "contact-availability" : undefined}

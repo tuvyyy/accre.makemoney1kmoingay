@@ -7,9 +7,10 @@ import { clientAddress, enforceRequestBodyLimit } from "@/lib/security/request";
 import { applyTrackingCookies, resolveTrackingContext } from "@/lib/tracking/visitor";
 import { hasTrackingSchema } from "@/lib/tracking/schema";
 import { cookies } from "next/headers";
-import { normalizePhone, otpPortalEnabled, OTP_DEVICE_COOKIE } from "@/lib/otp/portal-policy";
+import { normalizePortalLoginIdentifier, otpPortalEnabled, OTP_DEVICE_COOKIE } from "@/lib/otp/portal-policy";
 import { authenticatePortalCustomer } from "@/lib/otp/portal-service";
 import { requireOtpAvailability } from "@/lib/otp/maintenance";
+import { isStorefrontPreviewCustomer } from "@/lib/storefront-preview";
 
 export async function POST(request: Request) {
   const portal = otpPortalEnabled();
@@ -24,9 +25,8 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null) as { email?: unknown; phone?: unknown; password?: unknown; rememberMe?: unknown } | null;
   const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = typeof body?.password === "string" ? body.password : "";
-  const phone = normalizePhone(typeof body?.phone === "string" ? body.phone.slice(0, 32) : "");
-  const identifier = portal ? phone ?? "" : email;
-  if ((portal && !phone) || !password || password.length > 128) {
+  const identifier = portal ? normalizePortalLoginIdentifier(typeof body?.phone === "string" ? body.phone : email) ?? "" : email;
+  if (!identifier || !password || password.length > 128) {
     return NextResponse.json({ ok: false, message: "Thông tin đăng nhập không đúng." }, { status: 401 });
   }
   const limit = await consumeRateLimit({ scope: "customer-login", subject: `${ip}:${identifier}`, limit: 8, windowSeconds: 900, blockSeconds: 1800 });
@@ -83,7 +83,8 @@ export async function POST(request: Request) {
     visitorId: tracking?.context.visitorId, visitorSessionId: tracking?.context.sessionId,
     requestId: tracking?.context.requestId, entityType: "CUSTOMER", entityId: customer.id,
   });
-  const response = NextResponse.json({ ok: true, redirectTo: portal ? "/otp" : "/" });
+  const preview = await isStorefrontPreviewCustomer(customer.id);
+  const response = NextResponse.json({ ok: true, redirectTo: preview ? "/" : portal ? "/otp" : "/" });
   setSessionCookies(response, "customer", session.rawToken, session.csrfToken, rememberMe);
   if ("deviceToken" in session && typeof session.deviceToken === "string") {
     response.cookies.set(OTP_DEVICE_COOKIE, session.deviceToken, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 365 * 86400 });

@@ -2,6 +2,16 @@ export function storefrontMaintenanceEnabled() {
   return process.env.STOREFRONT_MAINTENANCE_MODE !== "false";
 }
 
+export function isStorefrontPreviewRead(rawPath: string, method: string) {
+  if (method !== "GET" && method !== "HEAD") return false;
+  let path: string;
+  try { path = decodeURIComponent(rawPath).replace(/\/+$/, "").toLowerCase() || "/"; }
+  catch { return false; }
+  if (path.includes("\\") || path.includes("//") || path.split("/").some(segment => segment === "." || segment === "..")) return false;
+  return ["/", "/products", "/account", "/api/products"].includes(path)
+    || path.startsWith("/product/") || path.startsWith("/api/products/");
+}
+
 export function isStorefrontBlocked(rawPath: string) {
   let path: string;
   try {
@@ -35,6 +45,7 @@ export function isStorefrontBlocked(rawPath: string) {
       "/catalog",
       "/vintage-frame",
       "/envelope",
+      "/envelope-textures",
       "/telegram",
       "/support",
       "/brand",

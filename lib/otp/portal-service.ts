@@ -9,7 +9,7 @@ import {
 import { decryptTotpSecret } from "@/lib/security/crypto";
 import { generateTotpCode } from "./totp-service";
 import { checkOtpRateLimits } from "@/lib/security/rate-limit";
-import { normalizePhone, portalExpiryError, portalRenewalExpiry } from "./portal-policy";
+import { normalizePhone, normalizePortalLoginIdentifier, portalExpiryError, portalRenewalExpiry } from "./portal-policy";
 import { writeAuditLog } from "@/lib/security/audit";
 import type {
   PortalAccountOption,
@@ -36,13 +36,15 @@ export async function authenticatePortalCustomer(
   password: string,
   onFailure?: (reason: PortalLoginFailure) => void,
 ) {
-  const phone = normalizePhone(identifier);
-  if (!phone) { onFailure?.("INVALID_IDENTIFIER"); return null; }
+  const login = normalizePortalLoginIdentifier(identifier);
+  if (!login) { onFailure?.("INVALID_IDENTIFIER"); return null; }
+  const phone = normalizePhone(login);
   const [customer] = await database()<
     (PortalCustomer & { password_hash: string })[]
   >`
     select id,name,email,phone,approval_status,is_active,password_hash from private.customers
-    where phone=${phone} limit 1`;
+    where (${phone}::text is not null and phone=${phone})
+      or (${phone}::text is null and lower(email)=${login}) limit 1`;
   if (!customer) { onFailure?.("ACCOUNT_NOT_FOUND"); return null; }
   if (!customer.password_hash) { onFailure?.("PASSWORD_NOT_CONFIGURED"); return null; }
   if (!(await verifyPassword(customer.password_hash, password))) {

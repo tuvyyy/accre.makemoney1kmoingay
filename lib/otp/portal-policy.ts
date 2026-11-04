@@ -14,6 +14,14 @@ export function normalizePhone(raw: string) {
   return /^0\d{9,10}$/.test(phone) ? phone : null;
 }
 
+export function normalizePortalLoginIdentifier(raw: string) {
+  if (raw.length > 255) return null;
+  const phone = normalizePhone(raw);
+  if (phone) return phone;
+  const email = raw.trim().toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
+}
+
 export function grantIsUsable(
   grant: { status: string; expires_at: string; account_status: string; assigned_at?: string },
   now = Date.now(),
