@@ -2,13 +2,16 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { AccReWordmark } from "@/components/brand/AccReLogo";
 import { CustomerLogoutButton } from "@/components/shop/CustomerLogoutButton";
+import { VintageAccountShell } from "./VintageAccountShell";
 
-export function AccountSupportShell({ children, active, name, email }: {
+export function AccountSupportShell({ children, active, name, email, theme = "vintage" }: {
   children: React.ReactNode;
   active: "orders" | "support";
   name: string | null;
   email: string | null;
+  theme?: "classic" | "vintage";
 }) {
+  if (theme === "vintage") return <VintageAccountShell active={active} email={email} name={name}>{children}</VintageAccountShell>;
   return (
     <main className="min-h-screen bg-[#0a0f1c] px-4 py-8 text-[#f4ecdc] sm:px-8">
       <div className="mx-auto max-w-6xl">

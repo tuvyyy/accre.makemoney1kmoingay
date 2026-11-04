@@ -1,0 +1,20 @@
+.heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--account-accent, #ff7457); }
+.title { margin-top: 5px; font-family: var(--account-heading-font, inherit); font-size: 28px; font-weight: 600; line-height: 1.25; }
+.muted { color: var(--account-muted, #ffffff73); font-size: 14px; }
+.list { display: grid; gap: 12px; }
+.card, .empty { border: 1px solid var(--account-border, #ffffff1a); border-radius: 10px; background: var(--account-panel, #ffffff08); }
+.card { padding: 18px; }
+.code { margin-top: 4px; font: 12px/1.5 var(--font-vintage-mono), monospace; color: var(--account-muted, #ffffff73); }
+.warranty { margin-top: 8px; font-size: 14px; color: #d8c7a9; }
+.price { font-weight: 700; color: var(--account-accent, #ff8a70); }
+.status { margin-top: 4px; color: var(--account-muted, #ffffff73); font-size: 12px; }
+.button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 16px; border: 1px solid var(--account-border, #ffffff26); border-radius: 6px; font-size: 14px; font-weight: 600; }
+.button:hover { background: #ffffff0d; }
+.primary { border-color: transparent; background: var(--account-button-bg, #ff5c39); color: var(--account-button-ink, #fff); }
+.primary:hover { background: var(--account-button-hover, #ff7457); }
+.empty { display: grid; place-items: center; min-height: 256px; padding: 32px 24px; text-align: center; }
+.empty svg { margin-inline: auto; color: var(--account-muted, #ffffff4d); }
+.empty p { margin-top: 16px; font-weight: 500; }
+.empty a { margin-top: 20px; }
+@media (max-width: 600px) { .title { font-size: 25px; } .empty { min-height: 236px; padding-inline: 18px; } .muted { font-size: 13px; } }

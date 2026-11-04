@@ -1,0 +1,35 @@
+.vintage {
+  --account-text: #edddc3;
+  --account-muted: #b9a88e;
+  --account-accent: #d0b17e;
+  --account-border: #a9875547;
+  --account-panel: #241c146b;
+  --account-heading-font: var(--font-vintage-heading), Georgia, serif;
+  --account-button-bg: #d8bf97;
+  --account-button-ink: #322419;
+  --account-button-hover: #ead1ab;
+}
+.header, .content { width: min(1152px, calc(100% - 2 * var(--customer-gutter))); margin-inline: auto; }
+.header { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 100%; padding: 0 20px; border: 1px solid #a7855566; border-radius: 10px; background: linear-gradient(115deg, #282017f5, #1b1612fa 60%); pointer-events: auto; }
+.header .logout { min-height: 44px; border-color: #b2915b70; background: #b38e5817; color: #edddc3; font-size: 14px; }
+.header .logout:hover { background: #b38e5833; }
+.content { padding-top: 24px; padding-bottom: 20px; color: var(--account-text); }
+.back { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--account-muted); font-size: 14px; }
+.back:hover { color: #f1dfbf; }
+.identity { margin-top: 16px; }
+.eyebrow { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--account-accent); }
+.identity h1 { margin: 8px 0 0; font: 500 clamp(28px, 3.2vw, 38px)/1.2 var(--account-heading-font); overflow-wrap: anywhere; }
+.email { margin: 8px 0 0; color: var(--account-muted); font-size: 14px; overflow-wrap: anywhere; }
+.tabs { display: flex; gap: 8px; margin: 26px 0; padding-bottom: 10px; border-bottom: 1px solid var(--account-border); }
+.tabs a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border: 1px solid transparent; border-radius: 6px; color: var(--account-muted); font-size: 14px; font-weight: 500; }
+.tabs a:hover { background: #c9a67012; color: var(--account-text); }
+.tabs a[aria-current="page"] { border-color: #af8e5a66; background: #ad875120; color: #f0ddbb; }
+.vintage a:focus-visible, .header .logout:focus-visible { outline: 2px solid #dfbd84; outline-offset: 3px; }
+@media (max-width: 767px) {
+  .header { padding-inline: 10px; gap: 8px; }
+  .header .logout { gap: 6px; padding-inline: 10px; font-size: 13px; }
+  .content { padding-top: 12px; }
+  .identity { margin-top: 12px; }
+  .tabs { margin: 20px 0; gap: 2px; }
+  .tabs a { padding-inline: 10px; font-size: 13px; }
+}

@@ -74,4 +74,7 @@ insert into private.settings(key,value) values
 on conflict(key) do nothing;
 
 grant usage on schema public to app_runtime;
+-- Empty customer order history can be reviewed alongside the local storefront.
+alter table private.orders add column if not exists customer_id uuid references private.customers(id);
+alter table private.orders add column if not exists shop_product_id uuid references public.shop_products(id);
 grant select on public.shop_products,private.providers,private.provider_products,private.settings,private.product_inventory_items to app_runtime;
