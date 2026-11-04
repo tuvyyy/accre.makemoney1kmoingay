@@ -49,7 +49,6 @@ function AdminOtpLogsPage() {
   const pageSize = 50;
   const [summary, setSummary] = useState<OtpLogSummary>({ requests: 0, successes: 0, successfulCustomers: 0, successfulAccounts: 0 });
   const [error, setError] = useState("");
-  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const requestVersion = useRef(0);
   const controller = useRef<AbortController | null>(null);
   const [search, setSearch] = useState("");
@@ -81,7 +80,6 @@ function AdminOtpLogsPage() {
         setLogs(data.items || []);
         setTotal(data.total || 0);
         setSummary(data.summary);
-        setUpdatedAt(data.updatedAt);
         setError("");
       }
     } catch (err) {
@@ -103,7 +101,7 @@ function AdminOtpLogsPage() {
   const outcomeBadge = (log: AuditLogItem) => {
     if (log.event_type === "PUBLIC_OTP_SUCCESS") {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/50">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/60">
           <CheckCircle2 className="w-3 h-3" />
           Thành công
         </span>
@@ -111,9 +109,9 @@ function AdminOtpLogsPage() {
     }
     if (log.event_type === "PUBLIC_OTP_RATE_LIMITED") {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200/50">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200/60">
           <Clock className="w-3 h-3" />
-          Quá nhanh / giới hạn
+          Giới hạn
         </span>
       );
     }
@@ -121,25 +119,25 @@ function AdminOtpLogsPage() {
     const reason = log.reason || "";
     if (reason === "ACCOUNT_NOT_FOUND" || reason === "LOOKUP_FAILED") {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200/50">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200/60">
           <XCircle className="w-3 h-3" />
-          NOT_FOUND
+          Không tìm thấy
         </span>
       );
     }
 
     if (reason === "ACCOUNT_DISABLED" || reason === "ACCOUNT_DEAD") {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200/50">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200/60">
           <AlertTriangle className="w-3 h-3" />
-          {reason}
+          Bị khóa
         </span>
       );
     }
 
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-        {log.outcome || "FAILED"}
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+        {log.outcome || "Từ chối"}
       </span>
     );
   };
@@ -161,22 +159,63 @@ function AdminOtpLogsPage() {
         }
       />
 
-      <div className="space-y-4">
-        {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-        <section aria-label="Tổng hợp lấy OTP" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-          {[
-            ["Tổng lượt yêu cầu", summary.requests],
-            ["Lấy OTP thành công", summary.successes],
-            ["Khách nhận OTP", summary.successfulCustomers],
-            ["Acc lấy thành công", summary.successfulAccounts],
-          ].map(([label, value]) => <div key={label} className="rounded-xl border border-slate-200 bg-white px-4 py-3"><p className="text-xs text-slate-500">{label}</p><p className="mt-1 text-2xl font-bold text-slate-900">{Number(value).toLocaleString("vi-VN")}</p></div>)}
-        </section>
-        <div className="flex flex-wrap justify-between gap-2 text-xs text-slate-500"><span>Tổng theo tìm kiếm và ngày đã chọn · Khách được tính theo tài khoản đăng nhập.</span><span>{updatedAt ? `Cập nhật ${portalDate(updatedAt)}` : ""} · Tự làm mới 30 giây</span></div>
-        {/* Filters */}
-        <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs space-y-3">
+      <div className="space-y-3">
+        {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}
+
+        {/* Compact Toolbar: KPI Summary + Search & Filters */}
+        <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {/* Inline Summary Pills */}
+            <section aria-label="Tổng hợp lấy OTP" className="flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/80 text-slate-600">
+                <span>Yêu cầu:</span>
+                <strong className="font-bold text-slate-900">{Number(summary.requests).toLocaleString("vi-VN")}</strong>
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50/70 border border-emerald-200/60 text-emerald-700">
+                <span>Thành công:</span>
+                <strong className="font-bold text-emerald-800">{Number(summary.successes).toLocaleString("vi-VN")}</strong>
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50/70 border border-indigo-200/60 text-indigo-700">
+                <span>Khách:</span>
+                <strong className="font-bold text-indigo-800">{Number(summary.successfulCustomers).toLocaleString("vi-VN")}</strong>
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50/70 border border-amber-200/60 text-amber-700">
+                <span>Acc:</span>
+                <strong className="font-bold text-amber-800">{Number(summary.successfulAccounts).toLocaleString("vi-VN")}</strong>
+              </span>
+            </section>
+
+            {/* Status Filter Pills */}
+            <div className="flex flex-wrap items-center gap-1 text-xs">
+              {[
+                { id: "ALL", label: "Tất cả" },
+                { id: "SUCCESS", label: "Thành công" },
+                { id: "RATE_LIMITED", label: "Giới hạn" },
+                { id: "NOT_FOUND", label: "404" },
+                { id: "ACCOUNT_DISABLED", label: "Bị khóa" },
+                { id: "DENIED", label: "Từ chối" },
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  onClick={() => {
+                    setResultFilter(f.id);
+                    setPage(1);
+                  }}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition cursor-pointer ${
+                    resultFilter === f.id
+                      ? "bg-slate-900 text-white font-semibold"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
             <div className="relative sm:col-span-2">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
                 aria-label="Tìm khách hoặc email acc OTP"
@@ -186,7 +225,7 @@ function AdminOtpLogsPage() {
                   setSearch(e.target.value);
                   setPage(1);
                 }}
-                className="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white"
+                className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white"
               />
             </div>
 
@@ -200,7 +239,6 @@ function AdminOtpLogsPage() {
                   setPage(1);
                 }}
                 className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white text-slate-600"
-                placeholder="Từ ngày"
               />
             </div>
 
@@ -214,36 +252,8 @@ function AdminOtpLogsPage() {
                   setPage(1);
                 }}
                 className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white text-slate-600"
-                placeholder="Đến ngày"
               />
             </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100 text-xs">
-            <span className="text-[11px] font-semibold text-slate-400 mr-1">Bộ lọc kết quả:</span>
-            {[
-              { id: "ALL", label: "Tất cả" },
-              { id: "SUCCESS", label: "Thành công" },
-              { id: "RATE_LIMITED", label: "Giới hạn lấy mã" },
-              { id: "NOT_FOUND", label: "Không tìm thấy (404)" },
-              { id: "ACCOUNT_DISABLED", label: "Tài khoản bị khóa" },
-              { id: "DENIED", label: "Không cấp được mã" },
-            ].map((f) => (
-              <button
-                key={f.id}
-                onClick={() => {
-                  setResultFilter(f.id);
-                  setPage(1);
-                }}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition cursor-pointer ${
-                  resultFilter === f.id
-                    ? "bg-slate-900 text-white font-semibold"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
           </div>
         </div>
 
@@ -253,46 +263,72 @@ function AdminOtpLogsPage() {
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50/70 text-slate-500 border-b border-slate-200 text-[11px] uppercase tracking-wider">
                 <tr>
-                  <th className="py-2.5 px-4">Khách hàng</th>
-                  <th className="py-2.5 px-4">Tài khoản (Email)</th>
-                  <th className="py-2.5 px-4">Kết quả</th>
-                  <th className="py-2.5 px-4">Lý do chi tiết</th>
-                  <th className="py-2.5 px-4">Thiết bị / đăng nhập</th>
-                  <th className="py-2.5 px-4">Thời gian</th>
+                  <th className="py-2 px-3.5">Khách hàng</th>
+                  <th className="py-2 px-3.5">Tài khoản (Email)</th>
+                  <th className="py-2 px-3.5">Kết quả</th>
+                  <th className="py-2 px-3.5">Thiết bị</th>
+                  <th className="py-2 px-3.5 text-right">Thời gian</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {loading && logs.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-12 text-center text-slate-400">
-                      <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-slate-400" />
-                      <span>Đang tải nhật ký...</span>
+                    <td colSpan={5} className="py-10 text-center text-slate-400">
+                      <RefreshCw className="w-4 h-4 animate-spin mx-auto mb-1.5 text-slate-400" />
+                      <span>Đang tải...</span>
                     </td>
                   </tr>
                 ) : logs.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-12 text-center text-slate-400">
-                      Không có nhật ký yêu cầu nào trong khoảng thời gian đã chọn
+                    <td colSpan={5} className="py-10 text-center text-slate-400">
+                      Không có dữ liệu
                     </td>
                   </tr>
                 ) : (
                   logs.map((log) => (
-                    <tr key={log.id} className="hover:bg-slate-50/50">
-                      <td className="py-3 px-4 text-slate-900"><p className="font-semibold">{log.customer_name || (log.source === "LEGACY" ? "Lượt lấy cũ" : "—")}</p><p className="mt-1 text-[11px] text-slate-500">{log.customer_contact || (log.source === "LEGACY" ? "Chưa có thông tin khách" : "")}</p></td>
-                      <td className="py-3 px-4 font-mono font-medium text-slate-900">
+                    <tr key={log.id} className="hover:bg-slate-50/60">
+                      <td className="py-2 px-3.5 whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-semibold text-indigo-700">
+                            {log.customer_name || (log.source === "LEGACY" ? "Lượt cũ" : "—")}
+                          </span>
+                          {log.customer_contact && (
+                            <span className="font-mono text-[11px] font-medium text-emerald-700 bg-emerald-50/80 px-1.5 py-0.5 rounded border border-emerald-200/60">
+                              {log.customer_contact}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-2 px-3.5 font-mono font-medium text-slate-900 whitespace-nowrap">
                         {log.email || <span className="text-slate-400">—</span>}
                       </td>
-                      <td className="py-3 px-4">
-                        {outcomeBadge(log)}
+                      <td className="py-2 px-3.5 whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
+                          {outcomeBadge(log)}
+                          {log.reason && log.event_type !== "PUBLIC_OTP_SUCCESS" && (
+                            <span className="font-mono text-[10px] text-slate-400">{log.reason}</span>
+                          )}
+                        </div>
                       </td>
-                      <td className="py-3 px-4 font-mono text-[11px] text-slate-500">
-                        {log.reason || "—"}
+                      <td
+                        className="py-2 px-3.5 text-[11px] text-slate-500 whitespace-nowrap"
+                        title={[
+                          log.web_login_at ? `Đăng nhập: ${portalDate(log.web_login_at)}` : "",
+                          log.ip_hash ? `IP: ${log.ip_hash.substring(0, 8)}` : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      >
+                        {log.device_type ? (
+                          <span>
+                            <span className="font-medium text-slate-700">{log.browser || "Web"}</span>
+                            <span className="text-slate-400"> / {log.os || log.device_type}</span>
+                          </span>
+                        ) : (
+                          <span className="text-slate-300">—</span>
+                        )}
                       </td>
-                      <td className="py-3 px-4 font-mono text-[11px] text-slate-400">
-                        {log.device_type ? <><p>{log.device_type} · {log.browser} / {log.os}</p><p className="mt-1">{log.web_login_at ? portalDate(log.web_login_at) : "—"}</p></> : "—"}
-                        {log.ip_hash && <p className="mt-1">IP: {log.ip_hash.substring(0, 8)}…</p>}
-                      </td>
-                      <td className="py-3 px-4 text-slate-500 text-[11px]">
+                      <td className="py-2 px-3.5 text-right font-mono text-[11px] text-slate-500 whitespace-nowrap">
                         {portalDate(log.created_at)}
                       </td>
                     </tr>
@@ -303,24 +339,24 @@ function AdminOtpLogsPage() {
           </div>
 
           {/* Pagination */}
-          <div className="p-3 border-t border-slate-200 bg-slate-50/50 flex items-center justify-between text-xs text-slate-500">
+          <div className="px-3.5 py-2 border-t border-slate-200 bg-slate-50/50 flex items-center justify-between text-xs text-slate-500">
             <div>
-              Tổng số <span className="font-semibold text-slate-900">{total.toLocaleString()}</span> lượt ghi nhận (Trang {page}/{totalPages})
+              Tổng <span className="font-semibold text-slate-900">{total.toLocaleString()}</span> · Trang {page}/{totalPages}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <button
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 disabled={page <= 1}
-                className="p-1 rounded border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
+                className="p-1 rounded border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
               >
-                <ChevronLeft className="w-4 h-4" />
+                <ChevronLeft className="w-3.5 h-3.5" />
               </button>
               <button
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                 disabled={page >= totalPages}
-                className="p-1 rounded border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
+                className="p-1 rounded border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
               >
-                <ChevronRight className="w-4 h-4" />
+                <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
