@@ -34,10 +34,10 @@ it("ships a standalone ESM postgres package for provider sync subprocesses", () 
     `], { cwd: temporaryRoot, env: { ...process.env, NODE_PATH: "" }, encoding: "utf8", timeout: 10_000, windowsHide: true });
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain("Provider sync package loads");
-    for (const source of ["sunnycapcut", "canboso"]) {
+    for (const source of ["sunnycapcut", "canboso", "roboticvn"]) {
       const entry = spawnSync(process.execPath, [`scripts/sync-${source}.mjs`], {
         cwd: temporaryRoot, encoding: "utf8", timeout: 10_000, windowsHide: true,
-        env: { ...process.env, NODE_PATH: "", DATABASE_URL: "", SUNNYCAPCUT_API_KEY: "", CANBOSO_API_KEY: "" },
+        env: { ...process.env, NODE_PATH: "", DATABASE_URL: "", SUNNYCAPCUT_API_KEY: "", CANBOSO_API_KEY: "", ROBOTICVN_API_KEY: "" },
       });
       // Reaching the configuration check proves all script imports resolved.
       // Empty credentials also prevent this test from contacting a live source.

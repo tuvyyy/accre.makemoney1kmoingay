@@ -3,6 +3,7 @@ import { database } from "@/lib/database";
 import { isProviderDisconnected } from "@/lib/product-providers/disconnected";
 import { env } from "@/lib/env";
 import { parseProviderBalancePayload } from "@/lib/services/provider-balance-parser";
+import { createRoboticvnClient, roboticvnBalance } from "@/lib/product-providers/roboticvn-client";
 
 export type ProviderBalanceStatus = "OK" | "ERROR" | "SKIPPED";
 
@@ -250,7 +251,7 @@ function maskedViotpBalanceEndpoint(baseUrl: string) {
 }
 
 async function fetchProviderBalances(): Promise<ProviderBalance[]> {
-  const codes = ["CANBOSO", ...(env.sunnycapcutApiKey ? ["SUNNYCAPCUT"] : [])];
+  const codes = ["CANBOSO", ...(env.sunnycapcutApiKey ? ["SUNNYCAPCUT"] : []), ...(env.roboticvnApiKey ? ["ROBOTICVN"] : [])];
   const balances = await Promise.all(codes.map(fetchSingleProviderBalance));
   const balanceStatuses = balances.flatMap((balance) => {
     if (balance.status !== "OK") return [];
@@ -289,6 +290,16 @@ async function fetchProviderBalances(): Promise<ProviderBalance[]> {
 
 async function fetchSingleProviderBalance(code: string): Promise<ProviderBalance> {
   switch (code) {
+    case "ROBOTICVN": {
+      const source = { code, name: "RoboticVN", endpoint: "https://api.roboticvn.com/api/v2/wallet/balance" };
+      if (!env.roboticvnApiKey) return { ...source, status: "SKIPPED", message: "Thiếu ROBOTICVN_API_KEY" };
+      try {
+        const amount = roboticvnBalance(await createRoboticvnClient(env.roboticvnApiKey, env.roboticvnApiBaseUrl)("/api/v2/wallet/balance"));
+        return { ...source, status: "OK", amount, vndAmount: amount, currency: "VND", message: "Đã lấy số dư ví VND RoboticVN" };
+      } catch {
+        return { ...source, status: "ERROR", message: "Không lấy được số dư RoboticVN. Kiểm tra kết nối hoặc API key." };
+      }
+    }
     case "SUNNYCAPCUT": return checkBalance({ code, displayEndpoint: maskedBuyerV2BalanceEndpoint(env.sunnycapcutApiBaseUrl), endpoint: env.sunnycapcutApiKey ? buyerV2BalanceEndpoint(env.sunnycapcutApiBaseUrl, env.sunnycapcutApiKey) : joinUrl(env.sunnycapcutApiBaseUrl, "/api/v2/telegram-buyer/balance"), missingMessage: env.sunnycapcutApiKey ? undefined : "Thiếu SUNNYCAPCUT_API_KEY", name: "Sunnycapcut" });
     case "SUMISTORE": return checkBalance({ code, endpoint: joinUrl(env.sumistoreApiBaseUrl, "/api/tele-balance"), init: env.sumistoreApiId ? { headers: { "X-Tele-API-ID": env.sumistoreApiId } } : undefined, missingMessage: env.sumistoreApiId ? undefined : "Thiếu SUMISTORE_API_ID", name: "Sumistore" });
     case "HATDE": return checkBalance({ code, endpoint: joinUrl(env.hatdeApiBaseUrl, "/balance"), init: env.hatdeApiKey ? { headers: { "X-API-Key": env.hatdeApiKey } } : undefined, missingMessage: env.hatdeApiKey ? undefined : "Thiếu HATDE_API_KEY", name: "HatDeShop" });

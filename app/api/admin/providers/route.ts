@@ -12,13 +12,14 @@ import { isProviderDisconnected } from "@/lib/product-providers/disconnected";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 180;
 
 const SYNC_TIMEOUT_MS = 25_000;
 type SyncStats = { errors: number } | { products_synced: number };
 const SYNC_SCRIPTS: Record<string, string> = {
   CANBOSO: "sync-canboso.mjs",
   SUNNYCAPCUT: "sync-sunnycapcut.mjs",
+  ROBOTICVN: "sync-roboticvn.mjs",
 };
 
 export async function GET(request: Request) {
@@ -95,7 +96,7 @@ function startProviderSync({
     cwd: process.cwd(),
     env: process.env,
     maxBuffer: 256 * 1024,
-    timeout: SYNC_TIMEOUT_MS,
+    timeout: providerCode === "ROBOTICVN" ? 150_000 : SYNC_TIMEOUT_MS,
     windowsHide: true,
   }, (error, stdout, stderr) => {
     void (async () => {
@@ -164,16 +165,21 @@ export async function POST(request: Request) {
     limit 1
   `;
   if (!provider) return NextResponse.json({ ok: false, message: "Không tìm thấy kho" }, { status: 404 });
-  if (provider.last_sync_status === "RUNNING" && provider.last_synced_at && Date.now() - new Date(provider.last_synced_at).getTime() < 120_000) {
+  const syncLockMs = providerCode === "ROBOTICVN" ? 180_000 : 120_000;
+  if (provider.last_sync_status === "RUNNING" && provider.last_synced_at && Date.now() - new Date(provider.last_synced_at).getTime() < syncLockMs) {
     return NextResponse.json({ ok: true, queued: true, message: "Kho đang được đồng bộ" }, { status: 202 });
   }
 
   if (supportsSyncStatus) {
-    await database()`
+    const claimed = await database()`
       update private.providers set last_sync_status = 'RUNNING', last_synced_at = now(),
         last_sync_message = 'Đang đồng bộ', last_sync_stats = '{}'::jsonb, updated_at = now()
       where id = ${provider.id}
+        and (last_sync_status <> 'RUNNING' or last_synced_at is null
+          or last_synced_at < now() - (${syncLockMs} * interval '1 millisecond'))
+      returning id
     `;
+    if (!claimed.length) return NextResponse.json({ ok: true, queued: true, message: "Kho đang được đồng bộ" }, { status: 202 });
   }
 
   await writeAuditLog({

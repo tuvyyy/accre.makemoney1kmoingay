@@ -31,7 +31,8 @@
     "audit:provider-prices": "node --env-file=.env.local scripts/audit-provider-prices.mjs",
     "chatgpt:monitor": "node --conditions=react-server --import=tsx --env-file=.env.local scripts/chatgpt-monitor-worker.ts",
     "chatgpt:connect": "node --conditions=react-server --import=tsx --env-file=.env.local scripts/chatgpt-monitor-connect.ts",
-    "sync:sunnycapcut": "node --env-file=.env.local scripts/sync-sunnycapcut.mjs"
+    "sync:sunnycapcut": "node --env-file=.env.local scripts/sync-sunnycapcut.mjs",
+    "sync:roboticvn": "node --env-file=.env.local scripts/sync-roboticvn.mjs"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.0.2",

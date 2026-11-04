@@ -5,6 +5,7 @@ const PROVIDER_HOSTS: Record<string, ReadonlySet<string>> = {
   HATDE: new Set(["hatdeshop.store"]),
   CANBOSO: new Set(["canboso.com"]),
   SUNNYCAPCUT: new Set(["canboso.com"]),
+  ROBOTICVN: new Set(["api.roboticvn.com"]),
   GPT_GIA_RE: new Set(["telegram-shop-bot.giaixomdong.workers.dev"]),
   HIT_MEOW: new Set(["canboso.com"]),
   LEHAI_PREMIUM: new Set(["api.lehaipremium.me"]),
@@ -19,7 +20,7 @@ export async function secureProviderFetch(providerCode: string, input: URL, init
   }
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(new Error("Provider response timeout")), 15_000);
-  try { return await fetch(input, { ...init, redirect: "error", signal: controller.signal }); }
+  try { return await fetch(input, { ...init, redirect: "error", signal: init.signal ? AbortSignal.any([controller.signal, init.signal]) : controller.signal }); }
   finally { clearTimeout(timeout); }
 }
 

@@ -22,6 +22,8 @@ export const env = {
   canbosoApiKey: process.env.CANBOSO_API_KEY ?? "",
   sunnycapcutApiKey: process.env.SUNNYCAPCUT_API_KEY ?? "",
   sunnycapcutApiBaseUrl: process.env.SUNNYCAPCUT_API_BASE_URL ?? "https://canboso.com",
+  roboticvnApiKey: process.env.ROBOTICVN_API_KEY ?? "",
+  roboticvnApiBaseUrl: process.env.ROBOTICVN_API_BASE_URL ?? "https://api.roboticvn.com",
   canbosoApiBaseUrl: process.env.CANBOSO_API_BASE_URL ?? "https://canboso.com",
   gptGiaReApiKey: process.env.GPT_GIA_RE_API_KEY ?? "",
   gptGiaReApiBaseUrl:

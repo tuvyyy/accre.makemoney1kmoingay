@@ -24,7 +24,8 @@ function providerCheckpoint(job: FulfillmentJob) {
 }
 
 function hasPendingProviderSession(job: FulfillmentJob, order: JobOrder) {
-  return order.provider_code === "VIOTP" && providerCheckpoint(job)?.provider === "VIOTP";
+  return ["VIOTP", "ROBOTICVN"].includes(order.provider_code ?? "")
+    && providerCheckpoint(job)?.provider === order.provider_code;
 }
 
 function isInsufficientProviderBalance(errorMessage: string | undefined, rawResponse: unknown) {
@@ -346,10 +347,13 @@ async function continuePendingProviderSession(
   );
   const encrypted = encryptDeliveryData(result.pending.progressData);
   const firstProgress = !providerCheckpoint(job);
+  const isRoboticvn = order.provider_code === "ROBOTICVN";
+  const pendingNote = isRoboticvn ? "RoboticVN đã nhận đơn, đang chờ giao tài khoản" : "Đang chờ OTP từ SIM Việt Nam";
+  const pendingEvent = isRoboticvn ? "PROVIDER_ORDER_ACCEPTED" : "VIOTP_NUMBER_RENTED";
   const metadata = {
     ...(job.metadata ?? {}),
     providerCheckpoint: result.pending.checkpoint,
-    providerState: "WAITING_FOR_OTP",
+    providerState: isRoboticvn ? "WAITING_FOR_DELIVERY" : "WAITING_FOR_OTP",
   };
 
   await withTransaction(async (tx) => {
@@ -357,11 +361,11 @@ async function continuePendingProviderSession(
       update private.orders set status = 'DANG_XU_LY',
         delivery_ciphertext = ${encrypted.ciphertext}, delivery_iv = ${encrypted.iv},
         delivery_auth_tag = ${encrypted.authTag}, delivery_key_version = ${encrypted.keyVersion},
-        note = 'Đang chờ OTP từ SIM Việt Nam', updated_at = now()
+        note = ${pendingNote}, updated_at = now()
       where id = ${order.id} and status in ('DA_THANH_TOAN', 'DANG_GOI_API', 'DANG_XU_LY')
       returning *
     `;
-    if (!updated) throw new Error("Order changed before VIOTP progress commit");
+    if (!updated) throw new Error("Order changed before provider progress commit");
 
     await tx`
       update private.fulfillment_jobs set status = 'PENDING',
@@ -382,11 +386,11 @@ async function continuePendingProviderSession(
     if (firstProgress) {
       await tx`
         insert into private.order_events (order_id, order_code, action, old_status, new_status, actor, metadata)
-        values (${order.id}, ${order.order_code}, 'VIOTP_NUMBER_RENTED', ${order.status}, 'DANG_XU_LY', 'WORKER', ${tx.json({ providerOrderId: result.providerOrderId ?? null })})
+        values (${order.id}, ${order.order_code}, ${pendingEvent}, ${order.status}, 'DANG_XU_LY', 'WORKER', ${tx.json({ providerOrderId: result.providerOrderId ?? null })})
       `;
       await tx`
         insert into private.audit_logs (event_type, actor_type, order_id, outcome, metadata)
-        values ('VIOTP_NUMBER_RENTED', 'SYSTEM', ${order.id}, 'SUCCESS', ${tx.json({ jobId: job.id })})
+        values (${pendingEvent}, 'SYSTEM', ${order.id}, 'SUCCESS', ${tx.json({ jobId: job.id })})
       `;
     }
   });
@@ -394,7 +398,7 @@ async function continuePendingProviderSession(
   return {
     ok: true,
     status: "PENDING_PROVIDER",
-    message: "Đã cấp số Việt Nam và đang chờ OTP",
+    message: isRoboticvn ? pendingNote : "Đã cấp số Việt Nam và đang chờ OTP",
   };
 }
 
@@ -511,7 +515,7 @@ export async function processFulfillmentJob(jobId?: string, actor = "WORKER") {
       if (result.errorCode === "INSUFFICIENT_PROVIDER_BALANCE" || isInsufficientProviderBalance(result.errorMessage, result.rawResponse)) {
         return deferForAdmin(job, order, "INSUFFICIENT_PROVIDER_BALANCE", result.errorMessage ?? "Ví kho không đủ; cần admin xử lý.");
       }
-      if (result.errorCode === "VIOTP_SESSION_EXPIRED") {
+      if (result.errorCode === "VIOTP_SESSION_EXPIRED" || result.errorCode === "ROBOTICVN_DELIVERY_DELAY") {
         return deferForAdmin(job, order, result.errorCode, result.errorMessage ?? "Phiên thuê SIM đã hết hạn; cần admin xử lý.");
       }
       return finishSafeFailure(

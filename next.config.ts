@@ -9,6 +9,7 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/admin/providers": [
       "./scripts/sync-sunnycapcut.mjs", "./scripts/sync-canboso.mjs",
+      "./scripts/sync-roboticvn.mjs", "./scripts/roboticvn-catalog.mjs",
       "./scripts/postgres-data-client.mjs", "./scripts/pricing.mjs",
       // Sync scripts run in a separate Node process, outside webpack's bundle.
       // Include both package metadata and ESM source files for bare imports.

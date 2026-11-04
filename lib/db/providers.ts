@@ -1,4 +1,5 @@
 import { ensureConfiguredSunnycapcut } from "@/lib/product-providers/configured-sunnycapcut";
+import { ensureConfiguredRoboticvn } from "@/lib/product-providers/configured-roboticvn";
 import "server-only";
 
 import { fallbackProducts, fallbackProviders } from "@/lib/constants";
@@ -9,6 +10,7 @@ export async function getProviders(): Promise<Provider[]> {
   if (!hasDatabaseConfig()) return fallbackProviders;
   try {
     await ensureConfiguredSunnycapcut();
+    await ensureConfiguredRoboticvn();
     return await withDatabaseReadRetry((sql) => sql<Provider[]>`
       select * from private.providers
       where archived_at is null
@@ -27,6 +29,7 @@ export async function getAdminProviders(): Promise<Provider[]> {
   if (!hasDatabaseConfig()) return fallbackProviders;
   try {
     await ensureConfiguredSunnycapcut();
+    await ensureConfiguredRoboticvn();
     return await withDatabaseReadRetry((sql) => sql<Provider[]>`
       select * from private.providers
       where code not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO', 'API_B', 'MANUAL') and upper(code) not in ('SUMISTORE', 'HATDE', 'HATDESHOP', 'GPT_GIA_RE', 'HIT_MEOW', 'LEHAI_PREMIUM', 'BLACKHATWORLD', 'BHW', 'VIOTP', 'API_B', 'MANUAL')
