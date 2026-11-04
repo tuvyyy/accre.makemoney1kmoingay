@@ -9,6 +9,6 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminOtpSheetPage() {
   const session = await requireAdminPagePermission("dashboard.read");
-  if (!hasAdminPermission(session.role, "customers.write")) redirect("/admin/otp/overview");
+  if (!hasAdminPermission(session.role, "customers.write")) redirect("/admin/otp/logs");
   return <AdminOtpSheet initial={await getOtpSheet()} localPreview={localOtpSheetEnabled()} />;
 }

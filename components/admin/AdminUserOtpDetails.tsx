@@ -194,9 +194,8 @@ export function AdminUserOtpDetails({
       {canWrite && (
         <form
           onSubmit={assign}
-          className="space-y-3 rounded-md border border-slate-200 bg-white p-4"
+          className="space-y-3 rounded-md border border-slate-200 bg-white p-3.5"
         >
-          <h3 className="font-bold text-sm">Cấp thêm acc cho khách</h3>
           <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
             <OtpAccountSelect value={selectedAccount} onSelect={setSelectedAccount} disabled={busy || !approved} />
             <label className="space-y-1 text-xs">
