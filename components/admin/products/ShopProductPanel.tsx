@@ -133,7 +133,7 @@ export function ShopProductPanel({ draft, onChange, onManageInventory, product }
         </div>
         <div className="rounded-md bg-white/80 px-3 py-2 text-xs ring-1 ring-inset ring-slate-200/70">
           {cost == null
-            ? <span className="text-slate-500">{moneyInputHint()} · Chưa có giá vốn để tính lợi nhuận.</span>
+            ? <span className="text-slate-500">{moneyInputHint()}{linkedSource ? " · Chưa có giá vốn để tính lợi nhuận." : ""}</span>
             : <><span className="text-slate-500">Vốn {formatCurrency(cost)} → bán {formatCurrency(sellPrice)}</span><span className={cn("ml-2 font-bold", (profit ?? 0) > 0 ? "text-emerald-700" : "text-red-600")}>Lãi {(profit ?? 0) > 0 ? "+" : ""}{formatCurrency(profit ?? 0)}{margin == null ? "" : ` · ${margin.toFixed(1)}%`}</span></>}
         </div>
       </div>
@@ -184,7 +184,7 @@ export function ShopProductPanel({ draft, onChange, onManageInventory, product }
         {draft.checkoutInputMode === "EMAIL" ? "Checkout sẽ yêu cầu khách nhập email và lưu email cùng đơn hàng." : "Khách có thể thanh toán ngay mà không phải nhập thêm dữ liệu giao hàng."}
       </div>
       {draft.fulfillmentMode === "LOCAL_INVENTORY" && savedLocalInventory ? <p className="mt-3 text-xs font-medium text-slate-600">{inventoryStats ? <>Sẵn sàng <strong className="text-emerald-700">{inventoryStats.available}</strong> · Đã giao <strong>{inventoryStats.delivered}</strong> · Tạm khóa <strong>{inventoryStats.disabled}</strong> · Đang giữ <strong>{inventoryStats.reserved}</strong></> : "Đang tải số lượng kho…"}</p> : null}
-      {draft.fulfillmentMode === "LOCAL_INVENTORY" && !savedLocalInventory ? <p className="mt-3 text-xs font-medium text-amber-700">Lưu sản phẩm trước, sau đó mở lại để nhập tài khoản vào kho.</p> : null}
+      {draft.fulfillmentMode === "LOCAL_INVENTORY" && !savedLocalInventory ? <p className="mt-3 text-xs font-medium text-amber-700">Sau khi lưu, bạn có thể bấm nút &ldquo;Nạp / Xem kho&rdquo; ngay ngoài bảng để nạp tài khoản.</p> : null}
     </section>
 
     <details className="group rounded-lg border border-amber-200 bg-amber-50/35" onToggle={(event) => setAdvancedOpen(event.currentTarget.open)} open={advancedOpen}>

@@ -10,21 +10,31 @@ export const dynamic = "force-dynamic";
 export default async function AdminProductsPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ page?: string; provider?: string; q?: string; status?: string }>;
+  searchParams?: Promise<{ page?: string; provider?: string; q?: string; status?: string; tab?: string }>;
 }) {
   await requireAdminPagePermission("catalog.read");
   const params = await searchParams;
   const validStatuses = new Set<AdminProductListStatus>([
     "ACTIVE", "ATTENTION", "ALL", "HIDDEN", "OUT_OF_STOCK",
   ]);
+  const rawProvider = params?.tab === "own"
+    ? "OWN_STORE"
+    : params?.provider
+      ? params.provider.trim()
+      : "OWN_STORE";
+  const normalizedInitialProvider = ["API_B", "MANUAL", "ALL"].includes(rawProvider.toUpperCase())
+    ? "API_ONLY"
+    : rawProvider.toUpperCase() === "OWN_STORE"
+      ? "OWN_STORE"
+      : rawProvider;
   const requestedStatus = params?.status?.toUpperCase() as AdminProductListStatus | undefined;
   const status = requestedStatus && validStatuses.has(requestedStatus)
     ? requestedStatus
-    : "ACTIVE";
+    : normalizedInitialProvider === "OWN_STORE"
+      ? "ALL"
+      : "ACTIVE";
   const page = Math.max(1, Number.parseInt(params?.page ?? "1", 10) || 1);
-  const rawProvider = params?.provider ? params.provider.trim() : "ALL";
-  const normalizedInitialProvider = ["API_B", "MANUAL"].includes(rawProvider.toUpperCase()) ? "ALL" : rawProvider;
-  const providerCode = normalizedInitialProvider !== "ALL" ? normalizedInitialProvider.toUpperCase() : null;
+  const providerCode = normalizedInitialProvider.toUpperCase();
   const query = params?.q?.slice(0, 120) ?? "";
 
   let initialData: AdminProductListResult;

@@ -3,11 +3,9 @@
 import {
   AlertTriangle,
   LoaderCircle,
-  Plus,
   Search,
   X,
 } from "lucide-react";
-import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { cn } from "@/lib/utils";
 import type { AdminProductListCounts, AdminProductListStatus } from "@/types/products";
@@ -22,7 +20,6 @@ export function ProductsToolbar({
   balanceLoading,
   counts,
   onCloseBalances,
-  onCreate,
   onOpenBalances,
   onProvider,
   onQuery,
@@ -42,7 +39,7 @@ export function ProductsToolbar({
   balanceLoading: boolean;
   counts: AdminProductListCounts;
   onCloseBalances: () => void;
-  onCreate: () => void;
+  onCreate?: () => void;
   onOpenBalances: () => void;
   onProvider: (provider: string) => void;
   onQuery: (query: string) => void;
@@ -129,48 +126,37 @@ export function ProductsToolbar({
             </select>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <Button
-              className="h-9 gap-1.5 rounded-lg bg-navy px-3.5 text-xs font-semibold text-white shadow-2xs hover:bg-navy/90"
-              onClick={onCreate}
-            >
-              <Plus size={15} />
-              <span>Tạo sản phẩm</span>
-            </Button>
-          </div>
-        </div>
-
-        {/* Row 2: Source Selector + Search Input */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 p-3">
-          <div className="w-full sm:w-[240px] shrink-0">
-            <SourceSelector
-              balanceLabels={balanceLabels}
-              onProvider={onProvider}
-              provider={provider}
-              providers={providers}
-              view="SHOP"
-            />
-          </div>
-          <div className="relative flex-1 min-w-0">
-            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
-            <Input
-              className="h-9 pl-9 pr-9 text-xs rounded-lg border-slate-200 transition focus:border-slate-400"
-              onChange={(event) => onQuery(event.target.value)}
-              placeholder="Tìm tên, mã hoặc slug sản phẩm..."
-              value={query}
-            />
-            {query ? (
-              <button
-                aria-label="Xóa tìm kiếm"
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                onClick={() => onQuery("")}
-                type="button"
-              >
-                <X size={14} />
-              </button>
-            ) : revalidating ? (
-              <LoaderCircle className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-slate-400" size={14} />
-            ) : null}
+          <div className="flex flex-1 flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:max-w-xl sm:ml-auto">
+            <div className="w-full sm:w-[210px] shrink-0">
+              <SourceSelector
+                balanceLabels={balanceLabels}
+                onProvider={onProvider}
+                provider={provider}
+                providers={providers}
+                view="SHOP"
+              />
+            </div>
+            <div className="relative flex-1 min-w-0">
+              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
+              <Input
+                className="h-9 pl-9 pr-9 text-xs rounded-lg border-slate-200 transition focus:border-slate-400"
+                onChange={(event) => onQuery(event.target.value)}
+                placeholder="Tìm tên, mã hoặc slug sản phẩm API..."
+                value={query}
+              />
+              {query ? (
+                <button
+                  aria-label="Xóa tìm kiếm"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  onClick={() => onQuery("")}
+                  type="button"
+                >
+                  <X size={14} />
+                </button>
+              ) : revalidating ? (
+                <LoaderCircle className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-slate-400" size={14} />
+              ) : null}
+            </div>
           </div>
         </div>
       </section>

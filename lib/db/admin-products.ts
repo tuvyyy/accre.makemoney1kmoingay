@@ -35,10 +35,11 @@ function normalizeProduct(row: Product): Product {
 }
 
 function needsAttention(product: Product) {
+  const isOwn = product.provider?.code?.toUpperCase() === "OWN_STORE";
   return product.is_active && (
     product.stock_status === "OUT_OF_STOCK"
     || product.stock_status === "DISABLED"
-    || (product.cost_price_known === true && product.sell_price <= product.cost_price)
+    || (!isOwn && product.cost_price_known === true && product.sell_price <= product.cost_price)
     || !product.provider
     || !product.provider_product
     || product.provider.is_active === false
@@ -50,8 +51,10 @@ function fallbackPage(query: AdminProductListQuery): AdminProductListResult {
   const providerCode = query.providerCode?.toUpperCase() ?? null;
   const needle = query.query.trim().toLocaleLowerCase("vi");
   const base = fallbackProducts.filter((product) => {
-    if (["HSOULZ", "QUAN_CANBOSO", "VH_CANBOSO", "API_B", "MANUAL"].includes(product.provider?.code?.toUpperCase() ?? "")) return false;
-    if (providerCode && product.provider?.code?.toUpperCase() !== providerCode) return false;
+    const code = product.provider?.code?.toUpperCase() ?? "";
+    if (["HSOULZ", "QUAN_CANBOSO", "VH_CANBOSO", "API_B", "MANUAL"].includes(code)) return false;
+    if (providerCode === "API_ONLY" && code === "OWN_STORE") return false;
+    if (providerCode && providerCode !== "API_ONLY" && code !== providerCode) return false;
     if (!needle) return true;
     return [product.name, product.slug, product.external_product_id, product.provider_product?.name]
       .some((value) => value?.toLocaleLowerCase("vi").includes(needle));
@@ -122,7 +125,14 @@ export async function getAdminProductsPage(input: AdminProductListQuery): Promis
         coalesce(pp.raw_data->>'image_url', pp.raw_data->>'thumbnail_url') as image_url,
         sp.fulfillment_mode,
         coalesce(sp.fulfillment_mode, pp.raw_data->>'fulfillment_type', 'API') as fulfillment_type,
-        coalesce(pp.raw_data->>'stock', pp.raw_data->>'quantity', pp.raw_data->'stats'->>'available', pp.raw_data->>'available', '') as stock_raw,
+        case
+          when sp.fulfillment_mode = 'LOCAL_INVENTORY' then (
+            select count(*)::text
+            from private.product_inventory_items inv
+            where inv.shop_product_id = sp.id and inv.status = 'AVAILABLE'
+          )
+          else coalesce(pp.raw_data->>'stock', pp.raw_data->>'quantity', pp.raw_data->'stats'->>'available', pp.raw_data->>'available', '')
+        end as stock_raw,
         lower(coalesce(pp.raw_data->>'inStock', pp.raw_data->>'in_stock', pp.raw_data->>'available', '')) as stock_boolean_raw,
         lower(coalesce(pp.raw_data->>'api_enabled', 'true')) as api_enabled_raw,
         pp.id as provider_product_record_id,
@@ -140,7 +150,11 @@ export async function getAdminProductsPage(input: AdminProductListQuery): Promis
       left join private.provider_products pp on pp.id = sp.provider_product_id
       left join private.providers p on p.id = pp.provider_id
       where coalesce(upper(p.code), '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO', 'API_B', 'MANUAL')
-        and (${query.providerCode}::text is null or upper(p.code) = ${query.providerCode})
+        and (
+          ${query.providerCode}::text is null
+          or (${query.providerCode} = 'API_ONLY' and coalesce(upper(p.code), '') <> 'OWN_STORE')
+          or (${query.providerCode} <> 'API_ONLY' and upper(p.code) = ${query.providerCode})
+        )
         and (${query.query} = '' or sp.name ilike ${searchPattern} escape '\\'
           or sp.slug ilike ${searchPattern} escape '\\'
           or coalesce(pp.name, '') ilike ${searchPattern} escape '\\'
@@ -162,7 +176,7 @@ export async function getAdminProductsPage(input: AdminProductListQuery): Promis
       select resolved.*,
         (resolved.is_active and (
           resolved.stock_status in ('OUT_OF_STOCK', 'DISABLED')
-          or (resolved.cost_price_known and resolved.sell_price <= resolved.cost_price)
+          or (resolved.cost_price_known and coalesce(upper(resolved.provider_code), '') <> 'OWN_STORE' and resolved.sell_price <= resolved.cost_price)
           or resolved.provider_record_id is null
           or resolved.provider_product_record_id is null
           or resolved.provider_is_active = false

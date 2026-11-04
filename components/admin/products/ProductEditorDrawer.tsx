@@ -16,7 +16,7 @@ import { ProductInventoryManager } from "./ProductInventoryManager";
 
 const emptyDraft: ProductDraft = {
   compareAtPrice: "", description: "", isActive: true, name: "", sellPrice: "",
-  showOnTelegram: false, showOnWeb: true, supportLevel: "STANDARD", warrantyPolicy: "Không bảo hành", fulfillmentMode: "MANUAL",
+  showOnTelegram: false, showOnWeb: true, supportLevel: "STANDARD", warrantyPolicy: "Không bảo hành", fulfillmentMode: "LOCAL_INVENTORY",
   checkoutInputMode: "NONE",
 };
 

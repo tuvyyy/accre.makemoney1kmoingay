@@ -23,18 +23,18 @@ export function SourceSelector({
   const [query, setQuery] = useState("");
   const options = useMemo(() => {
     const available = providers.filter(
-      (item) => (view === "SHOP" || item.code !== "OWN_STORE") && !["API_B", "MANUAL"].includes(item.code.toUpperCase()),
+      (item) => !["OWN_STORE", "API_B", "MANUAL"].includes(item.code.toUpperCase()),
     );
     const needle = query.trim().toLocaleLowerCase("vi");
     const filtered = needle
       ? available.filter((item) => `${item.name} ${item.code}`.toLocaleLowerCase("vi").includes(needle))
       : available;
     return view === "SHOP"
-      ? [{ code: "ALL", name: "Tất cả nguồn", type: "API" as const }, ...filtered]
+      ? [{ code: "API_ONLY", name: "Tất cả nguồn API", type: "API" as const }, ...filtered]
       : filtered;
   }, [providers, query, view]);
-  const selected = provider === "ALL" || ["API_B", "MANUAL"].includes(provider.toUpperCase())
-    ? { name: "Tất cả nguồn" }
+  const selected = ["ALL", "API_ONLY", "OWN_STORE", "API_B", "MANUAL"].includes(provider.toUpperCase())
+    ? { name: "Tất cả nguồn API" }
     : providers.find((item) => item.code === provider) ?? { name: provider };
 
   function select(code: string) {
@@ -62,13 +62,15 @@ export function SourceSelector({
       <div className="max-h-72 overflow-y-auto p-1.5">
         {options.map((item) => {
           const actual = providers.find((candidate) => candidate.code === item.code);
-          const secondary = item.code === "ALL"
-            ? `${providers.filter((candidate) => candidate.is_active).length} nguồn đang kết nối`
+          const apiCount = providers.filter((candidate) => candidate.is_active && !["OWN_STORE", "API_B", "MANUAL"].includes(candidate.code.toUpperCase())).length;
+          const secondary = item.code === "API_ONLY"
+            ? `${apiCount} nguồn API đang kết nối`
             : actual?.type === "MANUAL"
               ? "Kho thủ công"
               : balanceLabels[item.code];
+          const isSelected = provider === item.code || (item.code === "API_ONLY" && ["ALL", "API_ONLY"].includes(provider));
           return <button
-            className={cn("flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left hover:bg-slate-50", provider === item.code && "bg-slate-50")}
+            className={cn("flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left hover:bg-slate-50", isSelected && "bg-slate-50")}
             key={item.code}
             onClick={() => select(item.code)}
             type="button"
@@ -77,7 +79,7 @@ export function SourceSelector({
               <span className="block truncate text-sm font-semibold text-ink">{item.name}</span>
               {secondary ? <span className="mt-0.5 block truncate text-xs text-slate-500">{secondary}</span> : null}
             </span>
-            {provider === item.code ? <Check className="shrink-0 text-emerald-600" size={16} /> : null}
+            {isSelected ? <Check className="shrink-0 text-emerald-600" size={16} /> : null}
           </button>;
         })}
         {options.length === 0 ? <p className="px-3 py-6 text-center text-sm text-slate-400">Không tìm thấy nguồn.</p> : null}
