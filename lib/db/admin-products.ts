@@ -149,7 +149,9 @@ export async function getAdminProductsPage(input: AdminProductListQuery): Promis
       from public.shop_products sp
       left join private.provider_products pp on pp.id = sp.provider_product_id
       left join private.providers p on p.id = pp.provider_id
-      where coalesce(upper(p.code), '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO', 'API_B', 'MANUAL')
+      where pp.archived_at is null
+        and p.archived_at is null
+        and coalesce(upper(p.code), '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO', 'API_B', 'MANUAL')
         and (
           ${query.providerCode}::text is null
           or (${query.providerCode} = 'API_ONLY' and coalesce(upper(p.code), '') <> 'OWN_STORE')
@@ -302,6 +304,8 @@ export async function getAdminProductById(productId: string): Promise<Product | 
     left join private.provider_products pp on pp.id = sp.provider_product_id
     left join private.providers p on p.id = pp.provider_id
     where sp.id = ${productId}
+      and pp.archived_at is null
+      and p.archived_at is null
       and coalesce(p.code, '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO', 'API_B', 'MANUAL')
     limit 1
   `);
