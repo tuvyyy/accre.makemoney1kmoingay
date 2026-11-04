@@ -2,7 +2,7 @@
 
 import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Mail, ShieldCheck, TicketPercent, UserRound, X } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Product } from "@/types";
 import { preauthCsrfHeader } from "@/lib/client/csrf";
@@ -28,6 +28,13 @@ export function CheckoutForm({ product, disabledReason }: { product: Product; di
   const [email, setEmail] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
+  const [touched, setTouched] = useState({ name: false, email: false });
+  const nameInput = useRef<HTMLInputElement>(null);
+  const emailInput = useRef<HTMLInputElement>(null);
+  const nameValid = name.trim().length >= 2;
+  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const nameState = touched.name ? nameValid ? "valid" : "invalid" : undefined;
+  const emailState = touched.email ? emailValid ? "valid" : "invalid" : undefined;
   const [submitting, setSubmitting] = useState(false);
   const [voucherCode, setVoucherCode] = useState("");
   const [voucherPreview, setVoucherPreview] = useState<VoucherPreview | null>(null);
@@ -72,8 +79,9 @@ export function CheckoutForm({ product, disabledReason }: { product: Product; di
 
   function continueToConfirm() {
     setError("");
-    if (name.trim().length < 2) return setError("Vui lòng nhập tên người nhận.");
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setError("Email nhận hàng chưa hợp lệ.");
+    setTouched({ name: true, email: true });
+    if (!nameValid) { nameInput.current?.focus(); return; }
+    if (!emailValid) { emailInput.current?.focus(); return; }
     trackActivity("CHECKOUT_STARTED", {
       path: window.location.pathname,
       productSlug: product.slug,
@@ -128,10 +136,25 @@ export function CheckoutForm({ product, disabledReason }: { product: Product; di
           </div>
           {step === "DETAILS" ? (
             <div>
-              <p className={styles.eyebrow}>Phiếu nhận hàng số</p><h1 className={styles.title} style={{ fontFamily: SERIF }}>Thông tin nhận hàng</h1><p className={styles.subtitle}>Nội dung số sẽ được gửi tới email này sau khi thanh toán thành công.</p>
+              <h1 className={styles.title} style={{ fontFamily: SERIF }}>Thông tin nhận hàng</h1>
               <div className={styles.fields}>
-                <label><span className={styles.fieldLabel}><UserRound size={16} /> Tên người nhận</span><input autoComplete="name" className={styles.input} maxLength={100} onChange={(event) => setName(event.target.value)} value={name} /></label>
-                <label><span className={styles.fieldLabel}><Mail size={16} /> Email nhận hàng</span><input autoComplete="email" className={styles.input} inputMode="email" maxLength={100} onChange={(event) => setEmail(event.target.value)} type="email" value={email} /></label>
+                <div>
+                  <label htmlFor="checkout-name" className={styles.fieldLabel}><UserRound size={16} aria-hidden="true" />Tên người nhận</label>
+                  <div className={styles.validatedField} data-state={nameState}>
+                    <input ref={nameInput} id="checkout-name" autoComplete="name" className={styles.input} maxLength={100} aria-invalid={nameState === "invalid"} aria-describedby={nameState === "invalid" ? "checkout-name-error" : undefined} onBlur={() => setTouched(value => ({ ...value, name: true }))} onChange={(event) => setName(event.target.value)} value={name} />
+                    {nameState && (nameValid ? <CheckCircle2 className={styles.fieldCheck} size={18} aria-hidden="true" /> : <AlertCircle className={styles.fieldAlert} size={18} aria-hidden="true" />)}
+                  </div>
+                  {nameState === "invalid" && <p id="checkout-name-error" className={styles.fieldError} role="alert">Nhập tên người nhận từ 2 ký tự.</p>}
+                </div>
+                <div>
+                  <label htmlFor="checkout-email" className={styles.fieldLabel}><Mail size={16} aria-hidden="true" />Email nhận hàng</label>
+                  <div className={styles.validatedField} data-state={emailState}>
+                    <input ref={emailInput} id="checkout-email" autoComplete="email" className={styles.input} inputMode="email" maxLength={100} aria-invalid={emailState === "invalid"} aria-describedby={`checkout-email-help${emailState === "invalid" ? " checkout-email-error" : ""}`} onBlur={() => setTouched(value => ({ ...value, email: true }))} onChange={(event) => setEmail(event.target.value)} type="email" value={email} />
+                    {emailState && (emailValid ? <CheckCircle2 className={styles.fieldCheck} size={18} aria-hidden="true" /> : <AlertCircle className={styles.fieldAlert} size={18} aria-hidden="true" />)}
+                  </div>
+                  {emailState === "invalid" && <p id="checkout-email-error" className={styles.fieldError} role="alert">{email.trim() ? "Email chưa đúng định dạng, ví dụ ten@gmail.com." : "Vui lòng nhập email nhận hàng."}</p>}
+                  <p id="checkout-email-help" className={styles.fieldHelp}>Dùng email chính chủ của bạn. Shop sẽ cấp quyền vào đúng email này; kiểm tra kỹ trước khi thanh toán.</p>
+                </div>
                 <label><span className={styles.fieldLabel}>Ghi chú <span className={styles.optional}>(không bắt buộc)</span></span><textarea className={styles.textarea} maxLength={500} onChange={(event) => setNote(event.target.value)} value={note} /></label>
                 {error ? <p className={styles.error}><AlertCircle size={16} /> {error}</p> : null}
                 <button className={styles.primaryButton} onClick={continueToConfirm} type="button">Tiếp tục xác nhận <ArrowRight size={17} /></button>
@@ -139,11 +162,11 @@ export function CheckoutForm({ product, disabledReason }: { product: Product; di
             </div>
           ) : (
             <div>
-              <p className={styles.eyebrow}>Xác nhận trước thanh toán</p><h1 className={styles.title} style={{ fontFamily: SERIF }}>Kiểm tra đơn hàng</h1><p className={styles.subtitle}>Hãy kiểm tra kỹ trước khi tạo mã QR thanh toán.</p>
+              <h1 className={styles.title} style={{ fontFamily: SERIF }}>Kiểm tra đơn hàng</h1>
               <dl className={styles.confirmList}>
                 <div className={styles.definition}><dt className={styles.definitionLabel}>Sản phẩm</dt><dd className={styles.definitionValue}>{product.name}</dd></div>
                 {warranty ? <div className={styles.definition}><dt className={styles.definitionLabel}><ShieldCheck size={14} /> Bảo hành</dt><dd className={styles.definitionValue}>{warranty}</dd></div> : null}
-                <div className={styles.definition}><dt className={styles.definitionLabel}>Email nhận hàng</dt><dd className={styles.definitionValue}>{email}</dd></div>
+                <div className={styles.definition}><dt className={styles.definitionLabel}>Email được cấp quyền</dt><dd className={styles.definitionValue}>{email}</dd></div>
                 <div className={styles.definition}>
                   <dt className={styles.definitionLabel}>Giá sản phẩm</dt>
                   <dd className={styles.definitionValue}>{formatCurrency(voucherPreview?.subtotal ?? product.sell_price)}</dd>

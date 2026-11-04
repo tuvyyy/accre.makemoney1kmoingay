@@ -22,7 +22,7 @@ export function OrderSummary({ product }: { product: Product }) {
             <p className={styles.receiptEyebrow} style={{ fontFamily: MONO }}>
               Tóm tắt đơn
             </p>
-            <h2 className={styles.receiptTitle} style={{ fontFamily: SERIF }}>
+            <h2 className={styles.receiptTitle} style={{ fontFamily: SERIF }} title={product.name}>
               {product.name}
             </h2>
           </div>
@@ -39,8 +39,8 @@ export function OrderSummary({ product }: { product: Product }) {
 
         <div className={styles.priceLedger}>
           {[
-            ["Giá gốc", originalPrice ? formatCurrency(originalPrice) : "Liên hệ", true],
-            [`Giảm giá ${discount ? `-${discount}%` : ""}`, discount ? `-${formatCurrency(originalPrice - product.sell_price)}` : "0đ", false],
+            [originalPrice ? "Giá gốc" : "Giá sản phẩm", formatCurrency(originalPrice || product.sell_price), Boolean(originalPrice)],
+            ...(discount ? [[`Giảm giá -${discount}%`, `-${formatCurrency(originalPrice - product.sell_price)}`, false]] : []),
             ["Phí xử lý", "Miễn phí", false],
           ].map(([label, value, muted]) => (
             <div className={styles.ledgerRow} key={String(label)}>

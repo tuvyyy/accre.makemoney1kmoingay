@@ -1,10 +1,13 @@
 .frame {
   --frame-inset: 5px;
   --corner-size: clamp(72px, 5.2vw, 100px);
-  --horizontal-ornament-width: clamp(80px, 7vw, 125px);
-  --vertical-ornament-height: clamp(70px, 7vh, 108px);
-  /* Align connectors to the actual ink anchors in the padded PNG assets.
-     Corners are 158×162; middle ornaments have their own ink baselines. */
+  --horizontal-ornament-width: calc(var(--corner-size) * 1.35443);
+  --vertical-ornament-height: calc(var(--corner-size) * 1.07595);
+  --rail-gap: calc(var(--corner-size) * 0.03165);
+  --rail-width: max(0.65px, calc(var(--corner-size) * 0.008));
+  --rail-span: calc(var(--rail-gap) + var(--rail-width));
+  /* All PNGs share one pixel scale. Twin rails continue their two visible
+     strokes instead of ending a single line in the empty gap between them. */
   --stroke-offset: calc(var(--corner-size) * 0.105);
   --horizontal-join: calc(var(--corner-size) * 0.95);
   --vertical-join: calc(var(--corner-size) * 0.975);
@@ -20,7 +23,6 @@
   height: auto;
   pointer-events: none;
   opacity: 0;
-  transform: scale(0.995);
   transform-origin: center;
   animation: frameFadeIn 420ms ease-out forwards;
 }
@@ -93,24 +95,29 @@
 .line {
   position: absolute;
   display: block;
-  background: var(--frame-line);
+  background: transparent;
 }
+.line::before, .line::after { position: absolute; display: block; content: ""; background: var(--frame-line); }
 
 .topLeftLine,
 .topRightLine,
 .bottomLeftLine,
 .bottomRightLine {
-  height: 1px;
+  height: var(--rail-span);
 }
+.topLeftLine::before, .topRightLine::before, .bottomLeftLine::before, .bottomRightLine::before,
+.topLeftLine::after, .topRightLine::after, .bottomLeftLine::after, .bottomRightLine::after { left: 0; right: 0; height: var(--rail-width); }
+.topLeftLine::before, .topRightLine::before, .bottomLeftLine::before, .bottomRightLine::before { top: 0; }
+.topLeftLine::after, .topRightLine::after, .bottomLeftLine::after, .bottomRightLine::after { bottom: 0; }
 
 .topLeftLine,
 .topRightLine {
-  top: calc(var(--stroke-offset) - 0.5px);
+  top: calc(var(--stroke-offset) - var(--rail-span) / 2);
 }
 
 .bottomLeftLine,
 .bottomRightLine {
-  bottom: calc(var(--stroke-offset) - 0.5px);
+  bottom: calc(var(--stroke-offset) - var(--rail-span) / 2);
 }
 
 .topLeftLine,
@@ -129,17 +136,21 @@
 .leftBottomLine,
 .rightTopLine,
 .rightBottomLine {
-  width: 1px;
+  width: var(--rail-span);
 }
+.leftTopLine::before, .leftBottomLine::before, .rightTopLine::before, .rightBottomLine::before,
+.leftTopLine::after, .leftBottomLine::after, .rightTopLine::after, .rightBottomLine::after { top: 0; bottom: 0; width: var(--rail-width); }
+.leftTopLine::before, .leftBottomLine::before, .rightTopLine::before, .rightBottomLine::before { left: 0; }
+.leftTopLine::after, .leftBottomLine::after, .rightTopLine::after, .rightBottomLine::after { right: 0; }
 
 .leftTopLine,
 .leftBottomLine {
-  left: calc(var(--stroke-offset) - 0.5px);
+  left: calc(var(--stroke-offset) - var(--rail-span) / 2);
 }
 
 .rightTopLine,
 .rightBottomLine {
-  right: calc(var(--stroke-offset) - 0.5px);
+  right: calc(var(--stroke-offset) - var(--rail-span) / 2);
 }
 
 .leftTopLine,
@@ -157,12 +168,10 @@
 @keyframes frameFadeIn {
   from {
     opacity: 0;
-    transform: scale(0.995);
   }
 
   to {
     opacity: 1;
-    transform: scale(1);
   }
 }
 
@@ -170,8 +179,6 @@
   .frame {
     --frame-inset: 4px;
     --corner-size: clamp(56px, 7vw, 78px);
-    --horizontal-ornament-width: clamp(66px, 8vw, 96px);
-    --vertical-ornament-height: clamp(54px, 7vh, 78px);
   }
 }
 
@@ -179,7 +186,6 @@
   .frame {
     --frame-inset: 3px;
     --corner-size: clamp(40px, 13vw, 58px);
-    --horizontal-ornament-width: clamp(54px, 18vw, 78px);
   }
 
   .verticalOrnament,
@@ -198,8 +204,6 @@
 @media (max-height: 520px) {
   .frame {
     --corner-size: clamp(34px, 8vh, 48px);
-    --horizontal-ornament-width: clamp(46px, 14vw, 66px);
-    --vertical-ornament-height: clamp(44px, 12vh, 62px);
   }
 }
 

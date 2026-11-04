@@ -34,12 +34,14 @@ export default async function CheckoutPage({
   return (
     <div className={styles.page}>
       <VintageFrame />
+      <div className={styles.viewport}>
       <MaintenanceBanner settings={settings} />
       <section className={styles.layout}>
         <CheckoutForm disabledReason={disabledReason} product={product} />
         <OrderSummary product={product} />
       </section>
-      <ShopContactFooter support={support} />
+      <ShopContactFooter compact support={support} />
+      </div>
     </div>
   );
 }
