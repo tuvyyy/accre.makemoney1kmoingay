@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Check, Database, Package, Plus } from "lucide-react";
+import { AlertTriangle, Check, Database, LoaderCircle, Package, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { OwnProductsSection } from "@/components/admin/products/OwnProductsSection";
 import { ProductEditorDrawer } from "@/components/admin/products/ProductEditorDrawer";
@@ -78,6 +78,7 @@ export function AdminProductsWorkspace({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [editor, setEditor] = useState<Editor>(null);
   const [inventoryTarget, setInventoryTarget] = useState<Product | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
   const [revalidating, setRevalidating] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
@@ -287,13 +288,13 @@ export function AdminProductsWorkspace({
     }
   }
 
-  async function deleteProduct(product: Product) {
-    if (!window.confirm(`Xóa vĩnh viễn “${product.name}”?`)) return;
+  async function confirmDeleteProduct(product: Product) {
     setBusyIds((current) => new Set(current).add(product.id));
     try {
       const response = await fetch("/api/admin/products", { body: JSON.stringify({ product_id: product.id }), headers: { "content-type": "application/json", ...csrfHeader("admin_csrf") }, method: "DELETE" });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || !payload.ok) throw new Error(payload.message ?? "Không thể xóa sản phẩm");
+      setDeleteTarget(null);
       setData((current) => ({ ...current, items: current.items.filter((item) => item.id !== product.id), total: Math.max(0, current.total - 1) }));
       invalidateAdminProductListCache();
       notify("success", "Đã xóa sản phẩm");
@@ -312,7 +313,7 @@ export function AdminProductsWorkspace({
       const response = await fetch("/api/admin/providers", { body: JSON.stringify({ provider_code: code }), headers: { "content-type": "application/json", ...csrfHeader("admin_csrf") }, method: "POST" });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || !payload.ok) throw new Error(payload.message ?? `Không thể đồng bộ ${code}`);
-      for (let attempt = 0; attempt < 40; attempt += 1) {
+      for (let attempt = 0; attempt < (code === "ROBOTICVN" ? 120 : 40); attempt += 1) {
         await new Promise((resolve) => window.setTimeout(resolve, 1500));
         const poll = await fetch(`/api/admin/providers?provider_code=${encodeURIComponent(code)}`, { cache: "no-store" });
         const polled = await poll.json().catch(() => ({}));
@@ -419,7 +420,7 @@ export function AdminProductsWorkspace({
         busyIds={busyIds}
         data={data}
         onCreate={() => setEditor({ mode: "CREATE" })}
-        onDelete={(item) => void deleteProduct(item)}
+        onDelete={(item) => setDeleteTarget(item)}
         onEdit={(item) => setEditor({ mode: "EDIT", product: item, tab: "SHOP" })}
         onFeatured={(item) =>
           void patchProduct(
@@ -452,9 +453,64 @@ export function AdminProductsWorkspace({
 
         {selectedIds.size ? <section className="sticky top-3 z-20 flex flex-wrap items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-3 shadow-lg shadow-slate-900/5"><strong className="mr-2 text-sm text-ink">Đã chọn {selectedIds.size} sản phẩm</strong><Button className="h-9" disabled={busyIds.size > 0} onClick={() => void bulkVisibility(Array.from(selectedIds), true)}>Hiện trên shop</Button><Button className="h-9" disabled={busyIds.size > 0} onClick={() => void bulkVisibility(Array.from(selectedIds), false)} variant="secondary">Ẩn khỏi shop</Button><button className="ml-auto h-9 px-2 text-sm font-semibold text-slate-500 hover:text-ink" onClick={() => setSelectedIds(new Set())} type="button">Bỏ chọn</button></section> : null}
 
-        <ProductsTable busyIds={busyIds} data={data} onAdd={(item) => void patchProduct(item, { is_active: true }, `Đã thêm ${item.name} vào shop`).then((ok) => { if (ok) setEditor({ mode: "EDIT", product: { ...item, is_active: true }, tab: "SHOP" }); })} onDelete={(item) => void deleteProduct(item)} onEdit={(item, tab = "SHOP") => setEditor({ mode: "EDIT", product: item, tab })} onFeatured={(item) => void patchProduct(item, { is_featured: !item.is_featured }, item.is_featured ? "Đã bỏ bán chạy" : "Đã đánh dấu bán chạy")} onPage={setPage} onSelect={(item, selected) => setSelectedIds((current) => { const next = new Set(current); if (selected) next.add(item.id); else next.delete(item.id); return next; })} onSelectAll={(selected) => setSelectedIds(selected ? new Set(selectable.map((item) => item.id)) : new Set())} onSync={(code) => void syncProvider(code)} onVisibility={(item) => void patchProduct(item, { is_active: !item.is_active }, item.is_active ? "Đã ẩn sản phẩm" : "Đã đưa sản phẩm lên bán")} selectedIds={selectedIds} view={view} />
+        <ProductsTable busyIds={busyIds} data={data} onAdd={(item) => void patchProduct(item, { is_active: true }, `Đã thêm ${item.name} vào shop`).then((ok) => { if (ok) setEditor({ mode: "EDIT", product: { ...item, is_active: true }, tab: "SHOP" }); })} onDelete={(item) => setDeleteTarget(item)} onEdit={(item, tab = "SHOP") => setEditor({ mode: "EDIT", product: item, tab })} onFeatured={(item) => void patchProduct(item, { is_featured: !item.is_featured }, item.is_featured ? "Đã bỏ bán chạy" : "Đã đánh dấu bán chạy")} onPage={setPage} onSelect={(item, selected) => setSelectedIds((current) => { const next = new Set(current); if (selected) next.add(item.id); else next.delete(item.id); return next; })} onSelectAll={(selected) => setSelectedIds(selected ? new Set(selectable.map((item) => item.id)) : new Set())} onSync={(code) => void syncProvider(code)} onVisibility={(item) => void patchProduct(item, { is_active: !item.is_active }, item.is_active ? "Đã ẩn sản phẩm" : "Đã đưa sản phẩm lên bán")} selectedIds={selectedIds} view={view} />
       </>
     )}
+
+    {deleteTarget ? (
+      <div className="fixed inset-0 z-[120] grid place-items-center bg-slate-950/45 p-4 backdrop-blur-[1px]">
+        <button
+          aria-label="Đóng hộp thoại xóa"
+          className="fixed inset-0 cursor-default"
+          disabled={busyIds.has(deleteTarget.id)}
+          onClick={() => setDeleteTarget(null)}
+          type="button"
+        />
+        <section
+          aria-modal="true"
+          className="relative z-10 w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-2xl"
+          role="dialog"
+        >
+          <div className="flex items-start gap-3.5">
+            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-red-200 bg-red-50 text-red-600">
+              <Trash2 size={18} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h4 className="text-base font-bold text-ink">Xóa sản phẩm này?</h4>
+              <p className="mt-1 text-xs leading-5 text-slate-600">
+                Bạn sắp xóa vĩnh viễn{" "}
+                <strong className="font-semibold text-ink">“{deleteTarget.name}”</strong>{" "}
+                khỏi danh sách sản phẩm của bạn.
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-5 flex items-center justify-end gap-2">
+            <Button
+              className="h-9 px-3.5 text-xs"
+              disabled={busyIds.has(deleteTarget.id)}
+              onClick={() => setDeleteTarget(null)}
+              variant="secondary"
+            >
+              Hủy
+            </Button>
+            <Button
+              className="h-9 gap-1.5 px-3.5 text-xs"
+              disabled={busyIds.has(deleteTarget.id)}
+              onClick={() => void confirmDeleteProduct(deleteTarget)}
+              variant="danger"
+            >
+              {busyIds.has(deleteTarget.id) ? (
+                <LoaderCircle className="animate-spin" size={14} />
+              ) : (
+                <Trash2 size={14} />
+              )}
+              <span>{busyIds.has(deleteTarget.id) ? "Đang xóa..." : "Xóa vĩnh viễn"}</span>
+            </Button>
+          </div>
+        </section>
+      </div>
+    ) : null}
 
     {editor ? <ProductEditorDrawer initialTab={editor.mode === "EDIT" ? editor.tab : "SHOP"} mode={editor.mode} notify={notify} onClose={() => setEditor(null)} onSaved={(productResult, created) => { setEditor(null); invalidateAdminProductListCache(); if (productResult && !created) { setData((current) => ({ ...current, items: current.items.map((item) => item.id === productResult.id ? productResult : item) })); void loadCurrent(true); return; } if (created) { setProvider("OWN_STORE"); setStatus("ALL"); setPage(1); void loadCurrent(true); } }} product={editor.mode === "EDIT" ? editor.product : null} providers={providers} /> : null}
 
