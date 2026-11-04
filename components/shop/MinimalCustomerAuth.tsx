@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { Eye, EyeOff, ArrowLeft, ArrowRight, Check, LoaderCircle } from "lucide-react";
 import { AccReMark } from "@/components/brand/AccReLogo";
 import { preauthCsrfHeader } from "@/lib/client/csrf";
@@ -20,6 +20,11 @@ type AuthConfig = {
 };
 type RegistrationStage = "contact" | "password" | "verify" | "success";
 type FieldAvailabilityStatus = AvailabilityStatus | "invalid";
+// Enable the form only after its client handlers attach. POST also keeps the
+// browser's native fallback from placing credentials in the address bar.
+const subscribeToHydration = () => () => undefined;
+const clientReady = () => true;
+const serverReady = () => false;
 
 export function MinimalCustomerAuth(config: AuthConfig) {
   const register = usePathname() === "/register";
@@ -42,6 +47,7 @@ export function MinimalCustomerAuth(config: AuthConfig) {
 }
 
 function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, emailPreview = false, approvalRequired = true }: AuthConfig & { register: boolean }) {
+  const hydrated = useSyncExternalStore(subscribeToHydration, clientReady, serverReady);
   const [stage, setStage] = useState<RegistrationStage>("contact");
   const [draft, setDraft] = useState({ name: "", contact: "", email: "", password: "", confirm: "", agree: false, remember: true });
   const [busy, setBusy] = useState(false);
@@ -195,8 +201,8 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
             <Link href="/login" scroll={false} className={styles.action}>Về đăng nhập <ArrowRight size={18} /></Link>
           </div>
         ) : (
-          <form onSubmit={submit} className={styles.form} aria-busy={busy} key={stage}>
-            <fieldset disabled={busy} className={styles.fields}>
+          <form method="post" onSubmit={submit} className={styles.form} aria-busy={busy} key={stage}>
+            <fieldset disabled={busy || !hydrated} className={styles.fields}>
               {pending ? (
                 <label className={styles.label}>Mã xác thực email{requiredMark}
                   <input ref={firstField} name="code" type="text" inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6}
@@ -271,7 +277,7 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
             {register && stage === "contact" && availability.failed && <p role="alert" className={styles.availabilityError}>
               Chưa kiểm tra được thông tin. <button type="button" className={styles.link} onClick={() => { void availability.check(); }}>Thử lại</button>
             </p>}
-            <button disabled={busy || (register && stage === "contact" && !canContinue)} className={styles.action}>
+            <button disabled={!hydrated || busy || (register && stage === "contact" && !canContinue)} className={styles.action}>
               <span>{busy ? "Đang xử lý…" : !register ? "Đăng nhập" : pending ? "Xác thực và đăng ký" : stage === "contact" ? "Tiếp tục" : otpPortal ? "Nhận mã xác thực" : "Tạo tài khoản"}</span>
               {busy ? <LoaderCircle size={18} className={styles.spinner} /> : <ArrowRight size={18} />}
             </button>
