@@ -2,14 +2,15 @@ export function storefrontMaintenanceEnabled() {
   return process.env.STOREFRONT_MAINTENANCE_MODE !== "false";
 }
 
-export function isStorefrontPreviewRead(rawPath: string, method: string) {
-  if (method !== "GET" && method !== "HEAD") return false;
+export function isStorefrontPreviewPath(rawPath: string) {
   let path: string;
   try { path = decodeURIComponent(rawPath).replace(/\/+$/, "").toLowerCase() || "/"; }
   catch { return false; }
   if (path.includes("\\") || path.includes("//") || path.split("/").some(segment => segment === "." || segment === "..")) return false;
-  return ["/", "/products", "/account", "/api/products"].includes(path)
-    || path.startsWith("/product/") || path.startsWith("/api/products/");
+  if (path === "/" || path === "/forgot-password") return true;
+  return ["/products", "/product", "/checkout", "/order", "/account",
+    "/api/products", "/api/orders", "/api/account", "/api/settings", "/api/vouchers"]
+    .some(prefix => path === prefix || path.startsWith(prefix + "/"));
 }
 
 export function isStorefrontBlocked(rawPath: string) {

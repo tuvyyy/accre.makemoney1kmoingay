@@ -36,4 +36,42 @@
   .tab { min-height: 36px; padding-inline: 10px; font-size: 12px; }
 }
 @media (max-width: 767px) { .catalogue .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } }
+.serviceBand { padding: 0 0 24px; }
+.serviceGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.serviceCard { display: flex; flex-direction: column; gap: 24px; min-width: 0; padding: 26px; border: 1px solid #a7855542; border-radius: 12px; background: linear-gradient(135deg, #2d23165c, #1a151047); color: #edddc3; }
+.serviceHeading { display: flex; align-items: flex-start; gap: 14px; }
+.serviceIcon { display: grid; place-items: center; flex-shrink: 0; width: 46px; height: 46px; border: 1px solid #ad895647; border-radius: 10px; background: #c49e6010; color: #d1af76; }
+.serviceHeading h2 { margin: 0; font: 500 26px/1.15 var(--font-vintage-heading), Georgia, serif; }
+.serviceHeading p { margin: 7px 0 0; font-size: 13px; line-height: 1.6; color: #b9a88c; }
+.lookupForm { display: flex; align-items: stretch; gap: 10px; margin-top: auto; }
+.lookupInput { min-width: 0; flex: 1; width: 100%; height: 46px; padding: 0 14px; border: 1px solid #a7855559; border-radius: 7px; background: #100c0973; color: #efdfc2; font-size: 14px; outline-offset: 3px; }
+.lookupInput::placeholder { color: #ad9c82; }
+.lookupInput:focus { border-color: #d3b37b; }
+.serviceButton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; flex-shrink: 0; padding: 0 16px; border: 1px solid #d2b37e; border-radius: 7px; background: #d5bb93; color: #322419; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.serviceButton:hover { background: #ead1ab; }
+.serviceButton:disabled { opacity: .6; cursor: default; }
+.contactRow { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 46px; margin-top: auto; }
+.contactIdentity { display: grid; gap: 6px; min-width: 0; }
+.contactIdentity strong { font-size: 15px; font-weight: 500; overflow-wrap: anywhere; }
+.contactIdentity span { font-size: 13px; color: #b9a88c; }
+.contactPending { flex-shrink: 0; font-size: 12px; color: #b9a88c; }
+.footer { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 20px 0 10px; border-top: 1px solid #a7855533; color: #ad9c82; font-size: 12px; }
+.footer > a { color: #ddc7a4; font: italic 25px/1 Georgia, serif; }
+@media (max-width: 900px) {
+  .serviceGrid { grid-template-columns: 1fr; gap: 14px; }
+  .serviceCard { gap: 20px; padding: 22px; }
+}
+@media (max-width: 600px) {
+  .serviceCard { gap: 18px; padding: 18px; }
+  .serviceHeading { gap: 10px; }
+  .serviceHeading h2 { font-size: 24px; }
+  .serviceIcon { width: 40px; height: 40px; }
+  .lookupForm { gap: 8px; }
+  .lookupInput { padding-inline: 10px; font-size: 16px; }
+  .serviceButton { padding-inline: 12px; }
+  .contactRow { flex-wrap: wrap; }
+  .contactIdentity { flex: 1 1 100%; }
+  .contactPending { flex-shrink: 1; }
+  .footer { gap: 10px; font-size: 11px; }
+}
 @media (prefers-reduced-motion: reduce) { .search, .tab { transition: none; } }

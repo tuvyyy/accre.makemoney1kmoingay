@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   useCallback,
   useEffect,
@@ -210,6 +211,8 @@ export function MagazineProductsPage({
     document.getElementById("customer-content-scroller")?.scrollTo({ top: 0, behavior: "instant" });
   }
   const supportHref = support.support_zalo_url || support.support_zalo_qr_image;
+  const supportPhone = support.support_zalo_phone?.trim() || "";
+  const contactHref = supportHref || (supportPhone.replace(/\D/g, "") ? `https://zalo.me/${supportPhone.replace(/\D/g, "")}` : null);
 
   useEffect(() => {
     const scroller = document.getElementById("customer-content-scroller");
@@ -382,22 +385,23 @@ export function MagazineProductsPage({
           </div>
         </section>
 
-        <section className="vintage-service-band">
-          <div className="customerContainer vintage-service-grid">
-            <div className="vintage-service" id="lookup">
-              <div className="vintage-kicker">
-                <PackageSearch aria-hidden="true" size={16} />
-                Tra cứu đơn hàng
+        <section className={catalogueStyles.serviceBand} aria-label="Tra đơn và hỗ trợ">
+          <div className={`customerContainer ${catalogueStyles.serviceGrid}`}>
+            <div className={catalogueStyles.serviceCard} id="lookup">
+              <div className={catalogueStyles.serviceHeading}>
+                <span className={catalogueStyles.serviceIcon}><PackageSearch aria-hidden="true" size={22} /></span>
+                <div><h2>Tra đơn hàng</h2><p>Nhập mã đơn để xem tiến độ và thanh toán.</p></div>
               </div>
-              <h2 className="vintage-service__title">Đã thanh toán? Xem đơn tại đây.</h2>
-              <form aria-busy={isLookingUp} className="vintage-service__form" onSubmit={lookupOrder}>
+              <form aria-busy={isLookingUp} className={catalogueStyles.lookupForm} onSubmit={lookupOrder}>
                 <input
-                  className="vintage-service__input vintage-mono"
+                  aria-label="Mã đơn hàng"
+                  className={catalogueStyles.lookupInput}
                   onChange={(event) => setOrderCode(event.target.value)}
-                  placeholder="Nhập mã đơn DH..."
+                  placeholder="Mã đơn DH…"
+                  required
                   value={orderCode}
                 />
-                <button className="vintage-button" disabled={isLookingUp} type="submit">
+                <button className={catalogueStyles.serviceButton} disabled={isLookingUp} type="submit">
                   {isLookingUp ? <InlineLoader label="Đang tra cứu đơn hàng" /> : null}
                   {isLookingUp ? "Đang tra cứu..." : "Tra cứu"}
                   {!isLookingUp ? <ArrowRight aria-hidden="true" size={15} /> : null}
@@ -405,37 +409,36 @@ export function MagazineProductsPage({
               </form>
             </div>
 
-            <div className="vintage-service" id="support">
-              <div className="vintage-kicker">
-                <MessageCircle aria-hidden="true" size={16} />
-                Hỗ trợ Zalo
+            <div className={catalogueStyles.serviceCard} id="support">
+              <div className={catalogueStyles.serviceHeading}>
+                <span className={catalogueStyles.serviceIcon}><MessageCircle aria-hidden="true" size={22} /></span>
+                <div><h2>Hỗ trợ từ shop</h2><p>Kích hoạt, sử dụng và bảo hành tài khoản.</p></div>
               </div>
-              <h2 className="vintage-service__title">
-                {support.support_zalo_name || "Admin hỗ trợ"}
-              </h2>
-              <p className="vintage-service__copy">
-                Gửi kèm mã đơn và mô tả ngắn vấn đề để được kiểm tra nhanh. Không gửi
-                mật khẩu tài khoản cá nhân qua tin nhắn.
-              </p>
-              {supportHref ? (
-                <a
-                  className="vintage-button"
-                  href={supportHref}
-                  rel="noreferrer"
-                  target="_blank"
-                >
-                  Mở Zalo hỗ trợ <ArrowRight aria-hidden="true" size={15} />
-                </a>
-              ) : (
-                <p className="vintage-service__copy">Thông tin liên hệ đang được cập nhật.</p>
-              )}
+              <div className={catalogueStyles.contactRow}>
+                <div className={catalogueStyles.contactIdentity}>
+                  <strong>{support.support_zalo_name || "Admin hỗ trợ"}</strong>
+                  <span>{supportPhone || "Nhắn shop kèm mã đơn của bạn"}</span>
+                </div>
+                {contactHref ? (
+                  <a
+                    className={catalogueStyles.serviceButton}
+                    href={contactHref}
+                    rel="noopener noreferrer"
+                    target="_blank"
+                  >
+                    Nhắn Zalo <ArrowRight aria-hidden="true" size={15} />
+                  </a>
+                ) : (
+                  <span className={catalogueStyles.contactPending}>Đang cập nhật liên hệ</span>
+                )}
+              </div>
             </div>
           </div>
         </section>
 
-      <footer className="customerContainer vintage-footer">
-        <span className="vintage-heading">acc re</span>
-        <span>Sản phẩm, tra cứu đơn và hỗ trợ trong cùng một trang.</span>
+      <footer className={`customerContainer ${catalogueStyles.footer}`}>
+        <Link href="/" aria-label="Trang chủ acc re">acc re.</Link>
+        <span>Tài khoản số · Hỗ trợ tận tâm</span>
       </footer>
     </VintageShell>
   );

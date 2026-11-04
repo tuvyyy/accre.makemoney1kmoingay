@@ -3,10 +3,12 @@
   --corner-size: clamp(72px, 5.2vw, 100px);
   --horizontal-ornament-width: clamp(80px, 7vw, 125px);
   --vertical-ornament-height: clamp(70px, 7vh, 108px);
-  --vertical-ornament-width: calc(var(--vertical-ornament-height) * 0.3);
-  --line-offset: calc(var(--corner-size) * 0.11);
-  --corner-tail: calc(var(--corner-size) * 0.63);
-  --frame-line: rgba(190, 156, 103, 0.78);
+  /* Align connectors to the actual ink anchors in the padded PNG assets.
+     Corners are 158×162; middle ornaments have their own ink baselines. */
+  --stroke-offset: calc(var(--corner-size) * 0.105);
+  --horizontal-join: calc(var(--corner-size) * 0.95);
+  --vertical-join: calc(var(--corner-size) * 0.975);
+  --frame-line: rgba(201, 178, 139, 0.78);
 
   position: fixed;
   z-index: 40;
@@ -39,23 +41,23 @@
 }
 
 .cornerTopLeft {
-  top: 0;
-  left: 0;
+  top: calc(var(--stroke-offset) - var(--corner-size) * 0.10748);
+  left: calc(var(--stroke-offset) - var(--corner-size) * 0.10013);
 }
 
 .cornerTopRight {
-  top: 0;
-  right: 0;
+  top: calc(var(--stroke-offset) - var(--corner-size) * 0.10687);
+  right: calc(var(--stroke-offset) - var(--corner-size) * 0.10273);
 }
 
 .cornerBottomLeft {
-  bottom: 0;
-  left: 0;
+  bottom: calc(var(--stroke-offset) - var(--corner-size) * 0.10861);
+  left: calc(var(--stroke-offset) - var(--corner-size) * 0.10069);
 }
 
 .cornerBottomRight {
-  right: 0;
-  bottom: 0;
+  right: calc(var(--stroke-offset) - var(--corner-size) * 0.10238);
+  bottom: calc(var(--stroke-offset) - var(--corner-size) * 0.10847);
 }
 
 .horizontalOrnament {
@@ -66,11 +68,11 @@
 }
 
 .ornamentTop {
-  top: 0;
+  top: calc(var(--stroke-offset) - var(--horizontal-ornament-width) * 0.11551);
 }
 
 .ornamentBottom {
-  bottom: 0;
+  bottom: calc(var(--stroke-offset) - var(--horizontal-ornament-width) * 0.11661);
 }
 
 .verticalOrnament {
@@ -81,11 +83,11 @@
 }
 
 .ornamentLeft {
-  left: calc(var(--line-offset) - (var(--vertical-ornament-width) / 2));
+  left: calc(var(--stroke-offset) - var(--vertical-ornament-height) * 0.14039);
 }
 
 .ornamentRight {
-  right: calc(var(--line-offset) - (var(--vertical-ornament-width) / 2));
+  right: calc(var(--stroke-offset) - var(--vertical-ornament-height) * 0.14266);
 }
 
 .line {
@@ -103,24 +105,24 @@
 
 .topLeftLine,
 .topRightLine {
-  top: var(--line-offset);
+  top: calc(var(--stroke-offset) - 0.5px);
 }
 
 .bottomLeftLine,
 .bottomRightLine {
-  bottom: var(--line-offset);
+  bottom: calc(var(--stroke-offset) - 0.5px);
 }
 
 .topLeftLine,
 .bottomLeftLine {
-  left: var(--corner-tail);
-  right: calc(50% + (var(--horizontal-ornament-width) / 2));
+  left: var(--horizontal-join);
+  right: calc(50% + var(--horizontal-ornament-width) * 0.465);
 }
 
 .topRightLine,
 .bottomRightLine {
-  right: var(--corner-tail);
-  left: calc(50% + (var(--horizontal-ornament-width) / 2));
+  right: var(--horizontal-join);
+  left: calc(50% + var(--horizontal-ornament-width) * 0.465);
 }
 
 .leftTopLine,
@@ -132,24 +134,24 @@
 
 .leftTopLine,
 .leftBottomLine {
-  left: var(--line-offset);
+  left: calc(var(--stroke-offset) - 0.5px);
 }
 
 .rightTopLine,
 .rightBottomLine {
-  right: var(--line-offset);
+  right: calc(var(--stroke-offset) - 0.5px);
 }
 
 .leftTopLine,
 .rightTopLine {
-  top: var(--corner-tail);
-  bottom: calc(50% + (var(--vertical-ornament-height) / 2));
+  top: var(--vertical-join);
+  bottom: calc(50% + var(--vertical-ornament-height) * 0.455);
 }
 
 .leftBottomLine,
 .rightBottomLine {
-  bottom: var(--corner-tail);
-  top: calc(50% + (var(--vertical-ornament-height) / 2));
+  bottom: var(--vertical-join);
+  top: calc(50% + var(--vertical-ornament-height) * 0.455);
 }
 
 @keyframes frameFadeIn {
@@ -178,8 +180,6 @@
     --frame-inset: 3px;
     --corner-size: clamp(40px, 13vw, 58px);
     --horizontal-ornament-width: clamp(54px, 18vw, 78px);
-    --line-offset: calc(var(--corner-size) * 0.11);
-    --corner-tail: calc(var(--corner-size) * 0.63);
   }
 
   .verticalOrnament,
@@ -190,8 +190,8 @@
 
   .leftTopLine,
   .rightTopLine {
-    top: var(--corner-tail);
-    bottom: var(--corner-tail);
+    top: var(--vertical-join);
+    bottom: var(--vertical-join);
   }
 }
 

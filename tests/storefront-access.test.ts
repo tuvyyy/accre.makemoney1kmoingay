@@ -5,7 +5,7 @@ import { NextRequest } from "next/server";
 import { proxy } from "@/proxy";
 import {
   isStorefrontBlocked,
-  isStorefrontPreviewRead,
+  isStorefrontPreviewPath,
   storefrontMaintenanceEnabled,
 } from "@/lib/storefront-access";
 
@@ -99,16 +99,30 @@ describe("private storefront rollout", () => {
     }));
     expect(response.status).toBe(503);
   });
-  it.each(["/checkout/test", "/api/orders", "/api/settings", "/account/support", "/admin%2f..%2fproducts"])("never opens %s with a preview session", async (path) => {
+  it.each(["/unrelated", "/admin%2f..%2fproducts"])("never opens %s with a preview session", async (path) => {
     preview.mockResolvedValue(true);
     expect((await proxy(new NextRequest("https://example.invalid" + path))).status).toBe(503);
     expect(preview).not.toHaveBeenCalled();
   });
-  it("limits preview to catalogue reads, including product details and live refresh", () => {
-    for (const path of ["/", "/product/plus", "/api/products", "/api/products/stream", "/api/products/plus", "/account"])
-      expect(isStorefrontPreviewRead(path, "GET")).toBe(true);
-    for (const method of ["POST", "PUT", "PATCH", "DELETE"])
-      expect(isStorefrontPreviewRead("/api/products", method)).toBe(false);
+  it.each([
+    ["/checkout/plus", "GET"], ["/order/ABC/payment", "GET"],
+    ["/api/orders", "POST"], ["/api/orders/ABC/cancel", "POST"],
+    ["/api/account/support-cases", "POST"], ["/account/support", "GET"],
+    ["/api/vouchers/validate", "POST"], ["/api/settings", "GET"],
+  ])("forwards authorized preview %s %s to its existing handler", async (path, method) => {
+    preview.mockResolvedValue(true);
+    const response = await proxy(new NextRequest("https://example.invalid" + path, {
+      method, headers: { cookie: "customer_session=verified-customer-token" },
+    }));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+    expect(preview).toHaveBeenCalledWith("verified-customer-token");
+  });
+  it("covers the complete storefront without granting admin or unrelated access", () => {
+    for (const path of ["/", "/product/plus", "/api/products", "/api/products/stream", "/api/products/plus", "/account", "/account/support/ABC"])
+      expect(isStorefrontPreviewPath(path)).toBe(true);
+    for (const path of ["/admin", "/api/admin/users", "/administrator", "/anything", "/checkout%2f..%2fadmin", "/api/orders-other", "/account-other"])
+      expect(isStorefrontPreviewPath(path)).toBe(false);
     expect(isStorefrontBlocked("/envelope-textures/paper-main.webp")).toBe(false);
   });
 });

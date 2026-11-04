@@ -32,6 +32,9 @@
 .accountName { max-width: 125px; overflow: hidden; text-overflow: ellipsis; }
 .signIn { border: 1px solid #aa875b66; background: #b38e5826; color: #f3e4cb; }
 .signIn:hover { border-color: #c7a571; background: #b38e5840; }
+.header .logout { min-height: 44px; padding-inline: 12px; border-color: #ad89564d; color: #ddc5a0; font-size: 13px; white-space: nowrap; }
+.header .logout:hover { background: #d5b88012; }
+.mobileMenu .menuLogout { justify-content: flex-start; width: 100%; min-height: 48px; margin-top: 6px; padding-inline: 12px; border-color: #a7855538; color: #ecdbbf; font-size: 16px; font-weight: 500; }
 .header a:focus-visible, .header button:focus-visible { outline: 2px solid #e9c48a; outline-offset: 3px; }
 .menuButton { display: none; }
 .mobileMenu { position: fixed; inset: 16px 16px auto auto; width: min(320px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; margin: 0; padding: 16px; border: 1px solid #a7855580; border-radius: 12px; background: #211a14; color: #ecdbbf; box-shadow: 0 20px 80px #0008; }
@@ -46,6 +49,15 @@
 .mobileMenu nav a span { overflow-wrap: anywhere; }
 .mobileMenu nav a svg { flex-shrink: 0; color: #c2a06b; }
 
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .header { gap: 12px; padding-inline: 14px; }
+  .descriptor { display: none; }
+  .navLink { padding-inline: 8px; gap: 6px; font-size: 13px; }
+  .actions { gap: 6px; }
+  .accountName { max-width: 88px; }
+  .otp, .account, .signIn { padding-inline: 10px; font-size: 13px; }
+  .header .logout { padding-inline: 10px; font-size: 12px; }
+}
 @media (max-width: 1023px) {
   .header { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 0 12px; border-radius: 9px; }
   .navigation { display: none; }
@@ -54,6 +66,7 @@
   .logo { width: 32px; height: 32px; }
   .mark { font-size: 28px; }
   .account { display: none; }
+  .header .logout { display: none; }
   .menuButton { display: grid; }
   .accountName, .desktopOnly { display: none; }
   .otp, .signIn { padding: 0 11px; gap: 6px; font-size: 13px; }

@@ -4,6 +4,7 @@ import { ArrowUpRight, KeyRound, LifeBuoy, Menu, PackageSearch, ShoppingBag, Use
 import Image from "next/image";
 import Link from "next/link";
 import { useRef } from "react";
+import { CustomerLogoutButton } from "@/components/shop/CustomerLogoutButton";
 import styles from "./vintage-header.module.css";
 
 export type HeaderCustomer = { email: string | null; name: string | null; hasOtpAccess: boolean };
@@ -42,6 +43,7 @@ export function VintageHeader({ customer }: { customer: HeaderCustomer | null })
           <UserRound size={18} aria-hidden="true" />
           <span className={customer ? styles.accountName : styles.signInLabel}>{customer ? customerLabel : "Đăng nhập"}</span>
         </Link>
+        {customer && <CustomerLogoutButton className={styles.logout} />}
         <button className={styles.menuButton} type="button" aria-label="Mở menu" aria-haspopup="dialog" onClick={() => menuRef.current?.showModal()}>
           <Menu size={21} aria-hidden="true" />
         </button>
@@ -61,6 +63,7 @@ export function VintageHeader({ customer }: { customer: HeaderCustomer | null })
           {navigation.map(({ href, label, icon: Icon }) => <a key={href} href={href} onClick={() => menuRef.current?.close()}><Icon size={19} aria-hidden="true" />{label}</a>)}
           {customer?.hasOtpAccess && <Link href="/otp" onClick={() => menuRef.current?.close()}><KeyRound size={19} aria-hidden="true" />Lấy OTP</Link>}
           <Link href={customer ? "/account" : "/login"} onClick={() => menuRef.current?.close()}><UserRound size={19} aria-hidden="true" /><span>{customer ? customerLabel : "Đăng nhập"}</span></Link>
+          {customer && <CustomerLogoutButton className={styles.menuLogout} />}
         </nav>
       </dialog>
     </header>

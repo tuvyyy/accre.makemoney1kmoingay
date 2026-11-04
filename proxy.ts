@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
   isStorefrontBlocked,
-  isStorefrontPreviewRead,
+  isStorefrontPreviewPath,
   storefrontMaintenanceEnabled,
   storefrontMaintenanceHtml,
 } from "@/lib/storefront-access";
@@ -16,7 +16,7 @@ export async function proxy(request: NextRequest) {
     isStorefrontBlocked(request.nextUrl.pathname)
   ) {
     const cookieName = process.env.NODE_ENV === "production" ? "__Host-customer_session" : "customer_session";
-    preview = isStorefrontPreviewRead(request.nextUrl.pathname, request.method)
+    preview = isStorefrontPreviewPath(request.nextUrl.pathname)
       && await hasStorefrontPreviewSession(request.cookies.get(cookieName)?.value);
     if (!preview) {
       const headers = {
