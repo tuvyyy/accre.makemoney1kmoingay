@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useEffect, useCallback, Suspense } from "react";
+import { useState, useEffect, useCallback, useRef, Suspense } from "react";
+import { portalDate } from "@/lib/otp/portal-policy";
+import type { OtpLogSummary } from "@/lib/otp/request-log-service";
 import {
   Search,
   CheckCircle2,
@@ -22,6 +24,14 @@ type AuditLogItem = {
   created_at: string;
   ip_hash: string | null;
   user_agent_hash: string | null;
+  source: "PORTAL" | "LEGACY";
+  customer_id: string | null;
+  customer_name: string | null;
+  customer_contact: string | null;
+  browser: string | null;
+  os: string | null;
+  device_type: string | null;
+  web_login_at: string | null;
 };
 
 export default function AdminOtpLogsPageWrapper() {
@@ -36,7 +46,12 @@ function AdminOtpLogsPage() {
   const [logs, setLogs] = useState<AuditLogItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(50);
+  const pageSize = 50;
+  const [summary, setSummary] = useState<OtpLogSummary>({ requests: 0, successes: 0, successfulCustomers: 0, successfulAccounts: 0 });
+  const [error, setError] = useState("");
+  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
+  const requestVersion = useRef(0);
+  const controller = useRef<AbortController | null>(null);
   const [search, setSearch] = useState("");
   const [resultFilter, setResultFilter] = useState("ALL");
   const [fromDate, setFromDate] = useState("");
@@ -44,6 +59,10 @@ function AdminOtpLogsPage() {
   const [loading, setLoading] = useState(true);
 
   const fetchLogs = useCallback(async () => {
+    controller.current?.abort();
+    const abort = new AbortController();
+    controller.current = abort;
+    const version = ++requestVersion.current;
     setLoading(true);
     try {
       const q = new URLSearchParams({
@@ -55,21 +74,30 @@ function AdminOtpLogsPage() {
       if (fromDate) q.set("fromDate", fromDate);
       if (toDate) q.set("toDate", toDate);
 
-      const res = await fetch(`/api/admin/otp/logs?${q.toString()}`);
+      const res = await fetch(`/api/admin/otp/logs?${q.toString()}`, { cache: "no-store", signal: abort.signal });
       const data = await res.json();
-      if (res.ok) {
+      if (!res.ok) throw new Error(data.message || "Chưa tải được nhật ký OTP.");
+      if (version === requestVersion.current) {
         setLogs(data.items || []);
         setTotal(data.total || 0);
+        setSummary(data.summary);
+        setUpdatedAt(data.updatedAt);
+        setError("");
       }
     } catch (err) {
-      console.error("Failed to load logs:", err);
+      if (!abort.signal.aborted && version === requestVersion.current) setError(err instanceof Error ? err.message : "Chưa tải được nhật ký OTP.");
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) setLoading(false);
     }
   }, [page, pageSize, search, resultFilter, fromDate, toDate]);
 
   useEffect(() => {
-    fetchLogs();
+    let disposed = false;
+    queueMicrotask(() => { if (!disposed) void fetchLogs(); });
+    const refresh = () => { if (document.visibilityState === "visible") void fetchLogs(); };
+    const timer = window.setInterval(refresh, 30000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => { disposed = true; window.clearInterval(timer); document.removeEventListener("visibilitychange", refresh); controller.current?.abort(); };
   }, [fetchLogs]);
 
   const outcomeBadge = (log: AuditLogItem) => {
@@ -77,7 +105,7 @@ function AdminOtpLogsPage() {
       return (
         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/50">
           <CheckCircle2 className="w-3 h-3" />
-          SUCCESS
+          Thành công
         </span>
       );
     }
@@ -85,7 +113,7 @@ function AdminOtpLogsPage() {
       return (
         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200/50">
           <Clock className="w-3 h-3" />
-          RATE_LIMITED
+          Quá nhanh / giới hạn
         </span>
       );
     }
@@ -134,6 +162,16 @@ function AdminOtpLogsPage() {
       />
 
       <div className="space-y-4">
+        {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+        <section aria-label="Tổng hợp lấy OTP" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          {[
+            ["Tổng lượt yêu cầu", summary.requests],
+            ["Lấy OTP thành công", summary.successes],
+            ["Khách nhận OTP", summary.successfulCustomers],
+            ["Acc lấy thành công", summary.successfulAccounts],
+          ].map(([label, value]) => <div key={label} className="rounded-xl border border-slate-200 bg-white px-4 py-3"><p className="text-xs text-slate-500">{label}</p><p className="mt-1 text-2xl font-bold text-slate-900">{Number(value).toLocaleString("vi-VN")}</p></div>)}
+        </section>
+        <div className="flex flex-wrap justify-between gap-2 text-xs text-slate-500"><span>Tổng theo tìm kiếm và ngày đã chọn · Khách được tính theo tài khoản đăng nhập.</span><span>{updatedAt ? `Cập nhật ${portalDate(updatedAt)}` : ""} · Tự làm mới 30 giây</span></div>
         {/* Filters */}
         <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
@@ -141,7 +179,8 @@ function AdminOtpLogsPage() {
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
-                placeholder="Tìm kiếm theo email..."
+                aria-label="Tìm khách hoặc email acc OTP"
+                placeholder="Tìm khách, SĐT hoặc email acc OTP…"
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value);
@@ -154,6 +193,7 @@ function AdminOtpLogsPage() {
             <div>
               <input
                 type="date"
+                aria-label="Từ ngày"
                 value={fromDate}
                 onChange={(e) => {
                   setFromDate(e.target.value);
@@ -167,6 +207,7 @@ function AdminOtpLogsPage() {
             <div>
               <input
                 type="date"
+                aria-label="Đến ngày"
                 value={toDate}
                 onChange={(e) => {
                   setToDate(e.target.value);
@@ -182,10 +223,11 @@ function AdminOtpLogsPage() {
             <span className="text-[11px] font-semibold text-slate-400 mr-1">Bộ lọc kết quả:</span>
             {[
               { id: "ALL", label: "Tất cả" },
-              { id: "SUCCESS", label: "Thành công (SUCCESS)" },
-              { id: "RATE_LIMITED", label: "Rate Limited" },
+              { id: "SUCCESS", label: "Thành công" },
+              { id: "RATE_LIMITED", label: "Giới hạn lấy mã" },
               { id: "NOT_FOUND", label: "Không tìm thấy (404)" },
               { id: "ACCOUNT_DISABLED", label: "Tài khoản bị khóa" },
+              { id: "DENIED", label: "Không cấp được mã" },
             ].map((f) => (
               <button
                 key={f.id}
@@ -211,30 +253,32 @@ function AdminOtpLogsPage() {
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50/70 text-slate-500 border-b border-slate-200 text-[11px] uppercase tracking-wider">
                 <tr>
+                  <th className="py-2.5 px-4">Khách hàng</th>
                   <th className="py-2.5 px-4">Tài khoản (Email)</th>
                   <th className="py-2.5 px-4">Kết quả</th>
                   <th className="py-2.5 px-4">Lý do chi tiết</th>
-                  <th className="py-2.5 px-4">IP Hash</th>
+                  <th className="py-2.5 px-4">Thiết bị / đăng nhập</th>
                   <th className="py-2.5 px-4">Thời gian</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {loading && logs.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-12 text-center text-slate-400">
+                    <td colSpan={6} className="py-12 text-center text-slate-400">
                       <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-slate-400" />
                       <span>Đang tải nhật ký...</span>
                     </td>
                   </tr>
                 ) : logs.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-12 text-center text-slate-400">
+                    <td colSpan={6} className="py-12 text-center text-slate-400">
                       Không có nhật ký yêu cầu nào trong khoảng thời gian đã chọn
                     </td>
                   </tr>
                 ) : (
                   logs.map((log) => (
                     <tr key={log.id} className="hover:bg-slate-50/50">
+                      <td className="py-3 px-4 text-slate-900"><p className="font-semibold">{log.customer_name || (log.source === "LEGACY" ? "Lượt lấy cũ" : "—")}</p><p className="mt-1 text-[11px] text-slate-500">{log.customer_contact || (log.source === "LEGACY" ? "Chưa có thông tin khách" : "")}</p></td>
                       <td className="py-3 px-4 font-mono font-medium text-slate-900">
                         {log.email || <span className="text-slate-400">—</span>}
                       </td>
@@ -245,10 +289,11 @@ function AdminOtpLogsPage() {
                         {log.reason || "—"}
                       </td>
                       <td className="py-3 px-4 font-mono text-[11px] text-slate-400">
-                        {log.ip_hash ? `${log.ip_hash.substring(0, 8)}...` : "—"}
+                        {log.device_type ? <><p>{log.device_type} · {log.browser} / {log.os}</p><p className="mt-1">{log.web_login_at ? portalDate(log.web_login_at) : "—"}</p></> : "—"}
+                        {log.ip_hash && <p className="mt-1">IP: {log.ip_hash.substring(0, 8)}…</p>}
                       </td>
                       <td className="py-3 px-4 text-slate-500 text-[11px]">
-                        {new Date(log.created_at).toLocaleString("vi-VN")}
+                        {portalDate(log.created_at)}
                       </td>
                     </tr>
                   ))

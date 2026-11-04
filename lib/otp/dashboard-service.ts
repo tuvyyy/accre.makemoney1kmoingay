@@ -1,5 +1,6 @@
 import "server-only";
 import { withDatabaseReadRetry } from "@/lib/database";
+import { otpRequestEvents } from "./request-log-service";
 
 export type DashboardMetrics = {
   totalAccounts: number;
@@ -44,9 +45,8 @@ export async function getDashboardMetrics(): Promise<DashboardMetrics> {
       select
         count(*)::text as total_today,
         count(*) filter (where event_type in ('PUBLIC_OTP_RATE_LIMITED', 'PUBLIC_OTP_REJECTED') or outcome in ('FAILURE', 'DENIED'))::text as failed_today
-      from otp.audit_logs
-      where event_type in ('PUBLIC_OTP_SUCCESS', 'PUBLIC_OTP_RATE_LIMITED', 'PUBLIC_OTP_REJECTED')
-        and created_at >= current_date
+      from (${otpRequestEvents(sql)}) requests
+      where created_at >= (date_trunc('day',now() at time zone 'Asia/Ho_Chi_Minh') at time zone 'Asia/Ho_Chi_Minh')
     `;
 
     // 3. Last 10 OTP requests
@@ -63,13 +63,12 @@ export async function getDashboardMetrics(): Promise<DashboardMetrics> {
         id,
         event_type,
         outcome,
-        metadata->>'email' as email,
-        coalesce(metadata->>'reason', metadata->>'rateLimitType') as reason,
+        email,
+        reason,
         ip_hash,
         created_at
-      from otp.audit_logs
-      where event_type in ('PUBLIC_OTP_SUCCESS', 'PUBLIC_OTP_RATE_LIMITED', 'PUBLIC_OTP_REJECTED')
-      order by created_at desc
+      from (${otpRequestEvents(sql)}) requests
+      order by created_at desc,id desc
       limit 10
     `;
 

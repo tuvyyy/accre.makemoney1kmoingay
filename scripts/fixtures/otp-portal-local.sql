@@ -53,6 +53,11 @@ create table otp.accounts (
   totp_secret_ciphertext bytea,totp_secret_iv bytea,totp_secret_auth_tag bytea,totp_key_version integer default 1,
   totp_algorithm text default 'SHA1',totp_digits integer default 6,totp_period integer default 30
 );
+create table otp.audit_logs (
+  id uuid primary key default gen_random_uuid(), event_type text not null,
+  outcome text not null, metadata jsonb not null default '{}',
+  ip_hash text, user_agent_hash text, created_at timestamptz not null default now()
+);
 grant usage on schema private,otp to app_runtime;
 grant select,insert,update,delete on all tables in schema private,otp to app_runtime;
 grant usage,select on all sequences in schema private to app_runtime;
