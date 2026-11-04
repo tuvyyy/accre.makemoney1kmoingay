@@ -129,7 +129,7 @@ export function RevenueDonut({ rows, total }: { rows: RevenueSourceRow[]; total:
       stops: [...state.stops, `${row.color} ${state.cursor}% ${next}%`],
     };
   }, { cursor: 0, stops: [] });
-  const background = stops.length ? `conic-gradient(${stops.join(", ")})` : "conic-gradient(#cbd5e1 0 100%)";
+  const background = stops.length ? `conic-gradient(${stops.join(", ")})` : "conic-gradient(var(--admin-donut-empty, #cbd5e1) 0 100%)";
 
   return (
     <div className="grid items-center gap-6 p-5 sm:grid-cols-[170px_minmax(0,1fr)]">

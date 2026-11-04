@@ -116,3 +116,60 @@
   .viewSecret, .secretCell button, .removeCustomer { min-width: 44px; }
   .table .copyLine { padding-inline: 4px; }
 }
+
+:global(.admin-theme[data-admin-theme="dark"]) .sheet { color: #e2e8f0; }
+:global(.admin-theme[data-admin-theme="dark"]) .toolbar,
+:global(.admin-theme[data-admin-theme="dark"]) .bottom { background: #111827; border-color: #26334d; }
+:global(.admin-theme[data-admin-theme="dark"]) .toolbarStats { color: #94a3b8; }
+:global(.admin-theme[data-admin-theme="dark"]) .toolbarStats strong { color: #f8fafc; }
+:global(.admin-theme[data-admin-theme="dark"]) .soonBadge { background: rgba(120, 53, 15, 0.45); color: #fbbf24; }
+:global(.admin-theme[data-admin-theme="dark"]) .soonBadge strong { color: #fcd34d; }
+:global(.admin-theme[data-admin-theme="dark"]) .unsavedBadge { background: rgba(127, 29, 29, 0.45); color: #fb7185; }
+:global(.admin-theme[data-admin-theme="dark"]) .search { background: #0f172a; border-color: #334155; color: #94a3b8; }
+:global(.admin-theme[data-admin-theme="dark"]) .search input { color: #f8fafc !important; background: transparent !important; border-color: transparent !important; }
+:global(.admin-theme[data-admin-theme="dark"]) .toolbar > select,
+:global(.admin-theme[data-admin-theme="dark"]) .toolbar > button { background: #0f172a; border-color: #334155; color: #e2e8f0; }
+:global(.admin-theme[data-admin-theme="dark"]) .tableWrap { background: #111827; border-color: #26334d; }
+:global(.admin-theme[data-admin-theme="dark"]) .table th { background: #0f172a; color: #e2e8f0; border-right-color: #1e293b; border-bottom-color: #10b981; }
+:global(.admin-theme[data-admin-theme="dark"]) .table thead .number,
+:global(.admin-theme[data-admin-theme="dark"]) .table thead .account { background: #0f172a; color: #e2e8f0; }
+:global(.admin-theme[data-admin-theme="dark"]) .table td { background: #111827; border-right-color: #1e293b; border-bottom-color: #1e293b; color: #e2e8f0; }
+:global(.admin-theme[data-admin-theme="dark"]) .table tbody:nth-of-type(even) td { background: #151e30; }
+:global(.admin-theme[data-admin-theme="dark"]) .table tbody:not(:last-child) tr:last-child td { border-bottom-color: #334155; }
+:global(.admin-theme[data-admin-theme="dark"]) .table .number { background: #0f172a; color: #94a3b8; }
+:global(.admin-theme[data-admin-theme="dark"]) .table .account { background: #131c2e; border-right-color: #334155; }
+:global(.admin-theme[data-admin-theme="dark"]) .table input,
+:global(.admin-theme[data-admin-theme="dark"]) .table select { color: #f1f5f9 !important; background: transparent !important; border-color: transparent !important; }
+:global(.admin-theme[data-admin-theme="dark"]) .table input:hover,
+:global(.admin-theme[data-admin-theme="dark"]) .table select:hover { background: #1e293b !important; border-color: #334155 !important; }
+:global(.admin-theme[data-admin-theme="dark"]) .table input:focus,
+:global(.admin-theme[data-admin-theme="dark"]) .table select:focus { background: #0f172a !important; border-color: #10b981 !important; }
+:global(.admin-theme[data-admin-theme="dark"]) .table input[type="date"] { color-scheme: dark; }
+:global(.admin-theme[data-admin-theme="dark"]) .table option { background: #0f172a; color: #f8fafc; }
+:global(.admin-theme[data-admin-theme="dark"]) .table .copyLine { color: #e2e8f0; }
+:global(.admin-theme[data-admin-theme="dark"]) .table .copyLine:hover { background: #1e293b; border-color: #334155; }
+:global(.admin-theme[data-admin-theme="dark"]) .copyLine > svg,
+:global(.admin-theme[data-admin-theme="dark"]) .viewSecret,
+:global(.admin-theme[data-admin-theme="dark"]) .secretCell button { color: #94a3b8; }
+:global(.admin-theme[data-admin-theme="dark"]) .viewSecret:hover { background: #1e293b; color: #f8fafc; }
+:global(.admin-theme[data-admin-theme="dark"]) .table .copyLine.copied { background: rgba(6, 78, 59, 0.5); color: #34d399; }
+:global(.admin-theme[data-admin-theme="dark"]) .credentialLabel { color: #94a3b8; }
+:global(.admin-theme[data-admin-theme="dark"]) .accountTools { border-top-color: #1e293b; }
+:global(.admin-theme[data-admin-theme="dark"]) .accountTools button { background: #1e293b; border-color: #334155; color: #34d399; }
+:global(.admin-theme[data-admin-theme="dark"]) .accountTools button:hover:not(:disabled) { background: #334155; border-color: #475569; color: #6ee7b7; }
+:global(.admin-theme[data-admin-theme="dark"]) .active { background: rgba(6, 78, 59, 0.45); color: #34d399; }
+:global(.admin-theme[data-admin-theme="dark"]) .paused,
+:global(.admin-theme[data-admin-theme="dark"]) .soon { background: rgba(120, 53, 15, 0.45); color: #fbbf24; }
+:global(.admin-theme[data-admin-theme="dark"]) .expired { background: rgba(127, 29, 29, 0.45); color: #fb7185; }
+:global(.admin-theme[data-admin-theme="dark"]) .upcoming { background: rgba(30, 64, 175, 0.38); color: #60a5fa; }
+:global(.admin-theme[data-admin-theme="dark"]) .table .emptyCustomer,
+:global(.admin-theme[data-admin-theme="dark"]) .table .empty { color: #94a3b8; }
+:global(.admin-theme[data-admin-theme="dark"]) .table .newGroup td { background: #17253b; }
+:global(.admin-theme[data-admin-theme="dark"]) .bottom button { color: #34d399; }
+:global(.admin-theme[data-admin-theme="dark"]) .error { background: rgba(127, 29, 29, 0.45); color: #fb7185; }
+:global(.admin-theme[data-admin-theme="dark"]) .notice { background: rgba(6, 78, 59, 0.45); color: #34d399; }
+:global(.admin-theme[data-admin-theme="dark"]) .deleteDialog { background: #111827; border-color: #334155; color: #f1f5f9; }
+:global(.admin-theme[data-admin-theme="dark"]) .deleteDialog p { color: #94a3b8; }
+:global(.admin-theme[data-admin-theme="dark"]) .deleteDialog p strong { color: #f8fafc; }
+:global(.admin-theme[data-admin-theme="dark"]) .deleteDialogActions button { background: #1e293b; border-color: #334155; color: #e2e8f0; }
+:global(.admin-theme[data-admin-theme="dark"]) .deleteDialogActions .confirmDelete { background: #e11d48; border-color: #e11d48; color: #ffffff; }
