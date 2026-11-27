@@ -64,12 +64,21 @@ function grantBadge(grant: PortalGrant, now: number) {
 export function AdminUserOtpDetails({
   customer,
   canWrite,
+  defaultOpenAssign = false,
+  onGrantsChanged,
 }: {
   customer: AdminCustomer;
   canWrite: boolean;
+  defaultOpenAssign?: boolean;
+  onGrantsChanged?: (grants: PortalGrant[]) => void;
 }) {
+  const approved = customer.approval_status === "APPROVED" && customer.is_active;
   const [activeTab, setActiveTab] = useState<"grants" | "logs">("grants");
-  const [showAssignForm, setShowAssignForm] = useState(false);
+  const [showAssignForm, setShowAssignForm] = useState(defaultOpenAssign && approved);
+  const onGrantsChangedRef = useRef(onGrantsChanged);
+  useEffect(() => {
+    onGrantsChangedRef.current = onGrantsChanged;
+  }, [onGrantsChanged]);
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
   const [stored, setStored] = useState<Data>(empty);
@@ -94,7 +103,6 @@ export function AdminUserOtpDetails({
     customerId: customer.id,
   });
   const data = loadedKey === queryKey ? stored : empty;
-  const approved = customer.approval_status === "APPROVED" && customer.is_active;
   const customerLabel = [...new Set([customer.name, customer.contact || customer.email].filter(Boolean))].join(" · ") || "—";
 
   const visibleGrants = data.grants.filter((grant) => showRevoked || grant.status !== "REVOKED");
@@ -122,6 +130,9 @@ export function AdminUserOtpDetails({
           setStored(result);
           setNow(Date.now());
           setLoadedKey(queryKey);
+          if (Array.isArray(result.grants)) {
+            onGrantsChangedRef.current?.(result.grants as PortalGrant[]);
+          }
         }
       } catch (err) {
         if (!signal.aborted && current === generation.current)

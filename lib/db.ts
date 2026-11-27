@@ -752,22 +752,61 @@ export async function getAdminOrderSummary() {
 
 export async function getAdminCustomers(): Promise<AdminCustomer[]> {
   if (!hasDatabaseConfig()) return [];
-  if (await hasCustomerApprovalSchema()) {
-    return withDatabaseReadRetry((sql) => sql<AdminCustomer[]>`
-      select id, name, email, contact, approval_status, is_active,
-        approved_at::text, rejected_at::text, created_at::text, updated_at::text
-      from private.customers where password_hash is not null
-      order by case approval_status when 'PENDING' then 0 when 'APPROVED' then 1 else 2 end, created_at desc
+  const customers = (await hasCustomerApprovalSchema())
+    ? await withDatabaseReadRetry((sql) => sql<AdminCustomer[]>`
+        select id, name, email, contact, approval_status, is_active,
+          approved_at::text, rejected_at::text, created_at::text, updated_at::text
+        from private.customers where password_hash is not null
+        order by case approval_status when 'PENDING' then 0 when 'APPROVED' then 1 else 2 end, created_at desc
+      `)
+    : await withDatabaseReadRetry((sql) => sql<AdminCustomer[]>`
+        select id, name, email, contact,
+          case when is_active then 'APPROVED' else 'PENDING' end::text as approval_status,
+          is_active, null::text as approved_at, null::text as rejected_at,
+          created_at::text, updated_at::text
+        from private.customers where password_hash is not null
+        order by is_active asc, created_at desc
+      `);
+
+  try {
+    const grantRows = await withDatabaseReadRetry((sql) => sql<Array<{
+      id: string;
+      customer_id: string;
+      email: string;
+      label: string | null;
+      status: string;
+      account_status: string;
+      assigned_at: string;
+      expires_at: string;
+    }>>`
+      select g.id, g.customer_id, a.email, a.label, g.status, a.status as account_status,
+        g.assigned_at::text, g.expires_at::text
+      from private.otp_access_grants g
+      join otp.accounts a on a.id = g.account_id
+      where g.status = 'ACTIVE'
+      order by g.expires_at desc
     `);
+    const grantsByCustomer = new Map<string, NonNullable<AdminCustomer["otp_grants"]>>();
+    for (const row of grantRows) {
+      const list = grantsByCustomer.get(row.customer_id) ?? [];
+      list.push({
+        id: row.id,
+        email: row.email,
+        label: row.label,
+        status: row.status,
+        account_status: row.account_status,
+        assigned_at: row.assigned_at,
+        expires_at: row.expires_at,
+      });
+      grantsByCustomer.set(row.customer_id, list);
+    }
+    return customers.map((customer) => ({
+      ...customer,
+      otp_grants: grantsByCustomer.get(customer.id) ?? [],
+    }));
+  } catch {
+    return customers;
   }
-  return withDatabaseReadRetry((sql) => sql<AdminCustomer[]>`
-    select id, name, email, contact,
-      case when is_active then 'APPROVED' else 'PENDING' end::text as approval_status,
-      is_active, null::text as approved_at, null::text as rejected_at,
-      created_at::text, updated_at::text
-    from private.customers where password_hash is not null
-    order by is_active asc, created_at desc
-  `);
 }
 
 export async function getAdminCustomerSummary(): Promise<AdminCustomerSummary> {

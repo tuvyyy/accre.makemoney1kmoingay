@@ -2,6 +2,7 @@
 
 import {
   AlertCircle,
+  AlertTriangle,
   Ban,
   Check,
   CheckCircle2,
@@ -11,6 +12,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  KeyRound,
   Loader2,
   Pencil,
   Search,
@@ -22,18 +24,21 @@ import {
   UserX,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { csrfHeader } from "@/lib/client/csrf";
 import { cn } from "@/lib/utils";
-import type { AdminCustomer, CustomerApprovalStatus } from "@/types";
+import type { AdminCustomer, AdminCustomerOtpGrantSummary, CustomerApprovalStatus } from "@/types";
+import type { PortalGrant } from "@/types/otp-portal";
 import { AdminUserOtpDetails } from "@/components/admin/AdminUserOtpDetails";
 import { normalizePhone } from "@/lib/otp/portal-policy";
 
 type UserAction = "APPROVE" | "REJECT" | "SUSPEND" | "REACTIVATE";
-type Filter = "ALL" | "PENDING" | "APPROVED" | "INACTIVE";
+type Filter = "ALL" | "PENDING" | "HAS_GRANT" | "EXPIRING" | "NO_GRANT" | "INACTIVE";
+type GrantSummaryState = "ACTIVE" | "EXPIRING" | "EXPIRED" | "NONE";
 
 const PAGE_SIZE = 25;
+const THREE_DAYS_MS = 3 * 86_400_000;
 
 const statusLabels: Record<CustomerApprovalStatus, string> = {
   PENDING: "Chờ duyệt",
@@ -67,7 +72,7 @@ function StatusBadge({ customer }: { customer: AdminCustomer }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap",
+        "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap",
         label === "Hoạt động" && "border-emerald-200 bg-emerald-50 text-emerald-700",
         label === "Chờ duyệt" && "border-amber-200 bg-amber-50 text-amber-700",
         label === "Từ chối" && "border-rose-200 bg-rose-50 text-rose-700",
@@ -109,6 +114,38 @@ function customerInitial(customer: AdminCustomer) {
   return (fallback[0] ?? "K").toUpperCase();
 }
 
+function summarizeGrants(grants: AdminCustomerOtpGrantSummary[] | undefined, now: number): {
+  state: GrantSummaryState;
+  primary: AdminCustomerOtpGrantSummary | null;
+  extraCount: number;
+  timeLabel: string;
+} {
+  const activeList = (grants ?? []).filter((g) => g.status === "ACTIVE");
+  if (activeList.length === 0) {
+    return { state: "NONE", primary: null, extraCount: 0, timeLabel: "Chưa có gói" };
+  }
+
+  // Pick the best usable grant first, otherwise the most recently expired one
+  const usable = activeList.filter(
+    (g) => g.account_status === "ACTIVE" && Date.parse(g.expires_at) > now,
+  );
+  const primary = usable[0] ?? activeList[0];
+  const extraCount = Math.max(0, activeList.length - 1);
+  const remainingMs = Date.parse(primary.expires_at) - now;
+
+  if (primary.account_status !== "ACTIVE") {
+    return { state: "EXPIRED", primary, extraCount, timeLabel: "Acc dừng" };
+  }
+  if (remainingMs <= 0) {
+    return { state: "EXPIRED", primary, extraCount, timeLabel: "Hết hạn" };
+  }
+  const days = Math.max(1, Math.ceil(remainingMs / 86_400_000));
+  if (remainingMs <= THREE_DAYS_MS) {
+    return { state: "EXPIRING", primary, extraCount, timeLabel: `Còn ${days} ngày` };
+  }
+  return { state: "ACTIVE", primary, extraCount, timeLabel: `Còn ${days} ngày` };
+}
+
 export function AdminUsersManager({
   initialCustomers,
   initialQuery = "",
@@ -121,6 +158,7 @@ export function AdminUsersManager({
   canWrite?: boolean;
 }) {
   const [customers, setCustomers] = useState(initialCustomers);
+  const [now] = useState(() => Date.now());
   const [filter, setFilter] = useState<Filter>("ALL");
   const [query, setQuery] = useState(initialQuery);
   const [page, setPage] = useState(1);
@@ -156,6 +194,23 @@ export function AdminUsersManager({
     noticeTimer.current = window.setTimeout(() => setNotice(null), 4000);
   }
 
+  const syncCustomerGrants = useCallback((customerId: string, grants: PortalGrant[]) => {
+    const activeSummary: AdminCustomerOtpGrantSummary[] = grants
+      .filter((g) => g.status === "ACTIVE")
+      .map((g) => ({
+        id: g.id,
+        email: g.email,
+        label: g.label,
+        status: g.status,
+        account_status: g.account_status,
+        assigned_at: g.assigned_at,
+        expires_at: g.expires_at,
+      }));
+    setCustomers((current) =>
+      current.map((item) => (item.id === customerId ? { ...item, otp_grants: activeSummary } : item)),
+    );
+  }, []);
+
   useEffect(() => {
     return () => {
       if (copyTimer.current) window.clearTimeout(copyTimer.current);
@@ -163,7 +218,6 @@ export function AdminUsersManager({
     };
   }, []);
 
-  // Lock background page scroll on iOS/mobile when a drawer or modal is open
   useEffect(() => {
     if (!anyOverlayOpen) return;
     const prevOverflow = document.body.style.overflow;
@@ -173,7 +227,6 @@ export function AdminUsersManager({
     };
   }, [anyOverlayOpen]);
 
-  // Esc key closes topmost modal/drawer
   useEffect(() => {
     if (!anyOverlayOpen) return;
     const handleKey = (event: KeyboardEvent) => {
@@ -237,7 +290,11 @@ export function AdminUsersManager({
         throw new Error(result.message || "Không thể lưu thông tin.");
       }
       const updated = result.data as AdminCustomer;
-      setCustomers((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      setCustomers((current) =>
+        current.map((item) =>
+          item.id === updated.id ? { ...updated, otp_grants: item.otp_grants } : item,
+        ),
+      );
       setEditingCustomer(null);
       showToast("success", "Đã lưu thông tin khách hàng.");
       setOtpRevision((v) => v + 1);
@@ -262,7 +319,7 @@ export function AdminUsersManager({
       });
       const result = await response.json().catch(() => ({ message: "Không thể tạo tài khoản." }));
       if (!response.ok || !result.data) throw new Error(result.message || "Không thể tạo tài khoản.");
-      const customer = result.data as AdminCustomer;
+      const customer: AdminCustomer = { ...(result.data as AdminCustomer), otp_grants: [] };
       setCustomers((current) => [customer, ...current.filter((item) => item.id !== customer.id)]);
       setFilter("ALL");
       setQuery("");
@@ -271,7 +328,7 @@ export function AdminUsersManager({
       setShowCreate(false);
       setSelectedCustomerId(customer.id);
       setOtpRevision((value) => value + 1);
-      showToast("success", "Đã tạo tài khoản. Bạn có thể cấp gói OTP ngay.");
+      showToast("success", "Đã tạo tài khoản. Chọn acc để cấp gói ngay.");
     } catch (error) {
       setCreateError(error instanceof Error ? error.message : "Không thể tạo tài khoản.");
     } finally {
@@ -279,36 +336,57 @@ export function AdminUsersManager({
     }
   }
 
-  const counts = useMemo(
-    () => ({
-      all: customers.length,
-      pending: customers.filter((item) => item.approval_status === "PENDING").length,
-      approved: customers.filter((item) => item.approval_status === "APPROVED" && item.is_active).length,
-      inactive: customers.filter(
-        (item) => item.approval_status === "REJECTED" || (item.approval_status === "APPROVED" && !item.is_active),
-      ).length,
-    }),
-    [customers],
-  );
+  const customerSummaries = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof summarizeGrants>>();
+    for (const c of customers) {
+      map.set(c.id, summarizeGrants(c.otp_grants, now));
+    }
+    return map;
+  }, [customers, now]);
+
+  const counts = useMemo(() => {
+    let pending = 0;
+    let hasGrant = 0;
+    let expiring = 0;
+    let noGrant = 0;
+    let inactive = 0;
+    for (const item of customers) {
+      if (item.approval_status === "PENDING") pending += 1;
+      if (item.approval_status === "REJECTED" || (item.approval_status === "APPROVED" && !item.is_active)) {
+        inactive += 1;
+      }
+      const summary = customerSummaries.get(item.id);
+      if (summary?.state === "ACTIVE" || summary?.state === "EXPIRING") hasGrant += 1;
+      if (summary?.state === "EXPIRING" || summary?.state === "EXPIRED") expiring += 1;
+      if (summary?.state === "NONE" && item.approval_status === "APPROVED" && item.is_active) noGrant += 1;
+    }
+    return { all: customers.length, pending, hasGrant, expiring, noGrant, inactive };
+  }, [customers, customerSummaries]);
 
   const visible = useMemo(() => {
     const term = query.trim().toLocaleLowerCase("vi");
     return customers.filter((customer) => {
+      const summary = customerSummaries.get(customer.id);
+      const isInactive =
+        customer.approval_status === "REJECTED" ||
+        (customer.approval_status === "APPROVED" && !customer.is_active);
       const matchesFilter =
         filter === "ALL" ||
         (filter === "PENDING" && customer.approval_status === "PENDING") ||
-        (filter === "APPROVED" && customer.approval_status === "APPROVED" && customer.is_active) ||
-        (filter === "INACTIVE" &&
-          (customer.approval_status === "REJECTED" ||
-            (customer.approval_status === "APPROVED" && !customer.is_active)));
+        (filter === "HAS_GRANT" && (summary?.state === "ACTIVE" || summary?.state === "EXPIRING")) ||
+        (filter === "EXPIRING" && (summary?.state === "EXPIRING" || summary?.state === "EXPIRED")) ||
+        (filter === "NO_GRANT" && summary?.state === "NONE" && !isInactive && customer.approval_status === "APPROVED") ||
+        (filter === "INACTIVE" && isInactive);
+
+      const grantEmails = (customer.otp_grants ?? []).map((g) => g.email);
       const matchesQuery =
         !term ||
-        [customer.name, customer.email, customer.contact, customer.phone].some((value) =>
+        [customer.name, customer.email, customer.contact, customer.phone, ...grantEmails].some((value) =>
           value?.toLocaleLowerCase("vi").includes(term),
         );
       return matchesFilter && matchesQuery;
     });
-  }, [customers, filter, query]);
+  }, [customers, customerSummaries, filter, query]);
 
   const totalPages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -327,7 +405,12 @@ export function AdminUsersManager({
       });
       const result = await response.json().catch(() => ({ message: "Không thể cập nhật tài khoản." }));
       if (!response.ok || !result.data) throw new Error(result.message ?? "Không thể cập nhật tài khoản.");
-      setCustomers((current) => current.map((item) => (item.id === customerId ? (result.data as AdminCustomer) : item)));
+      const updated = result.data as AdminCustomer;
+      setCustomers((current) =>
+        current.map((item) =>
+          item.id === customerId ? { ...updated, otp_grants: item.otp_grants } : item,
+        ),
+      );
       setOtpRevision((value) => value + 1);
       const actionText: Record<UserAction, string> = {
         APPROVE: "Đã duyệt tài khoản.",
@@ -343,16 +426,27 @@ export function AdminUsersManager({
     }
   }
 
-  const filters: Array<{ value: Filter; label: string; count: number; dot?: string }> = [
+  const filters: Array<{ value: Filter; label: string; count: number; dot?: string; urgent?: boolean }> = [
     { value: "ALL", label: "Tất cả", count: counts.all },
-    { value: "PENDING", label: "Chờ duyệt", count: counts.pending, dot: "bg-amber-500" },
-    { value: "APPROVED", label: "Hoạt động", count: counts.approved, dot: "bg-emerald-500" },
-    { value: "INACTIVE", label: "Khóa / Từ chối", count: counts.inactive, dot: "bg-slate-400" },
+    ...(counts.pending > 0
+      ? [{ value: "PENDING" as const, label: "Chờ duyệt", count: counts.pending, dot: "bg-amber-500", urgent: true }]
+      : []),
+    ...(otpPortal
+      ? [
+          { value: "HAS_GRANT" as const, label: "Đang có gói", count: counts.hasGrant, dot: "bg-emerald-500" },
+          { value: "EXPIRING" as const, label: "Sắp hết / Hết hạn", count: counts.expiring, dot: "bg-rose-500", urgent: counts.expiring > 0 },
+          { value: "NO_GRANT" as const, label: "Chưa có gói", count: counts.noGrant, dot: "bg-slate-400" },
+        ]
+      : []),
+    ...(counts.inactive > 0
+      ? [{ value: "INACTIVE" as const, label: "Khóa / Từ chối", count: counts.inactive, dot: "bg-slate-400" }]
+      : []),
   ];
 
   const selectedContact = selectedCustomer ? (selectedCustomer.phone || selectedCustomer.contact || "").trim() : "";
   const selectedNormalizedPhone = normalizePhone(selectedContact);
   const selectedBusy = selectedCustomer ? busyId === selectedCustomer.id : false;
+  const selectedHasNoGrants = selectedCustomer ? (selectedCustomer.otp_grants?.length ?? 0) === 0 : false;
 
   return (
     <div className="space-y-3">
@@ -382,7 +476,7 @@ export function AdminUsersManager({
 
       {/* Single Minimalist Workspace Card */}
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        {/* Clean Top Controls: Search + Primary Actions */}
+        {/* Clean Top Controls */}
         <div className="space-y-2.5 border-b border-slate-200/80 p-3 sm:p-4">
           <div className="flex items-center gap-2">
             <div className="relative min-w-0 flex-1">
@@ -393,7 +487,7 @@ export function AdminUsersManager({
                   setQuery(event.target.value);
                   setPage(1);
                 }}
-                placeholder="Tìm tên, email hoặc liên hệ"
+                placeholder="Tìm tên, SĐT hoặc email acc..."
                 value={query}
               />
               {query ? (
@@ -433,7 +527,7 @@ export function AdminUsersManager({
                 className="inline-flex h-11 sm:h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-ink px-3.5 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800 active:scale-[0.98] cursor-pointer"
               >
                 <UserPlus size={16} />
-                <span>Tạo tài khoản</span>
+                <span>Tạo</span>
               </button>
             )}
           </div>
@@ -442,7 +536,6 @@ export function AdminUsersManager({
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {filters.map((item) => {
               const active = filter === item.value;
-              const urgentPending = item.value === "PENDING" && item.count > 0 && !active;
               return (
                 <button
                   key={item.value}
@@ -455,7 +548,7 @@ export function AdminUsersManager({
                     "inline-flex h-9 sm:h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition whitespace-nowrap cursor-pointer",
                     active
                       ? "border-ink bg-ink text-white"
-                      : urgentPending
+                      : item.urgent
                         ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
                         : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-ink",
                   )}
@@ -467,8 +560,8 @@ export function AdminUsersManager({
                       "rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums leading-none",
                       active
                         ? "bg-white/20 text-white"
-                        : urgentPending
-                          ? "bg-amber-200/80 text-amber-950"
+                        : item.urgent
+                          ? "bg-amber-200/80 text-[#2c1a03]"
                           : "bg-slate-100 text-slate-500",
                     )}
                   >
@@ -480,7 +573,7 @@ export function AdminUsersManager({
           </div>
         </div>
 
-        {/* Unified Clean Customer List — Tap Any Row to Open Full Detail Sheet */}
+        {/* Unified Customer List — Instant Package Visibility + Tap Anywhere */}
         {paginated.length > 0 ? (
           <div className="divide-y divide-slate-100">
             {paginated.map((customer) => {
@@ -489,11 +582,9 @@ export function AdminUsersManager({
               const contactNumber = (customer.phone || customer.contact || "").trim();
               const isSelected = selectedCustomerId === customer.id;
               const primaryLabel = displayName || contactNumber || customer.email || "Chưa đặt tên";
-              const subText = displayName
-                ? contactNumber || customer.email || ""
-                : customer.email && customer.email !== contactNumber
-                  ? customer.email
-                  : "";
+              const subText = displayName ? contactNumber : "";
+              const isNormalActive = customer.approval_status === "APPROVED" && customer.is_active;
+              const grantInfo = customerSummaries.get(customer.id) ?? summarizeGrants(customer.otp_grants, now);
 
               return (
                 <div
@@ -508,23 +599,32 @@ export function AdminUsersManager({
                     }
                   }}
                   className={cn(
-                    "group flex min-h-[68px] sm:min-h-[60px] items-center gap-3 px-3.5 py-2.5 sm:px-4 transition-colors cursor-pointer select-none",
+                    "group flex items-center gap-3 px-3.5 py-3 sm:px-4 transition-colors cursor-pointer select-none",
                     isSelected ? "bg-emerald-50/60" : "hover:bg-slate-50/80 active:bg-slate-100/70",
                   )}
                 >
-                  {/* Avatar */}
-                  <span
-                    className={cn(
-                      "grid h-10 w-10 shrink-0 place-items-center rounded-full text-sm font-bold ring-1",
-                      avatarTone(customer),
-                    )}
-                  >
-                    {customerInitial(customer)}
-                  </span>
+                  {/* Avatar with Live Status Dot */}
+                  <div className="relative shrink-0">
+                    <span
+                      className={cn(
+                        "grid h-10 w-10 place-items-center rounded-full text-sm font-bold ring-1",
+                        avatarTone(customer),
+                      )}
+                    >
+                      {customerInitial(customer)}
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-white",
+                        statusDotColor(customer),
+                      )}
+                    />
+                  </div>
 
-                  {/* Main Identity */}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
+                  {/* Center Info: Name/Phone + Instant OTP Package Pill */}
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                       <span
                         className={cn(
                           "truncate text-[14px] font-semibold text-ink",
@@ -533,26 +633,53 @@ export function AdminUsersManager({
                       >
                         {primaryLabel}
                       </span>
-                      <span className="shrink-0 sm:hidden">
-                        <StatusBadge customer={customer} />
-                      </span>
+                      {subText ? (
+                        <span className="font-mono text-xs text-slate-500">{subText}</span>
+                      ) : null}
+                      {!isNormalActive && <StatusBadge customer={customer} />}
                     </div>
 
-                    <div className="mt-0.5 flex items-center gap-2 text-xs text-slate-500">
-                      {subText ? <span className="truncate font-mono">{subText}</span> : null}
-                      {subText ? <span className="text-slate-300">·</span> : null}
-                      <span className="shrink-0 tabular-nums text-slate-400">
-                        {formatShortDate(customer.created_at)}
-                      </span>
-                    </div>
+                    {/* Instant Package Status Row (Visible Right Outside!) */}
+                    {otpPortal && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {grantInfo.primary ? (
+                          <span
+                            className={cn(
+                              "inline-flex max-w-full items-center gap-1.5 rounded-lg border px-2 py-0.5 text-[11px] font-semibold",
+                              grantInfo.state === "ACTIVE" && "border-emerald-200 bg-emerald-50 text-emerald-800",
+                              grantInfo.state === "EXPIRING" && "border-amber-200 bg-amber-50 text-amber-800",
+                              grantInfo.state === "EXPIRED" && "border-rose-200 bg-rose-50 text-rose-700",
+                            )}
+                          >
+                            {grantInfo.state === "ACTIVE" ? (
+                              <KeyRound size={11} className="shrink-0" />
+                            ) : (
+                              <AlertTriangle size={11} className="shrink-0" />
+                            )}
+                            <span className="truncate max-w-[170px] sm:max-w-[260px] font-mono">
+                              {grantInfo.primary.email}
+                            </span>
+                            <span className="opacity-50">·</span>
+                            <span className="shrink-0">{grantInfo.timeLabel}</span>
+                            {grantInfo.extraCount > 0 && (
+                              <span className="shrink-0 rounded bg-black/10 px-1 text-[10px] font-bold">
+                                +{grantInfo.extraCount}
+                              </span>
+                            )}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-lg border border-slate-200/80 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-500">
+                            Chưa có gói
+                          </span>
+                        )}
+                        <span className="hidden sm:inline text-[11px] tabular-nums text-slate-400">
+                          · {formatShortDate(customer.created_at)}
+                        </span>
+                      </div>
+                    )}
                   </div>
 
-                  {/* Desktop Status Pill */}
-                  <div className="hidden shrink-0 sm:block">
-                    <StatusBadge customer={customer} />
-                  </div>
-
-                  {/* Only 1 Quick Action If Pending + Clean Chevron */}
+                  {/* Right Side: Approve (if pending) + Chevron */}
                   <div className="flex shrink-0 items-center gap-2">
                     {canWrite && customer.approval_status === "PENDING" && (
                       <button
@@ -584,11 +711,11 @@ export function AdminUsersManager({
               <Users size={21} />
             </span>
             <p className="mt-3 text-sm font-semibold text-slate-700">Không có khách hàng nào</p>
-            <p className="mt-1 text-xs text-slate-500">Thử đổi bộ lọc hoặc tìm theo SĐT / tên khác.</p>
+            <p className="mt-1 text-xs text-slate-500">Thử đổi bộ lọc hoặc tìm theo SĐT / email acc khác.</p>
           </div>
         )}
 
-        {/* Minimal Footer / Pagination */}
+        {/* Pagination Footer */}
         {visible.length > PAGE_SIZE && (
           <footer className="flex items-center justify-between border-t border-slate-100 bg-slate-50/60 px-4 py-2.5 text-xs text-slate-500">
             <span className="tabular-nums">
@@ -616,7 +743,7 @@ export function AdminUsersManager({
         )}
       </section>
 
-      {/* Customer Detail Sheet / Drawer (Full-screen on iPhone, Right Slide-over on Desktop) */}
+      {/* Customer Detail Sheet / Drawer */}
       {selectedCustomer && (
         <div className="fixed inset-0 z-[100] flex justify-end bg-slate-950/50 backdrop-blur-[2px]">
           <button
@@ -762,6 +889,8 @@ export function AdminUsersManager({
                   key={`${selectedCustomer.id}:${otpRevision}`}
                   customer={selectedCustomer}
                   canWrite={canWrite}
+                  defaultOpenAssign={selectedHasNoGrants}
+                  onGrantsChanged={(grants) => syncCustomerGrants(selectedCustomer.id, grants)}
                 />
               ) : (
                 <p className="py-8 text-center text-sm text-slate-500">
@@ -773,7 +902,7 @@ export function AdminUsersManager({
         </div>
       )}
 
-      {/* Create Customer Modal (Bottom-aligned on iPhone, Centered on Desktop) */}
+      {/* Create Customer Modal */}
       {showCreate && (
         <div className="fixed inset-0 z-[120] flex items-end justify-center bg-slate-950/55 sm:items-center sm:p-4 backdrop-blur-[2px]">
           <button

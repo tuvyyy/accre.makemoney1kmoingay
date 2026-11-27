@@ -57,6 +57,16 @@ export type OrderStatus =
 
 export type CustomerApprovalStatus = "PENDING" | "APPROVED" | "REJECTED";
 
+export type AdminCustomerOtpGrantSummary = {
+  id: string;
+  email: string;
+  label: string | null;
+  status: string;
+  account_status: string;
+  assigned_at: string;
+  expires_at: string;
+};
+
 export type AdminCustomer = {
   id: string;
   name: string | null;
@@ -69,6 +79,7 @@ export type AdminCustomer = {
   rejected_at: string | null;
   created_at: string;
   updated_at: string;
+  otp_grants?: AdminCustomerOtpGrantSummary[];
 };
 
 export type Order = {
