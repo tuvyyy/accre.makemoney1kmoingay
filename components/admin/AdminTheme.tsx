@@ -41,13 +41,28 @@ export function AdminThemeProvider({ children }: { children: React.ReactNode }) 
   );
 }
 
-export function AdminThemeToggle() {
+export function AdminThemeToggle({ compact = false }: { compact?: boolean }) {
   const theme = useAdminTheme();
+
+  if (compact) {
+    const nextTheme: AdminTheme = theme === "dark" ? "light" : "dark";
+    return (
+      <button
+        aria-label={theme === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
+        className="grid h-9 w-9 place-items-center rounded-xl border border-white/[0.08] bg-white/[0.04] text-slate-300 transition hover:border-white/[0.16] hover:bg-white/[0.09] hover:text-white active:scale-95 cursor-pointer"
+        onClick={() => setAdminTheme(nextTheme)}
+        title={theme === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
+        type="button"
+      >
+        {theme === "dark" ? <Sun size={15} className="text-amber-300" /> : <Moon size={15} className="text-slate-300" />}
+      </button>
+    );
+  }
 
   return (
     <div
       aria-label="Giao diện quản trị"
-      className="relative inline-grid grid-cols-2 rounded-lg border border-white/12 bg-white/[0.05] p-1"
+      className="relative inline-grid shrink-0 grid-cols-2 rounded-lg border border-white/12 bg-white/[0.05] p-1"
       role="group"
     >
       <span
