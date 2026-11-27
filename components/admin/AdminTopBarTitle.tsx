@@ -17,7 +17,7 @@ const TAB_TITLES: Array<{ prefix: string; exact?: boolean; title: string }> = [
   { prefix: "/admin/telegram", title: "TRUNG TÂM TELEGRAM BOT" },
   { prefix: "/admin/admins", title: "TRUNG TÂM PHÂN QUYỀN HỆ THỐNG" },
   { prefix: "/admin/settings", title: "TRUNG TÂM CÀI ĐẶT VẬN HÀNH" },
-  { prefix: "/admin/users", title: "Người dùng" },
+  { prefix: "/admin/users", title: "TRUNG TÂM QUẢN LÝ NGƯỜI DÙNG" },
   { prefix: "/admin", exact: true, title: "TRUNG TÂM ĐIỀU HÀNH - DASHBOARD" },
 ];
 
