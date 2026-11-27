@@ -84,7 +84,7 @@ export function OtpAccountSelect({ value, onSelect, disabled }: {
             setQuery(event.target.value); onSelect(null); setResult(null); setActive(0); setOpen(true);
           }}
           placeholder="Chọn hoặc tìm email trong kho OTP…"
-          className="w-full rounded-md border border-slate-300 bg-white py-2 pl-3 pr-16 text-sm text-slate-900 outline-none focus:border-slate-600 disabled:bg-slate-50 disabled:opacity-60"
+          className="h-11 sm:h-10 w-full rounded-lg border border-slate-300 bg-white pl-3 pr-16 text-base sm:text-sm text-slate-900 outline-none focus:border-emerald-500 disabled:bg-slate-50 disabled:opacity-60"
         />
         <div className="absolute inset-y-0 right-2 flex items-center gap-1">
           {query && <button type="button" aria-label="Xóa acc đã chọn" disabled={disabled}

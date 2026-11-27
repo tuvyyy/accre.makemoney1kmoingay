@@ -18,8 +18,10 @@ import {
   KeyRound,
   MonitorSmartphone,
   Pencil,
+  Plus,
   RefreshCw,
   Trash2,
+  X,
 } from "lucide-react";
 import { grantIsUsable, portalDate, portalDateTimeInput, portalExpiryError, portalRenewalExpiry } from "@/lib/otp/portal-policy";
 import { cn } from "@/lib/utils";
@@ -41,10 +43,10 @@ function presetExpiry(days: number) {
 
 function grantBadge(grant: PortalGrant, now: number) {
   if (grant.status === "REVOKED") {
-    return { label: "Đã xóa gói", cls: "border-slate-200 bg-slate-100 text-slate-600" };
+    return { label: "Đã xóa", cls: "border-slate-200 bg-slate-100 text-slate-600" };
   }
   if (grant.account_status !== "ACTIVE") {
-    return { label: "Acc tạm dừng", cls: "border-amber-200 bg-amber-50 text-amber-700" };
+    return { label: "Acc dừng", cls: "border-amber-200 bg-amber-50 text-amber-700" };
   }
   if (Date.parse(grant.assigned_at) > now) {
     return { label: "Chưa bắt đầu", cls: "border-blue-200 bg-blue-50 text-blue-700" };
@@ -52,7 +54,7 @@ function grantBadge(grant: PortalGrant, now: number) {
   if (grantIsUsable(grant, now)) {
     const remainingMs = Date.parse(grant.expires_at) - now;
     if (remainingMs <= 3 * 86_400_000) {
-      return { label: "Còn hạn (sắp hết)", cls: "border-amber-200 bg-amber-50 text-amber-700" };
+      return { label: "Sắp hết hạn", cls: "border-amber-200 bg-amber-50 text-amber-700" };
     }
     return { label: "Còn hạn", cls: "border-emerald-200 bg-emerald-50 text-emerald-700" };
   }
@@ -66,6 +68,8 @@ export function AdminUserOtpDetails({
   customer: AdminCustomer;
   canWrite: boolean;
 }) {
+  const [activeTab, setActiveTab] = useState<"grants" | "logs">("grants");
+  const [showAssignForm, setShowAssignForm] = useState(false);
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
   const [stored, setStored] = useState<Data>(empty);
@@ -193,6 +197,7 @@ export function AdminUserOtpDetails({
     if (ok) {
       setSelectedAccount(null);
       setAccountSelectKey((k) => k + 1);
+      setShowAssignForm(false);
     }
   }
 
@@ -218,7 +223,59 @@ export function AdminUserOtpDetails({
   }
 
   return (
-    <div className="space-y-5 text-slate-900">
+    <div className="space-y-4 text-slate-900">
+      {/* Clean 2-Tab Switcher + Reload */}
+      <div className="flex items-center gap-2">
+        <div className="grid flex-1 grid-cols-2 rounded-xl border border-slate-200/80 bg-slate-100/80 p-1">
+          <button
+            type="button"
+            onClick={() => setActiveTab("grants")}
+            className={cn(
+              "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition cursor-pointer",
+              activeTab === "grants"
+                ? "bg-white text-ink shadow-xs"
+                : "text-slate-600 hover:text-ink",
+            )}
+          >
+            <KeyRound size={14} className={activeTab === "grants" ? "text-emerald-600" : "text-slate-400"} />
+            <span>Gói OTP</span>
+            <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-slate-700">
+              {activeGrantCount}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("logs")}
+            className={cn(
+              "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition cursor-pointer",
+              activeTab === "logs"
+                ? "bg-white text-ink shadow-xs"
+                : "text-slate-600 hover:text-ink",
+            )}
+          >
+            <MonitorSmartphone size={14} className={activeTab === "logs" ? "text-blue-600" : "text-slate-400"} />
+            <span>Nhật ký</span>
+            {data.events.length > 0 && (
+              <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-slate-700">
+                {data.events.length}
+              </span>
+            )}
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setRevision((value) => value + 1)}
+          disabled={loading || busy}
+          aria-label="Tải lại dữ liệu"
+          title="Tải lại"
+          className="grid h-11 w-11 sm:h-10 sm:w-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+        >
+          <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
+        </button>
+      </div>
+
       {error && (
         <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
           {error}
@@ -230,257 +287,286 @@ export function AdminUserOtpDetails({
         </p>
       )}
 
-      {/* Quick Assign Grant Card */}
-      {canWrite && (
-        <form
-          onSubmit={assign}
-          className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-600">
-              <KeyRound size={14} className="text-emerald-600" />
-              Cấp gói acc OTP mới
-            </h3>
-            <div className="flex flex-wrap items-center gap-1">
-              {[
-                { label: "+7 ngày", value: () => presetExpiry(7) },
-                { label: "+1 tháng", value: () => portalDateTimeInput(portalRenewalExpiry(new Date().toISOString())) },
-                { label: "+3 tháng", value: () => presetExpiry(90) },
-              ].map((preset) => (
-                <button
-                  key={preset.label}
-                  type="button"
+      {/* TAB 1: OTP GRANTS */}
+      {activeTab === "grants" ? (
+        <div className="space-y-3">
+          {/* Action button to reveal assign form cleanly */}
+          {canWrite && (
+            !showAssignForm ? (
+              <button
+                type="button"
+                disabled={!approved}
+                onClick={() => setShowAssignForm(true)}
+                className="flex h-11 sm:h-10 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-emerald-300 bg-emerald-50/50 text-sm font-semibold text-emerald-700 transition hover:border-emerald-400 hover:bg-emerald-50 disabled:opacity-50 cursor-pointer"
+              >
+                <Plus size={16} />
+                <span>{approved ? "Cấp gói acc OTP mới" : "Duyệt & mở tài khoản để cấp gói"}</span>
+              </button>
+            ) : (
+              <form
+                onSubmit={assign}
+                className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-4"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-ink">Cấp acc OTP mới</h3>
+                  <button
+                    type="button"
+                    onClick={() => setShowAssignForm(false)}
+                    aria-label="Đóng khung cấp acc"
+                    className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-200/60 hover:text-slate-700 cursor-pointer"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+
+                <OtpAccountSelect
+                  key={accountSelectKey}
+                  value={selectedAccount}
+                  onSelect={setSelectedAccount}
                   disabled={busy || !approved}
-                  onClick={() => setExpiresAtInput(preset.value())}
-                  className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-600 transition hover:border-emerald-300 hover:text-emerald-700 disabled:opacity-40 cursor-pointer"
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-[1.2fr_1fr_auto] sm:items-end">
-            <OtpAccountSelect key={accountSelectKey} value={selectedAccount} onSelect={setSelectedAccount} disabled={busy || !approved} />
-            <label className="space-y-1 text-xs font-medium text-slate-600">
-              Ngày giờ hết hạn (UTC+7)
-              <input
-                name="expiresAt"
-                type="datetime-local"
-                step="1"
-                value={expiresAtInput}
-                onChange={(event) => setExpiresAtInput(event.target.value)}
-                required
-                className="h-[38px] w-full rounded-md border border-slate-300 bg-white px-2.5 text-sm text-slate-900 outline-none focus:border-emerald-500"
-              />
-            </label>
-            <button
-              type="submit"
-              disabled={busy || !approved || !selectedAccount}
-              className="h-[38px] whitespace-nowrap rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-40 cursor-pointer"
-            >
-              Cấp acc
-            </button>
-          </div>
-          {!approved && (
-            <p className="text-xs font-medium text-amber-700">
-              Cần duyệt và mở tài khoản khách trước khi cấp gói OTP.
-            </p>
-          )}
-        </form>
-      )}
-
-      {/* Assigned Grants Section */}
-      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-4 py-3">
-          <div className="flex items-center gap-2">
-            <h3 className="text-sm font-bold text-ink">Gói được cấp</h3>
-            <span className="rounded-full bg-slate-200/80 px-2 py-0.5 text-[11px] font-bold tabular-nums text-slate-700">
-              {activeGrantCount}
-            </span>
-          </div>
-          <div className="flex items-center gap-2.5">
-            {revokedCount > 0 && (
-              <label className="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={showRevoked}
-                  onChange={(event) => setShowRevoked(event.target.checked)}
-                  className="rounded border-slate-300"
                 />
-                <span>Đã xóa ({revokedCount})</span>
-              </label>
-            )}
-            <button
-              type="button"
-              onClick={() => setRevision((value) => value + 1)}
-              disabled={loading || busy}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
-            >
-              <RefreshCw size={12} className={loading ? "animate-spin" : ""} />
-              <span>Tải lại</span>
-            </button>
-          </div>
-        </div>
 
-        {loading && !visibleGrants.length ? (
-          <p role="status" className="px-4 py-6 text-center text-xs text-slate-500">
-            Đang tải gói và nhật ký…
-          </p>
-        ) : visibleGrants.length === 0 ? (
-          <p className="px-4 py-6 text-center text-xs text-slate-500">Khách chưa có gói OTP nào được cấp.</p>
-        ) : (
-          <div className="divide-y divide-slate-100">
-            {visibleGrants.map((grant) => {
-              const badge = grantBadge(grant, now);
-              return (
-                <div
-                  key={grant.id}
-                  data-grant-id={grant.id}
-                  className="flex flex-col gap-3 p-3.5 transition hover:bg-slate-50/50 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="break-all font-mono text-xs font-bold text-ink">{grant.email}</span>
-                      <span className={cn("inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold", badge.cls)}>
-                        {badge.label}
-                      </span>
-                    </div>
-                    <p className="flex items-center gap-1.5 text-xs text-slate-500">
-                      <Clock size={12} className="shrink-0 text-slate-400" />
-                      <span>Hết hạn:</span>
-                      <strong className="font-semibold tabular-nums text-slate-700">{portalDate(grant.expires_at)}</strong>
-                    </p>
-                  </div>
-
-                  {canWrite && grant.status === "ACTIVE" && (
-                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                      {(
-                        [
-                          ["RENEW", "Gia hạn 1 tháng", CalendarPlus],
-                          ["UPDATE", "Sửa hạn", Pencil],
-                          ["REVOKE", "Xóa gói", Trash2],
-                        ] as const
-                      ).map(([action, label, Icon]) => (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <label className="text-xs font-medium text-slate-600">
+                      Hạn sử dụng (UTC+7)
+                    </label>
+                    <div className="flex items-center gap-1">
+                      {[
+                        { label: "+7 ngày", value: () => presetExpiry(7) },
+                        { label: "+1 tháng", value: () => portalDateTimeInput(portalRenewalExpiry(new Date().toISOString())) },
+                        { label: "+3 tháng", value: () => presetExpiry(90) },
+                      ].map((preset) => (
                         <button
-                          key={action}
+                          key={preset.label}
                           type="button"
-                          disabled={busy || loading || (action !== "REVOKE" && (!approved || grant.account_status !== "ACTIVE"))}
-                          onClick={() => {
-                            setError("");
-                            setNotice("");
-                            setOperation({ grant, action });
-                          }}
-                          className={cn(
-                            "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold transition disabled:opacity-40 cursor-pointer",
-                            action === "REVOKE"
-                              ? "border-rose-200 bg-white text-rose-700 hover:bg-rose-50"
-                              : action === "RENEW"
-                                ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-                                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
-                          )}
+                          disabled={busy || !approved}
+                          onClick={() => setExpiresAtInput(preset.value())}
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 transition hover:border-emerald-300 hover:text-emerald-700 cursor-pointer"
                         >
-                          <Icon size={13} />
-                          <span>{label}</span>
+                          {preset.label}
                         </button>
                       ))}
                     </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* Customer Events & Devices Section */}
-      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-        <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-4 py-3">
-          <div className="flex items-center gap-2">
-            <MonitorSmartphone size={15} className="text-slate-500" />
-            <h3 className="text-sm font-bold text-ink">Nhật ký khách & thiết bị</h3>
-          </div>
-          <span className="text-[11px] font-medium text-slate-500">Trang {page}</span>
-        </div>
-
-        {!loading && !data.events.length ? (
-          <p className="px-4 py-6 text-center text-xs text-slate-500">Khách chưa có hoạt động nào được ghi nhận.</p>
-        ) : (
-          <div className="divide-y divide-slate-100">
-            {data.events.map((event) => {
-              const ok = event.outcome === "SUCCESS";
-              const copied = copiedEventId === event.id;
-              return (
-                <div key={event.id} className="flex flex-col gap-2 p-3.5 text-xs transition hover:bg-slate-50/50 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={cn(
-                          "inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold",
-                          ok
-                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                            : "border-rose-200 bg-rose-50 text-rose-700",
-                        )}
-                      >
-                        {ok ? "Thành công" : event.outcome === "DENIED" ? "Bị chặn" : "Lỗi"}
-                      </span>
-                      <span className="font-semibold text-ink">{eventLabels[event.event_type]}</span>
-                      {event.account_email && (
-                        <span className="break-all rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-700">
-                          {event.account_email}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-500">
-                      <span>{event.device_type} · {event.browser} / {event.os}</span>
-                      <span className="font-mono text-slate-400" title={event.device_id}>TB {event.device_id.slice(0, 8)}</span>
-                      <span className="font-mono text-slate-400" title={event.session_id}>Phiên {event.session_id.slice(0, 8)}</span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-400">
-                      <span>Hoạt động: <strong className="font-medium text-slate-600">{portalDate(event.occurred_at)}</strong></span>
-                      <span>Đăng nhập: {portalDate(event.web_login_at)}</span>
-                      {event.reason && <span className="text-rose-600">({event.reason})</span>}
-                    </div>
                   </div>
+                  <input
+                    name="expiresAt"
+                    type="datetime-local"
+                    step="1"
+                    value={expiresAtInput}
+                    onChange={(event) => setExpiresAtInput(event.target.value)}
+                    required
+                    className="h-11 sm:h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-base sm:text-sm text-slate-900 outline-none focus:border-emerald-500"
+                  />
+                </div>
 
+                <div className="grid grid-cols-2 gap-2 pt-1">
                   <button
                     type="button"
-                    onClick={() => void copyEvent(event)}
-                    className="inline-flex h-7 shrink-0 items-center gap-1 self-start rounded-md border border-slate-200 bg-white px-2 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-ink cursor-pointer"
+                    onClick={() => setShowAssignForm(false)}
+                    className="h-11 sm:h-10 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-600 cursor-pointer"
                   >
-                    {copied ? <Check size={12} className="text-emerald-600" /> : <Copy size={12} />}
-                    <span>Sao chép thông tin</span>
+                    Hủy
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={busy || !approved || !selectedAccount}
+                    className="h-11 sm:h-10 rounded-xl bg-emerald-600 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-40 cursor-pointer"
+                  >
+                    Cấp acc
                   </button>
                 </div>
-              );
-            })}
-          </div>
-        )}
+              </form>
+            )
+          )}
 
-        {(page > 1 || data.hasMore) && (
-          <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/50 px-4 py-2.5 text-xs">
-            <button
-              type="button"
-              disabled={loading || page === 1}
-              onClick={() => setPage((value) => value - 1)}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-700 disabled:opacity-40 cursor-pointer"
-            >
-              Trang trước
-            </button>
-            <span className="text-slate-500">Trang {page}</span>
-            <button
-              type="button"
-              disabled={loading || !data.hasMore}
-              onClick={() => setPage((value) => value + 1)}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-700 disabled:opacity-40 cursor-pointer"
-            >
-              Trang sau
-            </button>
-          </div>
-        )}
-      </section>
+          {/* Active Grants List */}
+          {loading && !visibleGrants.length ? (
+            <p role="status" className="py-8 text-center text-xs text-slate-500">
+              Đang tải gói OTP…
+            </p>
+          ) : visibleGrants.length === 0 ? (
+            <div className="rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-8 text-center">
+              <p className="text-sm font-semibold text-slate-700">Chưa có gói OTP nào</p>
+              <p className="mt-1 text-xs text-slate-500">Bấm nút &quot;Cấp gói acc OTP mới&quot; ở trên để cấp cho khách.</p>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {visibleGrants.map((grant) => {
+                const badge = grantBadge(grant, now);
+                return (
+                  <div
+                    key={grant.id}
+                    data-grant-id={grant.id}
+                    className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="break-all font-mono text-sm font-bold text-ink">{grant.email}</p>
+                        <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
+                          <Clock size={13} className="shrink-0 text-slate-400" />
+                          <span>Hết hạn:</span>
+                          <strong className="font-semibold tabular-nums text-slate-700">
+                            {portalDate(grant.expires_at)}
+                          </strong>
+                        </p>
+                      </div>
+                      <span className={cn("shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold", badge.cls)}>
+                        {badge.label}
+                      </span>
+                    </div>
+
+                    {canWrite && grant.status === "ACTIVE" && (
+                      <div className="grid grid-cols-3 gap-1.5 border-t border-slate-100 pt-2.5">
+                        <button
+                          type="button"
+                          disabled={busy || loading || !approved || grant.account_status !== "ACTIVE"}
+                          onClick={() => {
+                            setError("");
+                            setNotice("");
+                            setOperation({ grant, action: "RENEW" });
+                          }}
+                          className="inline-flex h-10 sm:h-9 items-center justify-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-40 cursor-pointer"
+                        >
+                          <CalendarPlus size={14} />
+                          <span>+1 tháng</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={busy || loading || !approved || grant.account_status !== "ACTIVE"}
+                          onClick={() => {
+                            setError("");
+                            setNotice("");
+                            setOperation({ grant, action: "UPDATE" });
+                          }}
+                          className="inline-flex h-10 sm:h-9 items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                        >
+                          <Pencil size={13} />
+                          <span>Sửa hạn</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={busy || loading}
+                          onClick={() => {
+                            setError("");
+                            setNotice("");
+                            setOperation({ grant, action: "REVOKE" });
+                          }}
+                          className="inline-flex h-10 sm:h-9 items-center justify-center gap-1 rounded-xl border border-rose-200 bg-white px-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 disabled:opacity-40 cursor-pointer"
+                        >
+                          <Trash2 size={13} />
+                          <span>Xóa gói</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {revokedCount > 0 && (
+            <label className="flex items-center gap-2 pt-1 text-xs font-medium text-slate-500 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={showRevoked}
+                onChange={(event) => setShowRevoked(event.target.checked)}
+                className="h-4 w-4 rounded border-slate-300"
+              />
+              <span>Hiển thị gói đã xóa ({revokedCount})</span>
+            </label>
+          )}
+        </div>
+      ) : (
+        /* TAB 2: ACTIVITY LOGS */
+        <div className="space-y-2.5">
+          {loading && !data.events.length ? (
+            <p role="status" className="py-8 text-center text-xs text-slate-500">
+              Đang tải nhật ký…
+            </p>
+          ) : !data.events.length ? (
+            <div className="rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-8 text-center">
+              <p className="text-sm font-semibold text-slate-700">Chưa có lịch sử hoạt động</p>
+              <p className="mt-1 text-xs text-slate-500">Đăng nhập web và lấy OTP của khách sẽ hiện tại đây.</p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {data.events.map((event) => {
+                const ok = event.outcome === "SUCCESS";
+                const copied = copiedEventId === event.id;
+                return (
+                  <div
+                    key={event.id}
+                    className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3.5 text-xs"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={cn(
+                            "rounded-full border px-2 py-0.5 text-[10px] font-semibold",
+                            ok
+                              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                              : "border-rose-200 bg-rose-50 text-rose-700",
+                          )}
+                        >
+                          {ok ? "Thành công" : event.outcome === "DENIED" ? "Bị chặn" : "Lỗi"}
+                        </span>
+                        <span className="font-semibold text-ink">{eventLabels[event.event_type]}</span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => void copyEvent(event)}
+                        className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-50 cursor-pointer"
+                      >
+                        {copied ? <Check size={12} className="text-emerald-600" /> : <Copy size={12} />}
+                        <span>{copied ? "Đã copy" : "Copy"}</span>
+                      </button>
+                    </div>
+
+                    {event.account_email && (
+                      <p className="break-all font-mono text-xs font-medium text-slate-700">
+                        {event.account_email}
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+                      <span>{event.device_type} · {event.browser} / {event.os}</span>
+                      <span className="tabular-nums text-slate-600">{portalDate(event.occurred_at)}</span>
+                    </div>
+
+                    {event.reason && <p className="text-[11px] text-rose-600">Lý do: {event.reason}</p>}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {(page > 1 || data.hasMore) && (
+            <div className="flex items-center justify-between pt-2 text-xs">
+              <button
+                type="button"
+                disabled={loading || page === 1}
+                onClick={() => setPage((value) => value - 1)}
+                className="h-10 sm:h-9 rounded-xl border border-slate-200 bg-white px-3.5 font-semibold text-slate-700 disabled:opacity-40 cursor-pointer"
+              >
+                Trang trước
+              </button>
+              <span className="text-slate-500">Trang {page}</span>
+              <button
+                type="button"
+                disabled={loading || !data.hasMore}
+                onClick={() => setPage((value) => value + 1)}
+                className="h-10 sm:h-9 rounded-xl border border-slate-200 bg-white px-3.5 font-semibold text-slate-700 disabled:opacity-40 cursor-pointer"
+              >
+                Trang sau
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {operation && (
         <AdminPortalGrantDialog
