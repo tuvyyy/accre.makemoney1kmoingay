@@ -48,6 +48,7 @@ export async function POST(request: Request) {
       {
         ok: true,
         staged,
+        resolvedPhones: staged.resolvedPhones,
         message: `Đã đẩy ${staged.accountsStaged} acc SHARE (${staged.totalGrantRows} dòng khách) vào tab Sheet đồng bộ trên web. Bảng quản lý cũ và quyền OTP của khách vẫn giữ nguyên.`,
       },
       { headers: NO_STORE_HEADERS },

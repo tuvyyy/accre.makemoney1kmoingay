@@ -154,11 +154,13 @@ function runSync_(interactive) {
   }
 
   var s = body.staged || {};
+  var backfill = backfillPhonesToSheet_(sheet, parsed, body.resolvedPhones || {});
   var lines = [
     "Đã đẩy sang tab Sheet đồng bộ trên web (/admin/otp/google-sheet)!",
     "- Acc ACC SHARE đang hiển thị: " + (s.accountsStaged || 0),
     "- Tổng dòng khách đang hiển thị: " + (s.totalGrantRows || 0) + " (có SĐT: " + (s.rowsWithPhone || 0) + ", chưa có SĐT: " + (s.rowsWithoutPhone || 0) + ")",
     "- Hàng đang ẩn trên Sheet (đã bỏ qua): " + (parsed.hiddenRowsSkipped || 0),
+    "- Tự bổ sung SĐT về Google Sheet: " + backfill.filledCount + " ô" + (backfill.createdColumn ? " (đã tự tạo thêm cột SĐT cạnh cột Khách)" : ""),
     "- Bảng quản lý cũ & quyền khách hiện tại vẫn giữ nguyên an toàn.",
   ];
   if (s.warnings && s.warnings.length) {
@@ -170,6 +172,74 @@ function runSync_(interactive) {
   if (interactive) {
     SpreadsheetApp.getUi().alert(report);
   }
+}
+
+function normalizeExactName_(value) {
+  return String(value || "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
+function backfillPhonesToSheet_(sheet, parsed, resolvedPhones) {
+  if (!resolvedPhones || typeof resolvedPhones !== "object") {
+    return { filledCount: 0, createdColumn: false };
+  }
+  if (parsed.headerRowIdx === -1 || parsed.cols.customer === -1) {
+    return { filledCount: 0, createdColumn: false };
+  }
+
+  var rowsToFill = [];
+  var candidates = parsed.visibleCustomerRows || [];
+  for (var i = 0; i < candidates.length; i++) {
+    var item = candidates[i];
+    if (item.hasPhone || !item.customerName) continue;
+    var key = normalizeExactName_(item.customerName);
+    var phone = resolvedPhones[key];
+    if (phone && String(phone).trim()) {
+      rowsToFill.push({
+        sheetRow: item.sheetRow,
+        phone: String(phone).trim(),
+      });
+    }
+  }
+
+  if (rowsToFill.length === 0) {
+    return { filledCount: 0, createdColumn: false };
+  }
+
+  var headerRowNum = parsed.headerRowIdx + 1;
+  var customerColNum = parsed.cols.customer + 1;
+  var phoneColNum = parsed.cols.phone !== -1 ? parsed.cols.phone + 1 : -1;
+  var createdColumn = false;
+
+  if (phoneColNum === -1) {
+    sheet.insertColumnAfter(customerColNum);
+    phoneColNum = customerColNum + 1;
+    createdColumn = true;
+
+    var customerHeaderCell = sheet.getRange(headerRowNum, customerColNum);
+    var phoneHeaderCell = sheet.getRange(headerRowNum, phoneColNum);
+    customerHeaderCell.copyTo(phoneHeaderCell, SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+    phoneHeaderCell.setValue("SĐT");
+    sheet.setColumnWidth(phoneColNum, 120);
+
+    var dataRowCount = Math.max(1, sheet.getLastRow() - headerRowNum);
+    sheet.getRange(headerRowNum + 1, phoneColNum, dataRowCount, 1).setNumberFormat("@");
+  }
+
+  var filledCount = 0;
+  for (var j = 0; j < rowsToFill.length; j++) {
+    var target = rowsToFill[j];
+    var cell = sheet.getRange(target.sheetRow, phoneColNum);
+    var existing = cellToString_(cell.getDisplayValue());
+    if (existing) continue;
+    cell.setNumberFormat("@");
+    cell.setValue(target.phone);
+    filledCount += 1;
+  }
+
+  return { filledCount: filledCount, createdColumn: createdColumn };
 }
 
 function normalizeHeader_(value) {
@@ -277,6 +347,7 @@ function extractAccShareAccounts_(sheet) {
   var accountsMap = {};
   var accountsOrder = [];
   var hiddenRowsSkipped = 0;
+  var visibleCustomerRows = [];
 
   for (var row = headerRowIdx + 1; row < values.length; row++) {
     var sheetRowNumber = row + 1;
@@ -319,7 +390,22 @@ function extractAccShareAccounts_(sheet) {
         endsOn: endsOn,
       });
     }
+
+    if (customerName) {
+      visibleCustomerRows.push({
+        sheetRow: sheetRowNumber,
+        customerName: customerName,
+        hasPhone: Boolean(phoneVal),
+      });
+    }
   }
 
-  return { error: null, accounts: accountsOrder, hiddenRowsSkipped: hiddenRowsSkipped };
+  return {
+    error: null,
+    accounts: accountsOrder,
+    hiddenRowsSkipped: hiddenRowsSkipped,
+    headerRowIdx: headerRowIdx,
+    cols: cols,
+    visibleCustomerRows: visibleCustomerRows,
+  };
 }

@@ -173,6 +173,7 @@ export type GoogleSheetStageResult = {
   totalGrantRows: number;
   rowsWithPhone: number;
   rowsWithoutPhone: number;
+  resolvedPhones: Record<string, string>;
   warnings: string[];
 };
 
@@ -656,6 +657,33 @@ export async function saveGoogleSheetStagingSnapshot(
     });
   });
 
+  // Resolve phones for staged customer names so Google Apps Script can auto-fill
+  // empty SĐT cells directly back into the Google Sheet.
+  const resolvedPhones: Record<string, string> = {};
+  try {
+    const [liveCustomers, aliases] = await Promise.all([loadLiveCustomers(), loadAliases()]);
+    const lookup = buildCustomerLookup(liveCustomers);
+    for (const acc of stagedAccounts) {
+      for (const grant of acc.grants) {
+        if (!grant.customerName) continue;
+        const nameKey = normalizeNameExact(grant.customerName);
+        if (!nameKey || resolvedPhones[nameKey]) continue;
+        const matched = resolveSheetCustomerMatch(
+          { phone: grant.normalizedPhone, customerName: grant.customerName },
+          lookup,
+          aliases,
+        );
+        const phone = matched.customer?.phone || matched.customer?.contact || null;
+        if (phone) {
+          const normalized = normalizePhone(phone) ?? phone;
+          resolvedPhones[nameKey] = normalized;
+        }
+      }
+    }
+  } catch {
+    // Non-fatal: staging already succeeded even if phone lookup fails.
+  }
+
   return {
     sheetName: snapshot.sheetName,
     syncedAt,
@@ -664,6 +692,7 @@ export async function saveGoogleSheetStagingSnapshot(
     totalGrantRows,
     rowsWithPhone,
     rowsWithoutPhone,
+    resolvedPhones,
     warnings: snapshot.warnings,
   };
 }

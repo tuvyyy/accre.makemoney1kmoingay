@@ -72,6 +72,8 @@
 .removeCustomer:hover { background: #fae3dc; color: #ac4939; }
 .table .emptyCustomer { padding: 14px 12px; color: #6a7f61; font-size: 14px; }
 .table .newGroup td { background: #eef7e8; }
+.table tr.rowExpired td:not(.number):not(.account) { background: #fee2e2; border-bottom-color: #fca5a5; color: #7f1d1d; }
+.table tr.rowSoon td:not(.number):not(.account) { background: #ffedd5; border-bottom-color: #fdba74; color: #7c2d12; }
 .table .empty { height: 150px; text-align: center; vertical-align: middle; color: #84947f; }
 .bottom { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid #d8e0d9; border-top: 0; border-radius: 0 0 10px 10px; padding: 10px 12px; background: #fff; }
 .bottom button { border: 0; background: transparent; color: #398050; font-size: 14px; font-weight: 600; }
@@ -165,6 +167,8 @@
 :global(.admin-theme[data-admin-theme="dark"]) .table .emptyCustomer,
 :global(.admin-theme[data-admin-theme="dark"]) .table .empty { color: #94a3b8; }
 :global(.admin-theme[data-admin-theme="dark"]) .table .newGroup td { background: #17253b; }
+:global(.admin-theme[data-admin-theme="dark"]) .table tr.rowExpired td:not(.number):not(.account) { background: rgba(153, 27, 27, 0.36); border-bottom-color: rgba(248, 113, 113, 0.35); color: #fecaca; }
+:global(.admin-theme[data-admin-theme="dark"]) .table tr.rowSoon td:not(.number):not(.account) { background: rgba(154, 52, 18, 0.34); border-bottom-color: rgba(251, 146, 60, 0.35); color: #fed7aa; }
 :global(.admin-theme[data-admin-theme="dark"]) .bottom button { color: #34d399; }
 :global(.admin-theme[data-admin-theme="dark"]) .error { background: rgba(127, 29, 29, 0.45); color: #fb7185; }
 :global(.admin-theme[data-admin-theme="dark"]) .notice { background: rgba(6, 78, 59, 0.45); color: #34d399; }

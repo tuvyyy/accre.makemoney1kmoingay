@@ -15,10 +15,10 @@ Tích hợp cho phép bạn nhập/sửa trên Google Sheets (kể cả trên ap
    - Value: chuỗi bí mật vừa tạo
 3. **Redeploy** bản mới nhất để Vercel nạp biến môi trường.
 
-## Bước 2: Chèn cột `SĐT` trên Google Sheet (lúc nào tiện cũng được)
+## Bước 2: Cột `SĐT` trên Google Sheet (tự động tạo & điền ngược)
 
-- Trong tab `GPT PLUS`, thêm cột **`SĐT`** (hoặc **`SĐT Zalo`**) cạnh cột `Khách`, định dạng **Plain text (Văn bản thuần)**.
-- Dòng chưa có SĐT vẫn hiện rõ trong tab **Sheet đồng bộ** với nhãn *Chưa có SĐT* và không gây lỗi.
+- Script sẽ tự động khớp tên cột `Khách` với danh sách khách trên web (`/admin/users`) và các tên bạn đã ghép trong tab **Sheet đồng bộ**.
+- Nếu Google Sheet chưa có cột `SĐT`, script sẽ **tự chèn cột `SĐT`** (định dạng Văn bản thuần `@` giữ nguyên số `0` đầu) ngay cạnh cột `Khách`, rồi tự điền vào các ô `SĐT` còn trống trên những dòng `ACC SHARE` đang hiển thị (không ghi đè ô đã có sẵn dữ liệu).
 
 ## Bước 3: Dán script vào Google Sheets
 

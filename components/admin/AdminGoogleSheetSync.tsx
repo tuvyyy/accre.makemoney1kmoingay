@@ -545,6 +545,13 @@ export function AdminGoogleSheetSync({
                     const rowKey = `${acc.email}-${rowIdx}`;
                     const days = grantUsage(grant, now);
                     const tag = matchTag(grant);
+                    const rowToneClass = !days
+                      ? ""
+                      : days.remaining === 0
+                        ? styles.rowExpired
+                        : !days.upcoming && days.remaining <= 3
+                          ? styles.rowSoon
+                          : "";
                     const needsPicker =
                       Boolean(grant.customerName) &&
                       (editingAliasRow === rowKey ||
@@ -552,7 +559,7 @@ export function AdminGoogleSheetSync({
                         grant.matchStatus === "AMBIGUOUS_NAME");
 
                     return (
-                      <tr key={rowKey}>
+                      <tr key={rowKey} className={rowToneClass}>
                         {rowIdx === 0 && accountCells(acc, count, index)}
                         <td style={{ verticalAlign: "middle", paddingInline: 8 }}>
                           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
