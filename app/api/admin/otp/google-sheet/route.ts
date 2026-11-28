@@ -6,6 +6,7 @@ import { clientAddress, enforceRequestBodyLimit } from "@/lib/security/request";
 import {
   applyGoogleSheetStagingToLive,
   getGoogleSheetStagingView,
+  getGoogleSheetSyncStamp,
   GoogleSheetSyncInputError,
   revealGoogleSheetStagingSecret,
   saveGoogleSheetCustomerAlias,
@@ -17,8 +18,13 @@ const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
 export async function GET(request: Request) {
   const blocked = await requireAdminApi(request, { permission: "customers.write" });
   if (blocked) return blocked;
+  const since = new URL(request.url).searchParams.get("since");
+  const stamp = await getGoogleSheetSyncStamp();
+  if (since && stamp && since === stamp) {
+    return NextResponse.json({ ok: true, unchanged: true, stamp }, { headers: NO_STORE_HEADERS });
+  }
   const data = await getGoogleSheetStagingView();
-  return NextResponse.json({ ok: true, data }, { headers: NO_STORE_HEADERS });
+  return NextResponse.json({ ok: true, data, stamp }, { headers: NO_STORE_HEADERS });
 }
 
 export async function POST(request: Request) {

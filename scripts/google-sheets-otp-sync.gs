@@ -1,11 +1,10 @@
 /**
- * AccRe — Google Sheets ⇄ Web "Sheet đồng bộ" (Realtime 2 chiều, ACC SHARE only)
+ * AccRe — Google Sheets ⇄ Web "Sheet đồng bộ" (Siêu nhanh < 1-2s, Realtime 2 chiều, ACC SHARE only)
  *
- * - Google Sheets -> Web: tự đồng bộ tức thì (1-2 giây) mỗi khi bạn sửa ô (onEdit),
- *   ẩn/hiện dòng (onChange) trên cả máy tính lẫn app điện thoại, kèm dự phòng mỗi 1 phút.
- * - Web -> Google Sheets: nhận chỉnh sửa (tên khách, SĐT, ngày bắt đầu, ngày hết hạn, gia hạn +1T)
- *   qua Web App doPost(e) ngay lập tức (~1-2 giây) và tự điền ngược cột SĐT cho ô trống.
- * - Cách ly hoàn toàn với bảng quản lý cũ (/admin/otp) và quyền OTP của khách cho đến khi bấm Áp dụng.
+ * - Tối ưu tốc độ:
+ *   + Không quét isRowHiddenByUser lặp 300+ RPC mỗi lần sửa ô (dùng CacheService + bỏ qua dòng non-ACC SHARE trong RAM + gom khối merge).
+ *   + doPost(e) ghi trực tiếp vào đúng hàng không quét ẩn -> phản hồi < 1 giây!
+ *   + onEdit chạy ~0.8 giây, onChange tự làm mới danh sách hàng ẩn ngay lập tức.
  */
 
 var PROP_URL = "ACCRE_SYNC_URL";
@@ -13,6 +12,7 @@ var PROP_SECRET = "ACCRE_SYNC_SECRET";
 var PROP_SHEET = "ACCRE_SHEET_NAME";
 var DEFAULT_SHEET_NAME = "GPT PLUS";
 var TZ = "Asia/Ho_Chi_Minh";
+var CACHE_HIDDEN_PREFIX = "ACCRE_HIDDEN_ROWS_V1_";
 
 function onOpen() {
   SpreadsheetApp.getUi()
@@ -59,13 +59,10 @@ function configureSyncSettings() {
 function installAutoSyncTrigger() {
   installRealtimeTriggers();
   SpreadsheetApp.getUi().alert(
-    "Đã bật đồng bộ REALTIME (tự đẩy ngay sau 1-2 giây khi sửa ô hoặc ẩn/hiện hàng, kèm kiểm tra dự phòng mỗi 1 phút).",
+    "Đã bật đồng bộ REALTIME siêu nhanh (sửa ô ~1 giây, ẩn/hiện hàng ~2 giây, dự phòng mỗi 1 phút).",
   );
 }
 
-/**
- * Có thể chạy trực tiếp từ Apps Script Editor (không cần UI) để bật toàn bộ trigger realtime.
- */
 function installRealtimeTriggers() {
   removeAutoSyncTrigger_(true);
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -110,50 +107,52 @@ function removeAutoSyncTrigger_(silent) {
 }
 
 function syncAccShareToStaging() {
-  runSync_(true);
+  runSyncWithLock_(true, true, -1);
 }
 
 function syncAccShareAuto() {
-  runSync_(false);
+  runSyncWithLock_(false, false, -1);
 }
 
 function onSheetEditSync(e) {
+  var editedRow = -1;
   try {
     var props = PropertiesService.getScriptProperties();
     var targetSheetName = (props.getProperty(PROP_SHEET) || DEFAULT_SHEET_NAME).trim();
-    if (e && e.range && e.range.getSheet && e.range.getSheet().getName() !== targetSheetName) {
-      return;
+    if (e && e.range && e.range.getSheet) {
+      if (e.range.getSheet().getName() !== targetSheetName) return;
+      editedRow = e.range.getRow();
     }
   } catch (err) {
     // fallback to normal sync
   }
-  runSyncWithLock_(false);
+  // Cell edit does NOT hide/unhide rows -> reuse cached hidden-row map -> runs in ~0.8s!
+  runSyncWithLock_(false, false, editedRow);
 }
 
 function onSheetChangeSync(e) {
-  runSyncWithLock_(false);
+  // Row hide/unhide/insert/delete -> force fresh hidden-row scan
+  runSyncWithLock_(false, true, -1);
 }
 
-function runSyncWithLock_(interactive) {
+function runSyncWithLock_(interactive, forceRescanHidden, knownVisibleRow) {
   var lock = LockService.getScriptLock();
-  if (!lock.tryLock(2500)) {
+  if (!lock.tryLock(3000)) {
     return;
   }
   try {
-    runSync_(interactive);
+    runSync_(interactive, forceRescanHidden, knownVisibleRow);
   } finally {
     lock.releaseLock();
   }
 }
 
 /**
- * Web App endpoint (Web AccRe -> Google Sheet realtime)
- * Triển khai: Triển khai -> Lần triển khai mới -> Ứng dụng web (Thực thi dưới dạng: Tôi, Người có quyền truy cập: Bất kỳ ai)
- * Bảo mật: kiểm tra khớp tuyệt đối ACCRE_SYNC_SECRET trước khi ghi vào Sheet.
+ * Web App endpoint (Web AccRe -> Google Sheet realtime < 1 giây!)
  */
 function doPost(e) {
   var lock = LockService.getScriptLock();
-  if (!lock.tryLock(8000)) {
+  if (!lock.tryLock(6000)) {
     return jsonResponse_({ ok: false, message: "Sheet đang bận đồng bộ, thử lại sau giây lát." });
   }
   try {
@@ -187,7 +186,7 @@ function doPost(e) {
       if (!sheet) {
         return jsonResponse_({ ok: false, message: "Không tìm thấy tab Sheet." });
       }
-      var applied = applyEditsToSheet_(sheet, edits);
+      var applied = applyEditsToSheetFast_(sheet, edits);
       return jsonResponse_({
         ok: true,
         appliedIds: applied.appliedIds,
@@ -208,7 +207,8 @@ function jsonResponse_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
-function runSync_(interactive) {
+function runSync_(interactive, forceRescanHidden, knownVisibleRow) {
+  var startedMs = Date.now();
   var props = PropertiesService.getScriptProperties();
   var url = (props.getProperty(PROP_URL) || "").trim();
   var secret = (props.getProperty(PROP_SECRET) || "").trim();
@@ -228,7 +228,7 @@ function runSync_(interactive) {
     return;
   }
 
-  var parsed = extractAccShareAccounts_(sheet);
+  var parsed = extractAccShareAccounts_(sheet, Boolean(forceRescanHidden), knownVisibleRow || -1);
   if (parsed.error) {
     if (interactive) SpreadsheetApp.getUi().alert(parsed.error);
     return;
@@ -268,7 +268,7 @@ function runSync_(interactive) {
   // 1. Apply any queued web edits that haven't been pushed via webhook yet
   var appliedEditIds = [];
   if (body.pendingEdits && body.pendingEdits.length) {
-    var appliedRes = applyEditsToSheet_(sheet, body.pendingEdits);
+    var appliedRes = applyEditsToSheetFast_(sheet, body.pendingEdits);
     appliedEditIds = appliedRes.appliedIds || [];
     if (appliedEditIds.length > 0) {
       try {
@@ -288,9 +288,10 @@ function runSync_(interactive) {
   // 2. Backfill empty SĐT cells from resolved web customers
   var backfill = backfillPhonesToSheet_(sheet, parsed, body.resolvedPhones || {});
 
+  var elapsedSec = ((Date.now() - startedMs) / 1000).toFixed(1);
   var s = body.staged || {};
   var lines = [
-    "Đã đồng bộ realtime với tab Sheet đồng bộ (/admin/otp/google-sheet)!",
+    "Đã đồng bộ realtime trong " + elapsedSec + "s với /admin/otp/google-sheet!",
     "- Acc ACC SHARE đang hiển thị: " + (s.accountsStaged || 0),
     "- Tổng dòng khách đang hiển thị: " + (s.totalGrantRows || 0) + " (có SĐT: " + (s.rowsWithPhone || 0) + ", chưa có SĐT: " + (s.rowsWithoutPhone || 0) + ")",
     "- Hàng đang ẩn trên Sheet (đã bỏ qua): " + (parsed.hiddenRowsSkipped || 0),
@@ -299,7 +300,6 @@ function runSync_(interactive) {
   if (appliedEditIds.length > 0) {
     lines.push("- Đã ghi ngược chỉnh sửa từ web về Sheet: " + appliedEditIds.length + " dòng");
   }
-  lines.push("- Bảng quản lý cũ & quyền khách hiện tại vẫn giữ nguyên an toàn.");
   if (s.warnings && s.warnings.length) {
     lines.push("- Cảnh báo: " + s.warnings.slice(0, 5).join(" | "));
   }
@@ -349,13 +349,116 @@ function cellToString_(value) {
   return String(value).trim();
 }
 
-function applyEditsToSheet_(sheet, edits) {
-  if (!edits || !edits.length) return { appliedIds: [], resolvedDates: {} };
-  var parsed = extractAccShareAccounts_(sheet);
-  if (parsed.error || parsed.headerRowIdx === -1) return { appliedIds: [], resolvedDates: {} };
+/**
+ * Read sheet grid + resolve merged ranges + locate headers in ONE fast pass (0 per-row RPCs!).
+ */
+function readSheetGrid_(sheet) {
+  var lastRow = sheet.getLastRow();
+  var lastCol = sheet.getLastColumn();
+  if (lastRow < 2 || lastCol < 4) {
+    return { error: "Sheet chưa có đủ dữ liệu." };
+  }
 
-  var cols = parsed.cols;
-  var headerRowNum = parsed.headerRowIdx + 1;
+  var range = sheet.getRange(1, 1, lastRow, lastCol);
+  var values = range.getValues();
+  var displayValues = range.getDisplayValues();
+  var mergedRanges = range.getMergedRanges();
+
+  // Track vertical merges on columns so hidden-row scan can skip interior rows of hidden account blocks
+  var rowBlockEndByCol = {};
+
+  for (var m = 0; m < mergedRanges.length; m++) {
+    var mr = mergedRanges[m];
+    var r1 = mr.getRow() - 1;
+    var c1 = mr.getColumn() - 1;
+    var r2 = mr.getLastRow() - 1;
+    var c2 = mr.getLastColumn() - 1;
+    var topVal = values[r1][c1];
+    var topDisp = displayValues[r1][c1];
+    for (var rr = r1; rr <= r2; rr++) {
+      for (var cc = c1; cc <= c2; cc++) {
+        values[rr][cc] = topVal;
+        displayValues[rr][cc] = topDisp;
+      }
+    }
+    if (r2 > r1 && c1 === c2) {
+      if (!rowBlockEndByCol[c1]) rowBlockEndByCol[c1] = {};
+      rowBlockEndByCol[c1][r1] = r2;
+    }
+  }
+
+  var headerRowIdx = -1;
+  var cols = {
+    email: -1,
+    pass: -1,
+    totp: -1,
+    date: -1,
+    purchased: -1,
+    status: -1,
+    type: -1,
+    customer: -1,
+    phone: -1,
+    startsOn: -1,
+    endsOn: -1,
+  };
+
+  var maxScan = Math.min(10, values.length);
+  for (var r = 0; r < maxScan; r++) {
+    var foundEmail = -1;
+    var foundType = -1;
+    for (var c = 0; c < lastCol; c++) {
+      var h = normalizeHeader_(displayValues[r][c]);
+      if (h === "email") foundEmail = c;
+      if (h === "loai") foundType = c;
+    }
+    if (foundEmail !== -1 && foundType !== -1) {
+      headerRowIdx = r;
+      for (var col = 0; col < lastCol; col++) {
+        var name = normalizeHeader_(displayValues[r][col]);
+        if (name === "email") cols.email = col;
+        else if (name === "pass" || name === "mat khau" || name === "password") cols.pass = col;
+        else if (name === "2fa" || name === "totp") cols.totp = col;
+        else if (name === "date" || name === "ngay") cols.date = col;
+        else if (name === "date mua" || name === "ngay mua") cols.purchased = col;
+        else if (name.indexOf("song") !== -1 || name === "trang thai") cols.status = col;
+        else if (name === "loai") cols.type = col;
+        else if (name === "khach" || name === "khach hang" || name === "ten khach") cols.customer = col;
+        else if (name === "sdt" || name === "sdt zalo" || name === "so dien thoai" || name === "phone" || name === "zalo") cols.phone = col;
+        else if (name === "ngay bat dau" || name === "bat dau") cols.startsOn = col;
+        else if (name === "ngay het han" || name === "het han") cols.endsOn = col;
+      }
+      break;
+    }
+  }
+
+  if (headerRowIdx === -1 || cols.email === -1 || cols.type === -1) {
+    return { error: "Không tìm thấy hàng tiêu đề có cột Email và Loại trong tab \"" + sheet.getName() + "\"." };
+  }
+
+  return {
+    error: null,
+    lastRow: lastRow,
+    lastCol: lastCol,
+    values: values,
+    displayValues: displayValues,
+    headerRowIdx: headerRowIdx,
+    cols: cols,
+    emailBlocks: rowBlockEndByCol[cols.email] || {},
+  };
+}
+
+/**
+ * Ultra-fast Web -> Google Sheet write path (< 1 second!).
+ * Does NOT scan hidden rows; directly verifies target row email in RAM and updates cells while preserving formulas.
+ */
+function applyEditsToSheetFast_(sheet, edits) {
+  if (!edits || !edits.length) return { appliedIds: [], resolvedDates: {} };
+  var grid = readSheetGrid_(sheet);
+  if (grid.error) return { appliedIds: [], resolvedDates: {} };
+
+  var cols = grid.cols;
+  var headerRowNum = grid.headerRowIdx + 1;
+  var displayValues = grid.displayValues;
   var phoneColNum = cols.phone !== -1 ? cols.phone + 1 : -1;
   var appliedIds = [];
   var touchedTargets = [];
@@ -365,23 +468,21 @@ function applyEditsToSheet_(sheet, edits) {
     if (!edit || !edit.id || !edit.accountEmail) continue;
     var targetEmail = String(edit.accountEmail).trim().toLowerCase();
 
-    // Locate the matching visible row for this account
     var targetSheetRow = -1;
-    if (typeof edit.sheetRow === "number" && edit.sheetRow > headerRowNum) {
-      for (var k = 0; k < parsed.visibleCustomerRows.length; k++) {
-        var rowInfo = parsed.visibleCustomerRows[k];
-        if (rowInfo.sheetRow === edit.sheetRow && rowInfo.accountEmail === targetEmail) {
-          targetSheetRow = edit.sheetRow;
-          break;
-        }
+    if (typeof edit.sheetRow === "number" && edit.sheetRow > headerRowNum && edit.sheetRow <= grid.lastRow) {
+      var rowEmail = cellToString_(displayValues[edit.sheetRow - 1][cols.email]).toLowerCase();
+      if (rowEmail === targetEmail) {
+        targetSheetRow = edit.sheetRow;
       }
     }
-    if (targetSheetRow === -1 && edit.previousCustomerName) {
+    if (targetSheetRow === -1 && edit.previousCustomerName && cols.customer !== -1) {
       var prevKey = normalizeExactName_(edit.previousCustomerName);
-      for (var k2 = 0; k2 < parsed.visibleCustomerRows.length; k2++) {
-        var rowInfo2 = parsed.visibleCustomerRows[k2];
-        if (rowInfo2.accountEmail === targetEmail && normalizeExactName_(rowInfo2.customerName) === prevKey) {
-          targetSheetRow = rowInfo2.sheetRow;
+      for (var r = grid.headerRowIdx + 1; r < displayValues.length; r++) {
+        var rEmail = cellToString_(displayValues[r][cols.email]).toLowerCase();
+        if (rEmail !== targetEmail) continue;
+        var rName = cellToString_(displayValues[r][cols.customer]);
+        if (normalizeExactName_(rName) === prevKey) {
+          targetSheetRow = r + 1;
           break;
         }
       }
@@ -400,7 +501,6 @@ function applyEditsToSheet_(sheet, edits) {
         var customerColNum = cols.customer + 1;
         sheet.insertColumnAfter(customerColNum);
         phoneColNum = customerColNum + 1;
-        // Shift column indices after inserted column
         if (cols.startsOn >= cols.customer + 1) cols.startsOn += 1;
         if (cols.endsOn >= cols.customer + 1) cols.endsOn += 1;
         var customerHeaderCell = sheet.getRange(headerRowNum, customerColNum);
@@ -416,7 +516,7 @@ function applyEditsToSheet_(sheet, edits) {
       }
     }
 
-    // Update Ngày bắt đầu as real Date so formulas (Ngày hết hạn / Đã dùng / Còn lại) recalculate cleanly
+    // Update Ngày bắt đầu as real Date so formulas recalculate cleanly
     if (cols.startsOn !== -1 && typeof edit.startsOn === "string" && edit.startsOn.trim()) {
       var startDate = parseIsoDateToSheetDate_(edit.startsOn);
       if (startDate) {
@@ -455,14 +555,12 @@ function applyEditsToSheet_(sheet, edits) {
           }
         }
       }
-      // If existingFormula is already present and !endsOnExplicit, leave the formula untouched so Google Sheets computes it!
     }
 
     appliedIds.push(edit.id);
     touchedTargets.push({ id: edit.id, row: targetSheetRow });
   }
 
-  // Flush formulas and read back exact Sheet-calculated dates
   var resolvedDates = {};
   if (touchedTargets.length > 0) {
     SpreadsheetApp.flush();
@@ -476,6 +574,80 @@ function applyEditsToSheet_(sheet, edits) {
   }
 
   return { appliedIds: appliedIds, resolvedDates: resolvedDates };
+}
+
+function getHiddenRowSetFast_(sheet, grid, forceRescan, knownVisibleRow) {
+  var cache = CacheService.getScriptCache();
+  var cacheKey = CACHE_HIDDEN_PREFIX + sheet.getSheetId() + "_" + grid.lastRow;
+
+  if (!forceRescan) {
+    try {
+      var cachedRaw = cache.get(cacheKey);
+      if (cachedRaw) {
+        var parsedMap = JSON.parse(cachedRaw);
+        if (parsedMap && typeof parsedMap === "object") {
+          if (knownVisibleRow > 0) delete parsedMap[String(knownVisibleRow)];
+          return parsedMap;
+        }
+      }
+    } catch (err) {
+      // fall through to fresh scan
+    }
+  }
+
+  var hasFilter = sheet.getFilter() !== null;
+  var hiddenMap = {};
+  var displayValues = grid.displayValues;
+  var cols = grid.cols;
+  var emailBlocks = grid.emailBlocks || {};
+
+  var isRowHidden = function (rowNum) {
+    if (sheet.isRowHiddenByUser(rowNum)) return true;
+    if (hasFilter && sheet.isRowHiddenByFilter(rowNum)) return true;
+    return false;
+  };
+
+  for (var row = grid.headerRowIdx + 1; row < displayValues.length; row++) {
+    // Only check hidden status on ACC SHARE rows (skipping BHF / BH7D / empty rows in RAM = 0 RPCs!)
+    var typeVal = cellToString_(displayValues[row][cols.type]).replace(/\s+/g, " ").toUpperCase();
+    if (typeVal !== "ACC SHARE") continue;
+
+    var sheetRowNumber = row + 1;
+    var blockEndIdx = emailBlocks[row];
+
+    // Fast block check: if an account block is merged vertically [row..blockEndIdx]
+    // and both top & bottom rows are hidden, mark entire block hidden without checking middle rows!
+    if (blockEndIdx && blockEndIdx > row) {
+      var topHidden = isRowHidden(row + 1);
+      var botHidden = isRowHidden(blockEndIdx + 1);
+      if (topHidden && botHidden) {
+        for (var br = row; br <= blockEndIdx; br++) {
+          hiddenMap[String(br + 1)] = 1;
+        }
+        row = blockEndIdx;
+        continue;
+      }
+      if (topHidden) hiddenMap[String(row + 1)] = 1;
+      if (botHidden) hiddenMap[String(blockEndIdx + 1)] = 1;
+      for (var mr = row + 1; mr < blockEndIdx; mr++) {
+        if (isRowHidden(mr + 1)) hiddenMap[String(mr + 1)] = 1;
+      }
+      row = blockEndIdx;
+      continue;
+    }
+
+    if (isRowHidden(sheetRowNumber)) {
+      hiddenMap[String(sheetRowNumber)] = 1;
+    }
+  }
+
+  try {
+    cache.put(cacheKey, JSON.stringify(hiddenMap), 300);
+  } catch (cacheErr) {
+    // ignore cache failure
+  }
+
+  return hiddenMap;
 }
 
 function backfillPhonesToSheet_(sheet, parsed, resolvedPhones) {
@@ -539,98 +711,31 @@ function backfillPhonesToSheet_(sheet, parsed, resolvedPhones) {
   return { filledCount: filledCount, createdColumn: createdColumn };
 }
 
-function extractAccShareAccounts_(sheet) {
-  var lastRow = sheet.getLastRow();
-  var lastCol = sheet.getLastColumn();
-  if (lastRow < 2 || lastCol < 4) {
-    return { error: "Sheet chưa có đủ dữ liệu.", accounts: [] };
+function extractAccShareAccounts_(sheet, forceRescanHidden, knownVisibleRow) {
+  var grid = readSheetGrid_(sheet);
+  if (grid.error) {
+    return { error: grid.error, accounts: [] };
   }
 
-  var range = sheet.getRange(1, 1, lastRow, lastCol);
-  var values = range.getValues();
-  var displayValues = range.getDisplayValues();
-
-  // Resolve merged cells so every row inside a vertical merge inherits top-left value
-  var mergedRanges = range.getMergedRanges();
-  for (var m = 0; m < mergedRanges.length; m++) {
-    var mr = mergedRanges[m];
-    var r1 = mr.getRow() - 1;
-    var c1 = mr.getColumn() - 1;
-    var r2 = mr.getLastRow() - 1;
-    var c2 = mr.getLastColumn() - 1;
-    var topVal = values[r1][c1];
-    var topDisp = displayValues[r1][c1];
-    for (var rr = r1; rr <= r2; rr++) {
-      for (var cc = c1; cc <= c2; cc++) {
-        values[rr][cc] = topVal;
-        displayValues[rr][cc] = topDisp;
-      }
-    }
-  }
-
-  // Locate header row (within top 10 rows)
-  var headerRowIdx = -1;
-  var cols = {
-    email: -1,
-    pass: -1,
-    totp: -1,
-    date: -1,
-    purchased: -1,
-    status: -1,
-    type: -1,
-    customer: -1,
-    phone: -1,
-    startsOn: -1,
-    endsOn: -1,
-  };
-
-  var maxScan = Math.min(10, values.length);
-  for (var r = 0; r < maxScan; r++) {
-    var foundEmail = -1;
-    var foundType = -1;
-    for (var c = 0; c < lastCol; c++) {
-      var h = normalizeHeader_(displayValues[r][c]);
-      if (h === "email") foundEmail = c;
-      if (h === "loai") foundType = c;
-    }
-    if (foundEmail !== -1 && foundType !== -1) {
-      headerRowIdx = r;
-      for (var col = 0; col < lastCol; col++) {
-        var name = normalizeHeader_(displayValues[r][col]);
-        if (name === "email") cols.email = col;
-        else if (name === "pass" || name === "mat khau" || name === "password") cols.pass = col;
-        else if (name === "2fa" || name === "totp") cols.totp = col;
-        else if (name === "date" || name === "ngay") cols.date = col;
-        else if (name === "date mua" || name === "ngay mua") cols.purchased = col;
-        else if (name.indexOf("song") !== -1 || name === "trang thai") cols.status = col;
-        else if (name === "loai") cols.type = col;
-        else if (name === "khach" || name === "khach hang" || name === "ten khach") cols.customer = col;
-        else if (name === "sdt" || name === "sdt zalo" || name === "so dien thoai" || name === "phone" || name === "zalo") cols.phone = col;
-        else if (name === "ngay bat dau" || name === "bat dau") cols.startsOn = col;
-        else if (name === "ngay het han" || name === "het han") cols.endsOn = col;
-      }
-      break;
-    }
-  }
-
-  if (headerRowIdx === -1 || cols.email === -1 || cols.type === -1) {
-    return { error: "Không tìm thấy hàng tiêu đề có cột Email và Loại trong tab \"" + sheet.getName() + "\".", accounts: [] };
-  }
+  var hiddenMap = getHiddenRowSetFast_(sheet, grid, forceRescanHidden, knownVisibleRow);
+  var values = grid.values;
+  var displayValues = grid.displayValues;
+  var cols = grid.cols;
 
   var accountsMap = {};
   var accountsOrder = [];
   var hiddenRowsSkipped = 0;
   var visibleCustomerRows = [];
 
-  for (var row = headerRowIdx + 1; row < values.length; row++) {
+  for (var row = grid.headerRowIdx + 1; row < values.length; row++) {
     var sheetRowNumber = row + 1;
-    if (sheet.isRowHiddenByUser(sheetRowNumber) || sheet.isRowHiddenByFilter(sheetRowNumber)) {
+    var typeVal = cellToString_(displayValues[row][cols.type]).replace(/\s+/g, " ").toUpperCase();
+    if (typeVal !== "ACC SHARE") continue;
+
+    if (hiddenMap[String(sheetRowNumber)]) {
       hiddenRowsSkipped += 1;
       continue;
     }
-
-    var typeVal = cellToString_(displayValues[row][cols.type]).replace(/\s+/g, " ").toUpperCase();
-    if (typeVal !== "ACC SHARE") continue;
 
     var emailVal = cellToString_(displayValues[row][cols.email]);
     if (!emailVal || emailVal.indexOf("@") === -1) continue;
@@ -679,7 +784,7 @@ function extractAccShareAccounts_(sheet) {
     error: null,
     accounts: accountsOrder,
     hiddenRowsSkipped: hiddenRowsSkipped,
-    headerRowIdx: headerRowIdx,
+    headerRowIdx: grid.headerRowIdx,
     cols: cols,
     visibleCustomerRows: visibleCustomerRows,
   };

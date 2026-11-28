@@ -119,6 +119,7 @@ export function AdminGoogleSheetSync({
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [authIssue, setAuthIssue] = useState<"reauth" | "expired" | null>(null);
   const pendingAction = useRef<{ key: string; work: () => Promise<void> } | null>(null);
+  const syncStampRef = useRef<string>("");
 
   const hasDirtyDrafts = Object.keys(drafts).length > 0;
 
@@ -139,7 +140,10 @@ export function AdminGoogleSheetSync({
       if (document.visibilityState !== "visible" || refreshing) return;
       refreshing = true;
       try {
-        const res = await fetch("/api/admin/otp/google-sheet", { cache: "no-store" });
+        const qs = syncStampRef.current
+          ? `?since=${encodeURIComponent(syncStampRef.current)}`
+          : "";
+        const res = await fetch(`/api/admin/otp/google-sheet${qs}`, { cache: "no-store" });
         if (res.status === 401) {
           if (!disposed) {
             setSecrets({});
@@ -151,7 +155,10 @@ export function AdminGoogleSheetSync({
         }
         if (!res.ok) return;
         const body = await res.json();
-        if (!disposed && body?.data) {
+        if (typeof body?.stamp === "string" && body.stamp) {
+          syncStampRef.current = body.stamp;
+        }
+        if (!disposed && !body?.unchanged && body?.data) {
           setData(body.data as GoogleSheetStagingView);
           setNow(body.data.now ?? Date.now());
         }
@@ -164,7 +171,7 @@ export function AdminGoogleSheetSync({
     const onFocus = () => { void poll(); };
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onFocus);
-    const timer = window.setInterval(onFocus, 10_000);
+    const timer = window.setInterval(onFocus, 3_000);
     return () => {
       disposed = true;
       window.removeEventListener("focus", onFocus);

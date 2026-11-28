@@ -486,6 +486,15 @@ export function parseGoogleSheetSyncPayload(raw: unknown): GoogleSheetSyncPayloa
   };
 }
 
+export async function getGoogleSheetSyncStamp(): Promise<string> {
+  const [row] = await withDatabaseReadRetry((sql) => sql<{ stamp: string | null }[]>`
+    select max(updated_at)::text as stamp
+    from private.settings
+    where key in (${GOOGLE_SHEET_STAGING_KEY}, ${GOOGLE_SHEET_ALIASES_KEY}, ${GOOGLE_SHEET_PENDING_EDITS_KEY})
+  `).catch(() => []);
+  return row?.stamp ?? "";
+}
+
 async function loadRawSnapshot(): Promise<StagedSnapshot | null> {
   const [row] = await withDatabaseReadRetry((sql) => sql<{ value: unknown }[]>`
     select value from private.settings
