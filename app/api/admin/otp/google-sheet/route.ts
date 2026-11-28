@@ -7,6 +7,7 @@ import {
   applyGoogleSheetStagingToLive,
   getGoogleSheetStagingView,
   GoogleSheetSyncInputError,
+  revealGoogleSheetStagingSecret,
 } from "@/lib/otp/google-sheet-sync";
 
 const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
@@ -19,25 +20,54 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const blocked =
-    enforceRequestBodyLimit(request, 16 * 1024) ??
-    await requireAdminApi(request, { permission: "customers.write", mutation: true });
-  if (blocked) return blocked;
+  const sizeBlocked = enforceRequestBodyLimit(request, 16 * 1024);
+  if (sizeBlocked) return sizeBlocked;
 
-  try {
-    const body = (await request.json().catch(() => null)) as {
-      action?: unknown;
-      accountEmail?: unknown;
-      revokeMissingGrants?: unknown;
-    } | null;
-    const action = typeof body?.action === "string" ? body.action : "";
-    if (action !== "APPLY_ALL" && action !== "APPLY_ONE") {
+  const body = (await request.json().catch(() => null)) as {
+    action?: unknown;
+    accountEmail?: unknown;
+    field?: unknown;
+    revokeMissingGrants?: unknown;
+  } | null;
+  const action = typeof body?.action === "string" ? body.action : "";
+
+  if (action === "REVEAL") {
+    const blocked = await requireAdminApi(request, {
+      permission: "settings.write",
+      mutation: true,
+      reauth: true,
+    });
+    if (blocked) return blocked;
+    const accountEmail = typeof body?.accountEmail === "string" ? body.accountEmail.trim() : "";
+    const field = body?.field === "password" || body?.field === "totp" ? body.field : null;
+    if (!accountEmail || !field) {
       return NextResponse.json(
-        { ok: false, message: "Thao tác không hợp lệ." },
+        { ok: false, message: "Thiếu thông tin cần xem." },
         { status: 400, headers: NO_STORE_HEADERS },
       );
     }
+    try {
+      const value = await revealGoogleSheetStagingSecret(accountEmail, field);
+      return NextResponse.json({ ok: true, value }, { headers: NO_STORE_HEADERS });
+    } catch (error) {
+      if (error instanceof GoogleSheetSyncInputError) {
+        return NextResponse.json({ ok: false, message: error.message }, { status: 400, headers: NO_STORE_HEADERS });
+      }
+      return NextResponse.json({ ok: false, message: "Không thể giải mã bí mật." }, { status: 500, headers: NO_STORE_HEADERS });
+    }
+  }
 
+  const blocked = await requireAdminApi(request, { permission: "customers.write", mutation: true });
+  if (blocked) return blocked;
+
+  if (action !== "APPLY_ALL" && action !== "APPLY_ONE") {
+    return NextResponse.json(
+      { ok: false, message: "Thao tác không hợp lệ." },
+      { status: 400, headers: NO_STORE_HEADERS },
+    );
+  }
+
+  try {
     const session = await getAdminSession();
     const actorId = session && !isDevAdminAuthBypassEnabled() ? session.adminId : null;
     const accountEmail =

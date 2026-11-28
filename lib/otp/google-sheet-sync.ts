@@ -658,6 +658,25 @@ export async function getGoogleSheetStagingView(): Promise<GoogleSheetStagingVie
   };
 }
 
+export async function revealGoogleSheetStagingSecret(
+  email: string,
+  field: "password" | "totp",
+): Promise<string> {
+  const snapshot = await loadRawSnapshot();
+  if (!snapshot) throw new GoogleSheetSyncInputError("Chưa có dữ liệu đồng bộ.");
+  const target = email.trim().toLowerCase();
+  const acc = snapshot.accounts.find((item) => item.normalizedEmail === target);
+  if (!acc) throw new GoogleSheetSyncInputError("Không tìm thấy tài khoản trong bản đồng bộ.");
+  if (field === "password") {
+    return acc.passwordEncrypted
+      ? decryptServerSecret(deserializeSecret(acc.passwordEncrypted))
+      : "";
+  }
+  return acc.totpEncrypted
+    ? decryptTotpSecret(deserializeSecret(acc.totpEncrypted))
+    : "";
+}
+
 /**
  * Applies either one selected staged account or all staged accounts into live
  * otp.accounts / private.otp_sheet_accounts / private.otp_access_grants.
