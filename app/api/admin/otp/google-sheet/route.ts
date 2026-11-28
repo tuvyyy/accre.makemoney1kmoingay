@@ -38,6 +38,7 @@ export async function POST(request: Request) {
     phone?: unknown;
     startsOn?: unknown;
     endsOn?: unknown;
+    endsOnExplicit?: unknown;
   } | null;
   const action = typeof body?.action === "string" ? body.action : "";
 
@@ -57,6 +58,7 @@ export async function POST(request: Request) {
         phone: typeof body?.phone === "string" ? body.phone : undefined,
         startsOn: typeof body?.startsOn === "string" ? body.startsOn : undefined,
         endsOn: typeof body?.endsOn === "string" ? body.endsOn : undefined,
+        endsOnExplicit: body?.endsOnExplicit === true,
       });
       const data = await getGoogleSheetStagingView();
       return NextResponse.json(

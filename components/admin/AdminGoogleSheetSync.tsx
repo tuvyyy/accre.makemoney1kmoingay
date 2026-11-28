@@ -91,6 +91,7 @@ type RowDraft = {
   customerName: string;
   startsOn: string;
   endsOn: string;
+  endsOnExplicit?: boolean;
 };
 
 export function AdminGoogleSheetSync({
@@ -272,6 +273,7 @@ export function AdminGoogleSheetSync({
     const nextName = (override?.customerName ?? draft?.customerName ?? grant.customerName ?? "").trim();
     const nextStart = (override?.startsOn ?? draft?.startsOn ?? grant.startsOn ?? "").trim();
     const nextEnd = (override?.endsOn ?? draft?.endsOn ?? grant.endsOn ?? "").trim();
+    const endsOnExplicit = override?.endsOnExplicit ?? draft?.endsOnExplicit ?? false;
 
     await run(`edit-${rowKey}`, async () => {
       const result = await request({
@@ -282,6 +284,7 @@ export function AdminGoogleSheetSync({
         customerName: nextName,
         startsOn: nextStart,
         endsOn: nextEnd,
+        endsOnExplicit,
       });
       if (result.data) {
         setData(result.data as GoogleSheetStagingView);
@@ -316,6 +319,7 @@ export function AdminGoogleSheetSync({
     await saveRowEdit(acc, grant, grantIndex, rowKey, {
       startsOn: newStart,
       endsOn: newEnd,
+      endsOnExplicit: false,
     });
   }
 
@@ -807,7 +811,14 @@ export function AdminGoogleSheetSync({
                               aria-label={`Ngày bắt đầu ${displayName || rowIdx + 1}`}
                               value={displayStart}
                               disabled={!!busy}
-                              onChange={(e) => updateRowDraft(rowKey, grant, { startsOn: e.target.value })}
+                              onChange={(e) => {
+                                const nextStart = e.target.value;
+                                updateRowDraft(rowKey, grant, {
+                                  startsOn: nextStart,
+                                  endsOn: nextStart ? addOneMonthIso(nextStart) : displayEnd,
+                                  endsOnExplicit: false,
+                                });
+                              }}
                               onKeyDown={onEnterSave}
                             />
                           </td>
@@ -818,7 +829,12 @@ export function AdminGoogleSheetSync({
                               aria-label={`Ngày hết hạn ${displayName || rowIdx + 1}`}
                               value={displayEnd}
                               disabled={!!busy}
-                              onChange={(e) => updateRowDraft(rowKey, grant, { endsOn: e.target.value })}
+                              onChange={(e) =>
+                                updateRowDraft(rowKey, grant, {
+                                  endsOn: e.target.value,
+                                  endsOnExplicit: true,
+                                })
+                              }
                               onKeyDown={onEnterSave}
                             />
                           </td>

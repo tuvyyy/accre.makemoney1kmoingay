@@ -187,9 +187,13 @@ function doPost(e) {
       if (!sheet) {
         return jsonResponse_({ ok: false, message: "Không tìm thấy tab Sheet." });
       }
-      var appliedIds = applyEditsToSheet_(sheet, edits);
-      SpreadsheetApp.flush();
-      return jsonResponse_({ ok: true, appliedIds: appliedIds, appliedCount: appliedIds.length });
+      var applied = applyEditsToSheet_(sheet, edits);
+      return jsonResponse_({
+        ok: true,
+        appliedIds: applied.appliedIds,
+        resolvedDates: applied.resolvedDates,
+        appliedCount: applied.appliedIds.length,
+      });
     }
 
     return jsonResponse_({ ok: false, message: "Thao tác không hỗ trợ." });
@@ -264,9 +268,9 @@ function runSync_(interactive) {
   // 1. Apply any queued web edits that haven't been pushed via webhook yet
   var appliedEditIds = [];
   if (body.pendingEdits && body.pendingEdits.length) {
-    appliedEditIds = applyEditsToSheet_(sheet, body.pendingEdits);
+    var appliedRes = applyEditsToSheet_(sheet, body.pendingEdits);
+    appliedEditIds = appliedRes.appliedIds || [];
     if (appliedEditIds.length > 0) {
-      SpreadsheetApp.flush();
       try {
         UrlFetchApp.fetch(url, {
           method: "post",
@@ -346,14 +350,15 @@ function cellToString_(value) {
 }
 
 function applyEditsToSheet_(sheet, edits) {
-  if (!edits || !edits.length) return [];
+  if (!edits || !edits.length) return { appliedIds: [], resolvedDates: {} };
   var parsed = extractAccShareAccounts_(sheet);
-  if (parsed.error || parsed.headerRowIdx === -1) return [];
+  if (parsed.error || parsed.headerRowIdx === -1) return { appliedIds: [], resolvedDates: {} };
 
   var cols = parsed.cols;
   var headerRowNum = parsed.headerRowIdx + 1;
   var phoneColNum = cols.phone !== -1 ? cols.phone + 1 : -1;
   var appliedIds = [];
+  var touchedTargets = [];
 
   for (var i = 0; i < edits.length; i++) {
     var edit = edits[i];
@@ -411,7 +416,7 @@ function applyEditsToSheet_(sheet, edits) {
       }
     }
 
-    // Update Ngày bắt đầu as real Date so formulas (Đã dùng / Còn lại) recalculate cleanly
+    // Update Ngày bắt đầu as real Date so formulas (Ngày hết hạn / Đã dùng / Còn lại) recalculate cleanly
     if (cols.startsOn !== -1 && typeof edit.startsOn === "string" && edit.startsOn.trim()) {
       var startDate = parseIsoDateToSheetDate_(edit.startsOn);
       if (startDate) {
@@ -419,18 +424,58 @@ function applyEditsToSheet_(sheet, edits) {
       }
     }
 
-    // Update Ngày hết hạn as real Date so formulas recalculate cleanly
+    // Update Ngày hết hạn: PRESERVE Sheet formula unless user explicitly typed a custom end date!
     if (cols.endsOn !== -1 && typeof edit.endsOn === "string" && edit.endsOn.trim()) {
-      var endDate = parseIsoDateToSheetDate_(edit.endsOn);
-      if (endDate) {
-        sheet.getRange(targetSheetRow, cols.endsOn + 1).setValue(endDate);
+      var endCell = sheet.getRange(targetSheetRow, cols.endsOn + 1);
+      var existingFormula = endCell.getFormula();
+      if (edit.endsOnExplicit === true) {
+        var customEndDate = parseIsoDateToSheetDate_(edit.endsOn);
+        if (customEndDate) {
+          endCell.setValue(customEndDate);
+        }
+      } else if (!existingFormula) {
+        // Self-heal formula from a nearby row in the same column if one exists
+        var restoredFormula = false;
+        var maxRow = sheet.getLastRow();
+        var offsets = [1, -1, 2, -2, 3, -3, 4, -4, 5, -5];
+        for (var oi = 0; oi < offsets.length; oi++) {
+          var candRow = targetSheetRow + offsets[oi];
+          if (candRow <= headerRowNum || candRow > maxRow) continue;
+          var donor = sheet.getRange(candRow, cols.endsOn + 1);
+          if (donor.getFormula()) {
+            donor.copyTo(endCell, SpreadsheetApp.CopyPasteType.PASTE_FORMULA, false);
+            restoredFormula = true;
+            break;
+          }
+        }
+        if (!restoredFormula) {
+          var fallbackEndDate = parseIsoDateToSheetDate_(edit.endsOn);
+          if (fallbackEndDate) {
+            endCell.setValue(fallbackEndDate);
+          }
+        }
       }
+      // If existingFormula is already present and !endsOnExplicit, leave the formula untouched so Google Sheets computes it!
     }
 
     appliedIds.push(edit.id);
+    touchedTargets.push({ id: edit.id, row: targetSheetRow });
   }
 
-  return appliedIds;
+  // Flush formulas and read back exact Sheet-calculated dates
+  var resolvedDates = {};
+  if (touchedTargets.length > 0) {
+    SpreadsheetApp.flush();
+    for (var ti = 0; ti < touchedTargets.length; ti++) {
+      var t = touchedTargets[ti];
+      resolvedDates[t.id] = {
+        startsOn: cols.startsOn !== -1 ? formatCellDate_(sheet.getRange(t.row, cols.startsOn + 1).getValue()) : "",
+        endsOn: cols.endsOn !== -1 ? formatCellDate_(sheet.getRange(t.row, cols.endsOn + 1).getValue()) : "",
+      };
+    }
+  }
+
+  return { appliedIds: appliedIds, resolvedDates: resolvedDates };
 }
 
 function backfillPhonesToSheet_(sheet, parsed, resolvedPhones) {

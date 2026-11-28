@@ -27,6 +27,7 @@ export type PendingGoogleSheetEdit = {
   phone: string | null;
   startsOn: string | null;
   endsOn: string | null;
+  endsOnExplicit?: boolean;
   updatedAt: string;
 };
 
@@ -602,11 +603,15 @@ async function enqueuePendingGoogleSheetEdits(newEdits: PendingGoogleSheetEdit[]
 
 export async function pushEditsToGoogleSheetWebhook(
   edits: PendingGoogleSheetEdit[],
-): Promise<{ appliedIds: string[]; attempted: boolean }> {
+): Promise<{
+  appliedIds: string[];
+  resolvedDates: Record<string, { startsOn?: string; endsOn?: string }>;
+  attempted: boolean;
+}> {
   const webhookUrl = process.env.GOOGLE_SHEETS_WEBHOOK_URL?.trim() ?? "";
   const secret = process.env.GOOGLE_SHEETS_SYNC_SECRET?.trim() ?? "";
   if (!webhookUrl.startsWith("https://") || secret.length < 16 || edits.length === 0) {
-    return { appliedIds: [], attempted: false };
+    return { appliedIds: [], resolvedDates: {}, attempted: false };
   }
 
   try {
@@ -621,18 +626,24 @@ export async function pushEditsToGoogleSheetWebhook(
       redirect: "follow",
       signal: AbortSignal.timeout(8000),
     });
-    if (!res.ok) return { appliedIds: [], attempted: true };
-    const body = (await res.json().catch(() => null)) as { ok?: boolean; appliedIds?: unknown } | null;
+    if (!res.ok) return { appliedIds: [], resolvedDates: {}, attempted: true };
+    const body = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      appliedIds?: unknown;
+      resolvedDates?: Record<string, { startsOn?: string; endsOn?: string }>;
+    } | null;
     if (!body?.ok || !Array.isArray(body.appliedIds)) {
-      return { appliedIds: [], attempted: true };
+      return { appliedIds: [], resolvedDates: {}, attempted: true };
     }
     const appliedIds = body.appliedIds.filter((id): id is string => typeof id === "string" && id.trim().length > 0);
     if (appliedIds.length > 0) {
       await acknowledgePendingGoogleSheetEdits(appliedIds).catch(() => undefined);
     }
-    return { appliedIds, attempted: true };
+    const resolvedDates =
+      body.resolvedDates && typeof body.resolvedDates === "object" ? body.resolvedDates : {};
+    return { appliedIds, resolvedDates, attempted: true };
   } catch {
-    return { appliedIds: [], attempted: true };
+    return { appliedIds: [], resolvedDates: {}, attempted: true };
   }
 }
 
@@ -644,6 +655,7 @@ export async function updateStagedGrantRow(input: {
   phone?: string | null;
   startsOn?: string | null;
   endsOn?: string | null;
+  endsOnExplicit?: boolean;
 }): Promise<{ syncedToGoogleSheet: boolean; via: "realtime" | "queued" }> {
   const targetEmail = input.accountEmail.trim().toLowerCase();
   if (!targetEmail) throw new GoogleSheetSyncInputError("Thiếu email tài khoản.");
@@ -727,6 +739,7 @@ export async function updateStagedGrantRow(input: {
       phone: grant.normalizedPhone ?? grant.rawPhone ?? null,
       startsOn: grant.startsOn,
       endsOn: grant.endsOn,
+      endsOnExplicit: input.endsOnExplicit === true,
       updatedAt: new Date().toISOString(),
     };
   });
@@ -735,9 +748,38 @@ export async function updateStagedGrantRow(input: {
     return { syncedToGoogleSheet: false, via: "queued" };
   }
 
-  await enqueuePendingGoogleSheetEdits([createdEdit]);
-  const pushed = await pushEditsToGoogleSheetWebhook([createdEdit]);
-  const appliedNow = pushed.appliedIds.includes((createdEdit as PendingGoogleSheetEdit).id);
+  const editObj = createdEdit as PendingGoogleSheetEdit;
+  await enqueuePendingGoogleSheetEdits([editObj]);
+  const pushed = await pushEditsToGoogleSheetWebhook([editObj]);
+  const appliedNow = pushed.appliedIds.includes(editObj.id);
+
+  // If Google Sheet recalculated endsOn via its own formula (e.g. EDATE / +30), mirror the exact formula result back to staging!
+  const sheetComputed = pushed.resolvedDates[editObj.id];
+  const computedEnd = sheetComputed?.endsOn ? normalizeSheetDate(sheetComputed.endsOn) : null;
+  if (appliedNow && computedEnd && computedEnd !== editObj.endsOn) {
+    await withTransaction(async (tx) => {
+      const [row] = await tx<{ value: unknown }[]>`
+        select value from private.settings
+        where key = ${GOOGLE_SHEET_STAGING_KEY}
+        for update
+      `;
+      const snapshot = row?.value as StagedSnapshot | undefined;
+      if (!snapshot || snapshot.version !== 1 || !Array.isArray(snapshot.accounts)) return;
+      const acc = snapshot.accounts.find((item) => item.normalizedEmail === targetEmail);
+      const grant =
+        (typeof editObj.sheetRow === "number"
+          ? acc?.grants.find((g) => g.sheetRow === editObj.sheetRow)
+          : undefined) ?? acc?.grants[input.grantIndex];
+      if (!grant) return;
+      grant.endsOn = computedEnd;
+      await tx`
+        update private.settings
+        set value = ${tx.json(snapshot as never)}, updated_at = now()
+        where key = ${GOOGLE_SHEET_STAGING_KEY}
+      `;
+    }).catch(() => undefined);
+  }
+
   return {
     syncedToGoogleSheet: appliedNow,
     via: appliedNow ? "realtime" : "queued",
