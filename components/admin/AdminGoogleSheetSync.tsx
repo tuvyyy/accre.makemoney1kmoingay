@@ -1095,10 +1095,7 @@ export function AdminGoogleSheetSync({
               >
                 <div className={styles.mobileAccHeader}>
                   <div className={styles.mobileAccTopRow}>
-                    <span
-                      className={styles.indexPill}
-                      style={isEven ? { borderColor: "#c7d2fe", color: "#4338ca" } : undefined}
-                    >
+                    <span className={styles.indexPill}>
                       {index + 1}
                     </span>
                     <button
