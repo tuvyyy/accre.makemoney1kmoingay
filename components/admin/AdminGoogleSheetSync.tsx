@@ -39,23 +39,11 @@ class AdminSessionError extends Error {
   }
 }
 
-function matchTag(grant: StagedGrantView) {
-  if (grant.matchStatus === "MATCHED") {
-    if (grant.alreadyGrantedLive) return { text: "Web", cls: styles.tagWeb };
-    if (grant.matchSource === "NAME") return { text: "Khớp tên", cls: styles.tagMatched };
-    if (grant.matchSource === "ALIAS") return { text: "Đã gắn", cls: styles.tagMatched };
-    return { text: "Khớp SĐT", cls: styles.tagMatched };
-  }
-  if (grant.matchStatus === "AMBIGUOUS_NAME") {
-    return { text: `Trùng ${grant.ambiguousCount}`, cls: styles.tagWarn };
-  }
-  if (grant.matchStatus === "UNAPPROVED") {
-    return { text: "Chưa duyệt", cls: styles.tagWarn };
-  }
-  if (grant.matchStatus === "INVALID_DATE") {
-    return { text: "Sai ngày", cls: styles.tagWarn };
-  }
-  return { text: "Ngoài web", cls: styles.tagNote };
+function rowIssueLabel(grant: StagedGrantView): string | null {
+  if (grant.matchStatus === "AMBIGUOUS_NAME") return `Trùng ${grant.ambiguousCount} tên`;
+  if (grant.matchStatus === "UNAPPROVED") return "Chưa duyệt";
+  if (grant.matchStatus === "INVALID_DATE") return "Sai ngày";
+  return null;
 }
 
 function grantUsage(g: { startsOn: string | null; endsOn: string | null }, now: number) {
@@ -506,12 +494,17 @@ export function AdminGoogleSheetSync({
     };
 
     const statusLabel = acc.status === "ACTIVE" ? "Sống" : acc.status === "DEAD" ? "Đi" : "Tạm dừng";
-    const statusClass = acc.status === "ACTIVE" ? styles.active : acc.status === "DEAD" ? styles.expired : styles.paused;
+    const statusTextClass =
+      acc.status === "ACTIVE"
+        ? styles.statusActiveText
+        : acc.status === "DEAD"
+          ? styles.statusExpiredText
+          : styles.statusSoonText;
 
     return (
       <>
         <td rowSpan={rowSpan} className={styles.number}>
-          <span className={styles.indexPill}>{index + 1}</span>
+          {index + 1}
         </td>
         <td rowSpan={rowSpan} className={styles.account}>
           <div className={styles.credentials}>
@@ -521,7 +514,7 @@ export function AdminGoogleSheetSync({
           </div>
           <div className={styles.accountTools}>
             <span
-              className={`${styles.statusPill} ${statusClass}`}
+              className={`${styles.statusText} ${statusTextClass}`}
               title={acc.existsInLive ? "Acc đã có trên bảng chính" : "Acc mới từ Google Sheet"}
             >
               <span className={styles.statusDot} aria-hidden="true" />
@@ -653,10 +646,21 @@ export function AdminGoogleSheetSync({
           </button>
 
           <div className={styles.toolbarStats}>
-            <span className={styles.statChip}><strong>{data.counts.accounts}</strong> acc</span>
-            <span className={styles.statChip}><strong>{data.counts.matchedGrants}/{data.counts.totalGrants}</strong> trên web</span>
-            {soonCount > 0 && <span className={styles.soonBadge}><strong>{soonCount}</strong> sắp hết</span>}
-            {expiredCount > 0 && <span className={styles.expiredBadge}><strong>{expiredCount}</strong> hết hạn</span>}
+            <span><strong>{data.counts.accounts}</strong> acc</span>
+            <span>·</span>
+            <span><strong>{data.counts.matchedGrants}/{data.counts.totalGrants}</strong> trên web</span>
+            {soonCount > 0 && (
+              <>
+                <span>·</span>
+                <span className={styles.soonStat}><strong>{soonCount}</strong> sắp hết</span>
+              </>
+            )}
+            {expiredCount > 0 && (
+              <>
+                <span>·</span>
+                <span className={styles.expiredStat}><strong>{expiredCount}</strong> hết hạn</span>
+              </>
+            )}
           </div>
         </div>
 
@@ -664,7 +668,7 @@ export function AdminGoogleSheetSync({
         <div className={styles.tableWrap} tabIndex={0} aria-label="Bảng Sheet đồng bộ từ Google Sheets">
           <table className={styles.table}>
             <colgroup>
-              {[48, 330, 210, 174, 132, 132, 76, 98, 96].map((width, i) => (
+              {[44, 330, 195, 174, 132, 132, 76, 94, 96].map((width, i) => (
                 <col key={i} style={{ width }} />
               ))}
             </colgroup>
@@ -705,7 +709,7 @@ export function AdminGoogleSheetSync({
                       const displayStart = draft ? draft.startsOn : (grant.startsOn ?? "");
                       const displayEnd = draft ? draft.endsOn : (grant.endsOn ?? "");
                       const days = grantUsage({ startsOn: displayStart || null, endsOn: displayEnd || null }, now);
-                      const tag = matchTag(grant);
+                      const issueLabel = rowIssueLabel(grant);
                       const rowToneClass = isDirty
                         ? styles.rowDirty
                         : !days
@@ -733,7 +737,7 @@ export function AdminGoogleSheetSync({
                         <tr key={rowKey} className={rowToneClass}>
                           {rowIdx === 0 && accountCells(acc, count, index)}
                           <td className={styles.customerFirstCell} style={{ paddingInline: 6 }}>
-                            <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
                               <input
                                 type="text"
                                 className={styles.inlineNameInput}
@@ -745,9 +749,9 @@ export function AdminGoogleSheetSync({
                                 onKeyDown={onEnterSave}
                                 style={{ flex: 1, minWidth: 0 }}
                               />
-                              <span className={`${styles.tagPill} ${tag.cls}`}>
-                                {tag.text}
-                              </span>
+                              {issueLabel && (
+                                <span className={styles.tagWarnText}>{issueLabel}</span>
+                              )}
                             </div>
                           </td>
 
@@ -810,7 +814,7 @@ export function AdminGoogleSheetSync({
                               </div>
                             ) : (
                               <div className={styles.phoneCell}>
-                                <span className={styles.noteOnlyLabel}>Chỉ lưu nhắc hạn</span>
+                                <span className={styles.noteOnlyLabel}>Ngoài web</span>
                                 {grant.customerName && (
                                   <button
                                     type="button"
@@ -820,7 +824,7 @@ export function AdminGoogleSheetSync({
                                     onClick={() => setEditingAliasRow(rowKey)}
                                   >
                                     <Link2 size={12} />
-                                    Gắn web
+                                    Gắn
                                   </button>
                                 )}
                               </div>
@@ -866,16 +870,16 @@ export function AdminGoogleSheetSync({
                           </td>
                           <td className={styles.days}>
                             <span
-                              className={`${styles.daysBadge} ${
+                              className={`${styles.daysLabel} ${
                                 !days
                                   ? ""
                                   : days.upcoming
-                                    ? styles.upcoming
+                                    ? styles.upcomingText
                                     : days.remaining === 0
-                                      ? styles.expired
+                                      ? styles.expiredText
                                       : days.remaining <= 3
-                                        ? styles.soon
-                                        : styles.active
+                                        ? styles.soonText
+                                        : styles.activeText
                               }`}
                             >
                               {!days
@@ -1064,7 +1068,12 @@ export function AdminGoogleSheetSync({
             const isEven = index % 2 === 1;
             const isCredOpen = Boolean(expandedMobAcc[acc.email]);
             const statusLabel = acc.status === "ACTIVE" ? "Sống" : acc.status === "DEAD" ? "Đi" : "Tạm dừng";
-            const statusClass = acc.status === "ACTIVE" ? styles.active : acc.status === "DEAD" ? styles.expired : styles.paused;
+            const statusTextClass =
+              acc.status === "ACTIVE"
+                ? styles.statusActiveText
+                : acc.status === "DEAD"
+                  ? styles.statusExpiredText
+                  : styles.statusSoonText;
 
             // On mobile, when a customer filter is active, show only the matching rows inside each card
             const visibleGrants = acc.grants
@@ -1095,9 +1104,7 @@ export function AdminGoogleSheetSync({
               >
                 <div className={styles.mobileAccHeader}>
                   <div className={styles.mobileAccTopRow}>
-                    <span className={styles.indexPill}>
-                      {index + 1}
-                    </span>
+                    <span className={styles.mobileIndexNum}>{index + 1}.</span>
                     <button
                       type="button"
                       className={styles.mobileEmailBtn}
@@ -1115,15 +1122,10 @@ export function AdminGoogleSheetSync({
                   </div>
 
                   <div className={styles.mobileAccMetaRow}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                      <span className={`${styles.statusPill} ${statusClass}`} style={{ height: 26 }}>
-                        <span className={styles.statusDot} aria-hidden="true" />
-                        {statusLabel}
-                      </span>
-                      <span className={styles.statChip} style={{ height: 26 }}>
-                        {acc.grants.length} khách
-                      </span>
-                    </div>
+                    <span className={`${styles.statusText} ${statusTextClass}`}>
+                      <span className={styles.statusDot} aria-hidden="true" />
+                      {statusLabel} · {acc.grants.length} khách
+                    </span>
 
                     <button
                       type="button"
@@ -1193,7 +1195,6 @@ export function AdminGoogleSheetSync({
                     visibleGrants.map(({ grant, rowIdx }) => {
                       const rowKey = `${acc.email}-${grant.sheetRow ?? rowIdx}`;
                       const days = grantUsage(grant, now);
-                      const tag = matchTag(grant);
                       const isExpired = Boolean(days && days.remaining === 0);
                       const isSoon = Boolean(days && !days.upcoming && days.remaining > 0 && days.remaining <= 3);
 
@@ -1209,19 +1210,18 @@ export function AdminGoogleSheetSync({
                               <span className={styles.mobileGrantName}>
                                 {grant.customerName || grant.matchedCustomerName || "Khách chưa đặt tên"}
                               </span>
-                              <span className={`${styles.tagPill} ${tag.cls}`}>{tag.text}</span>
                             </div>
                             <span
-                              className={`${styles.daysBadge} ${
+                              className={`${styles.daysLabel} ${
                                 !days
                                   ? ""
                                   : days.upcoming
-                                    ? styles.upcoming
+                                    ? styles.upcomingText
                                     : isExpired
-                                      ? styles.expired
+                                      ? styles.expiredText
                                       : isSoon
-                                        ? styles.soon
-                                        : styles.active
+                                        ? styles.soonText
+                                        : styles.activeText
                               }`}
                             >
                               {!days
@@ -1237,11 +1237,10 @@ export function AdminGoogleSheetSync({
                           <div className={styles.mobileGrantBottom}>
                             <div className={styles.mobileGrantMeta}>
                               <span className={styles.mobileGrantPhone}>
-                                {grant.phone || "Chỉ lưu nhắc hạn"}
+                                {grant.phone || "Ngoài web"}
                               </span>
                               <span className={styles.mobileGrantDates}>
                                 {grant.startsOn || "—"} → <strong>{grant.endsOn || "—"}</strong>
-                                {days ? ` (${days.used}d)` : ""}
                               </span>
                             </div>
 

@@ -17,12 +17,11 @@
   opacity: 0.45;
 }
 
-/* Outer Card Shell */
+/* Outer Card Shell - flat, crisp, minimal */
 .card {
-  border: 1px solid #e2e8f0;
-  border-radius: 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
   background: #ffffff;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 8px 24px -12px rgba(15, 23, 42, 0.08);
   overflow: hidden;
 }
 
@@ -32,7 +31,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 11px 14px;
+  padding: 10px 12px;
   background: #ffffff;
   border-bottom: 1px solid #e2e8f0;
 }
@@ -45,8 +44,8 @@
   max-width: 100%;
   height: 36px;
   border: 1px solid #e2e8f0;
-  border-radius: 9px;
-  padding: 0 11px;
+  border-radius: 8px;
+  padding: 0 10px;
   background: #f8fafc;
   color: #64748b;
   transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
@@ -76,7 +75,7 @@
 .toolbar > button {
   height: 36px;
   border: 1px solid #e2e8f0;
-  border-radius: 9px;
+  border-radius: 8px;
   padding: 0 11px;
   color: #334155;
   background: #ffffff;
@@ -94,62 +93,32 @@
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 12.5px;
+  gap: 12px;
+  font-size: 13px;
   color: #64748b;
 }
 
-.statChip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 26px;
-  padding: 0 9px;
-  border-radius: 9999px;
-  background: #f1f5f9;
-  color: #475569;
-  font-weight: 500;
-}
-
-.statChip strong {
+.toolbarStats strong {
   color: #0f172a;
   font-weight: 700;
 }
 
-.soonBadge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 26px;
-  padding: 0 9px;
-  border-radius: 9999px;
-  background: #fef3c7;
-  color: #92400e;
-  border: 1px solid #fde68a;
+.soonStat {
+  color: #b45309;
   font-weight: 600;
 }
 
-.soonBadge strong {
-  color: #92400e;
-  font-weight: 700;
+.soonStat strong {
+  color: #b45309;
 }
 
-.expiredBadge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 26px;
-  padding: 0 9px;
-  border-radius: 9999px;
-  background: #ffe4e6;
+.expiredStat {
   color: #be123c;
-  border: 1px solid #fecdd3;
   font-weight: 600;
 }
 
-.expiredBadge strong {
-  color: #9f1239;
-  font-weight: 700;
+.expiredStat strong {
+  color: #be123c;
 }
 
 /* Table Container */
@@ -237,16 +206,20 @@
   border-bottom: 0;
 }
 
-/* Frozen Left Columns (clean neutral slate, no colored stripes) */
+/* Frozen Left Columns (plain numbers, zero nested boxes) */
 .table .number {
   position: sticky;
   left: 0;
-  width: 48px;
+  width: 44px;
   z-index: 3;
   background: #f8fafc;
   text-align: center;
   vertical-align: top;
-  padding-top: 12px;
+  padding-top: 13px;
+  color: #64748b;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   border-right: 1px solid #e2e8f0;
 }
 
@@ -254,30 +227,14 @@
   background: #f1f5f9;
 }
 
-.indexPill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
-  color: #334155;
-  font-size: 12px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
 .table .account {
   position: sticky;
-  left: 48px;
+  left: 44px;
   z-index: 3;
   background: #f8fafc;
   vertical-align: top;
   padding: 8px 10px;
   border-right: 1.5px solid #cbd5e1;
-  box-shadow: 4px 0 10px -4px rgba(15, 23, 42, 0.06);
 }
 
 .table tbody:nth-of-type(even) td.account {
@@ -361,25 +318,34 @@
 }
 
 .accountTools {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-  margin-top: 7px;
-  padding-top: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 6px;
   border-top: 1px solid #e2e8f0;
 }
 
-.statusPill {
+.statusText {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   gap: 5px;
-  height: 30px;
-  border-radius: 7px;
-  font-size: 11.5px;
-  font-weight: 700;
-  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 600;
   white-space: nowrap;
+}
+
+.statusActiveText {
+  color: #047857;
+}
+
+.statusSoonText {
+  color: #b45309;
+}
+
+.statusExpiredText {
+  color: #be123c;
 }
 
 .statusDot {
@@ -390,10 +356,10 @@
 }
 
 .accountApplyBtn {
-  height: 30px;
+  height: 28px;
   border: 1px solid #cbd5e1;
-  border-radius: 7px;
-  padding: 0 8px;
+  border-radius: 6px;
+  padding: 0 9px;
   background: #ffffff;
   color: #334155;
   font-size: 12px;
@@ -458,61 +424,32 @@
   font-weight: 700 !important;
 }
 
-/* Subtle Badges & Pills */
-.active {
-  background: #ecfdf5;
+/* Clean Semantic Text (no heavy pill borders on every row) */
+.activeText {
   color: #047857;
-  border: 1px solid #a7f3d0;
+  font-weight: 600;
 }
 
-.paused,
-.soon {
-  background: #fef3c7;
-  color: #92400e;
-  border: 1px solid #fde68a;
-}
-
-.expired {
-  background: #ffe4e6;
-  color: #be123c;
-  border: 1px solid #fecdd3;
-}
-
-.upcoming {
-  background: #eff6ff;
-  color: #1d4ed8;
-  border: 1px solid #bfdbfe;
-}
-
-.tagWeb {
-  background: #eff6ff;
-  color: #1d4ed8;
-  border: 1px solid #dbeafe;
-}
-
-.tagMatched {
-  background: #ecfdf5;
-  color: #047857;
-  border: 1px solid #d1fae5;
-}
-
-.tagNote {
-  background: #f1f5f9;
-  color: #64748b;
-  border: 1px solid #e2e8f0;
-}
-
-.tagWarn {
-  background: #fef3c7;
+.pausedText,
+.soonText {
   color: #b45309;
-  border: 1px solid #fde68a;
+  font-weight: 700;
 }
 
-.tagPill {
+.expiredText {
+  color: #be123c;
+  font-weight: 700;
+}
+
+.upcomingText {
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+.tagWarnText {
   flex-shrink: 0;
-  border-radius: 9999px;
-  padding: 2px 7px;
-  font-size: 10.5px;
+  color: #b45309;
+  font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -579,18 +516,12 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   color: #475569;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
-.daysBadge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 26px;
-  border-radius: 7px;
-  padding: 0 8px;
-  font-size: 12px;
-  font-weight: 700;
+.daysLabel {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
 .renewColCell {
@@ -601,14 +532,14 @@
 
 .quickRenewBtn {
   width: 100%;
-  height: 30px;
+  height: 28px;
   padding: 0 6px;
-  border: 1px solid #6ee7b7;
-  border-radius: 8px;
-  background: #ecfdf5;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #ffffff;
   color: #047857;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
   white-space: nowrap;
 }
 
@@ -882,13 +813,21 @@
   min-width: 0;
 }
 
+.mobileIndexNum {
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
 .mobileEmailBtn {
   flex: 1;
   min-width: 0;
   justify-content: flex-start !important;
-  padding: 4px 6px;
+  padding: 2px 4px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 6px;
   background: transparent;
   color: #0f172a;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -1103,7 +1042,6 @@
 :global(.admin-theme[data-admin-theme="dark"]) .card {
   background: #0f172a;
   border-color: #1e293b;
-  box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.5);
 }
 
 :global(.admin-theme[data-admin-theme="dark"]) .toolbar {
@@ -1138,33 +1076,22 @@
   background: #273549;
 }
 
-:global(.admin-theme[data-admin-theme="dark"]) .statChip {
-  background: #1e293b;
+:global(.admin-theme[data-admin-theme="dark"]) .toolbarStats {
   color: #94a3b8;
 }
 
-:global(.admin-theme[data-admin-theme="dark"]) .statChip strong {
+:global(.admin-theme[data-admin-theme="dark"]) .toolbarStats strong {
   color: #f8fafc;
 }
 
-:global(.admin-theme[data-admin-theme="dark"]) .soonBadge {
-  background: rgba(180, 83, 9, 0.25);
-  border-color: rgba(251, 191, 36, 0.35);
-  color: #fcd34d;
+:global(.admin-theme[data-admin-theme="dark"]) .soonStat,
+:global(.admin-theme[data-admin-theme="dark"]) .soonStat strong {
+  color: #fbbf24;
 }
 
-:global(.admin-theme[data-admin-theme="dark"]) .soonBadge strong {
-  color: #fde68a;
-}
-
-:global(.admin-theme[data-admin-theme="dark"]) .expiredBadge {
-  background: rgba(190, 18, 60, 0.25);
-  border-color: rgba(251, 113, 133, 0.35);
-  color: #fda4af;
-}
-
-:global(.admin-theme[data-admin-theme="dark"]) .expiredBadge strong {
-  color: #fecdd3;
+:global(.admin-theme[data-admin-theme="dark"]) .expiredStat,
+:global(.admin-theme[data-admin-theme="dark"]) .expiredStat strong {
+  color: #fb7185;
 }
 
 :global(.admin-theme[data-admin-theme="dark"]) .tableWrap {
@@ -1197,6 +1124,7 @@
 
 :global(.admin-theme[data-admin-theme="dark"]) .table .number {
   background: #0b1120;
+  color: #94a3b8;
   border-right-color: #1e293b;
 }
 
@@ -1204,16 +1132,9 @@
   background: #111b2e;
 }
 
-:global(.admin-theme[data-admin-theme="dark"]) .indexPill {
-  background: #1e293b;
-  border-color: #334155;
-  color: #cbd5e1;
-}
-
 :global(.admin-theme[data-admin-theme="dark"]) .table .account {
   background: #0d1526;
   border-right-color: #334155;
-  box-shadow: 4px 0 12px -4px rgba(0, 0, 0, 0.45);
 }
 
 :global(.admin-theme[data-admin-theme="dark"]) .table tbody:nth-of-type(even) td.account {
@@ -1301,49 +1222,31 @@
   color: #f8fafc;
 }
 
-:global(.admin-theme[data-admin-theme="dark"]) .active,
-:global(.admin-theme[data-admin-theme="dark"]) .tagMatched {
-  background: rgba(6, 78, 59, 0.4);
-  border-color: rgba(52, 211, 153, 0.3);
+:global(.admin-theme[data-admin-theme="dark"]) .activeText,
+:global(.admin-theme[data-admin-theme="dark"]) .statusActiveText {
   color: #34d399;
 }
 
-:global(.admin-theme[data-admin-theme="dark"]) .tagWeb {
-  background: rgba(30, 64, 175, 0.32);
-  border-color: rgba(96, 165, 250, 0.3);
-  color: #93c5fd;
+:global(.admin-theme[data-admin-theme="dark"]) .pausedText,
+:global(.admin-theme[data-admin-theme="dark"]) .soonText,
+:global(.admin-theme[data-admin-theme="dark"]) .statusSoonText,
+:global(.admin-theme[data-admin-theme="dark"]) .tagWarnText {
+  color: #fbbf24;
 }
 
-:global(.admin-theme[data-admin-theme="dark"]) .tagNote {
-  background: #1e293b;
-  border-color: #334155;
-  color: #94a3b8;
+:global(.admin-theme[data-admin-theme="dark"]) .expiredText,
+:global(.admin-theme[data-admin-theme="dark"]) .statusExpiredText {
+  color: #fb7185;
 }
 
-:global(.admin-theme[data-admin-theme="dark"]) .paused,
-:global(.admin-theme[data-admin-theme="dark"]) .soon,
-:global(.admin-theme[data-admin-theme="dark"]) .tagWarn {
-  background: rgba(180, 83, 9, 0.32);
-  border-color: rgba(251, 191, 36, 0.35);
-  color: #fcd34d;
-}
-
-:global(.admin-theme[data-admin-theme="dark"]) .expired {
-  background: rgba(190, 18, 60, 0.34);
-  border-color: rgba(251, 113, 133, 0.35);
-  color: #fda4af;
-}
-
-:global(.admin-theme[data-admin-theme="dark"]) .upcoming {
-  background: rgba(30, 64, 175, 0.32);
-  border-color: rgba(96, 165, 250, 0.35);
-  color: #93c5fd;
+:global(.admin-theme[data-admin-theme="dark"]) .upcomingText {
+  color: #60a5fa;
 }
 
 :global(.admin-theme[data-admin-theme="dark"]) .quickRenewBtn {
-  background: rgba(6, 78, 59, 0.42);
-  border-color: rgba(52, 211, 153, 0.35);
-  color: #6ee7b7;
+  background: #1e293b;
+  border-color: #334155;
+  color: #34d399;
 }
 
 :global(.admin-theme[data-admin-theme="dark"]) .quickRenewBtn:hover:not(:disabled) {
