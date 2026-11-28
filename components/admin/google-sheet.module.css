@@ -124,7 +124,9 @@
 /* Table Container */
 .tableWrap {
   width: 100%;
-  max-height: max(400px, calc(100dvh - 320px));
+  flex: 1;
+  min-height: 280px;
+  max-height: max(460px, calc(100dvh - 215px));
   overflow: auto;
   background: #ffffff;
   outline-color: #10b981;
@@ -1010,6 +1012,48 @@
   font-size: 12px;
   color: #64748b;
   line-height: 1.5;
+}
+
+@media (min-width: 768px) {
+  :global(main):has(> .sheet) {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - 57px);
+    padding-bottom: 10px !important;
+  }
+  :global(main):has(> .sheet) > * {
+    flex-shrink: 0;
+  }
+  .sheet {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .sheet > * {
+    flex-shrink: 0;
+  }
+  .card.desktopOnly {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .toolbar,
+  .bottom {
+    flex-shrink: 0;
+  }
+  .tableWrap {
+    flex: 1;
+    min-height: 240px;
+    max-height: none;
+  }
+}
+
+@media (min-width: 1024px) {
+  :global(main):has(> .sheet) {
+    height: 100dvh;
+  }
 }
 
 /* Mobile Responsive (iPhone touch ergonomics) */
