@@ -163,7 +163,7 @@
 
 .table {
   width: 100%;
-  min-width: 1290px;
+  min-width: 1320px;
   table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
@@ -223,14 +223,14 @@
   border-right: 0;
 }
 
-/* Subtle alternating account blocks */
+/* Distinct alternating account blocks (Emerald-white vs Indigo-ice) */
 .table tbody:nth-of-type(even) td {
-  background: #fafbfc;
+  background: #f4f7ff;
 }
 
-/* Strong, unmistakable divider between account blocks across ALL columns */
+/* Bold, unmistakable divider between account blocks across ALL columns */
 .table tbody:not(:first-of-type) tr:first-child td {
-  border-top: 2px solid #cbd5e1;
+  border-top: 3px solid #334155;
 }
 
 .table tbody:last-child tr:last-child td {
@@ -243,15 +243,18 @@
   left: 0;
   width: 48px;
   z-index: 3;
-  background: #f8fafc;
+  background: #f0fdf4;
+  box-shadow: inset 4px 0 0 #059669;
   text-align: center;
   vertical-align: top;
   padding-top: 12px;
-  border-right: 1px solid #e2e8f0;
+  border-right: 1px solid #d1fae5;
 }
 
 .table tbody:nth-of-type(even) td.number {
-  background: #f1f5f9;
+  background: #eef2ff;
+  box-shadow: inset 4px 0 0 #4f46e5;
+  border-right-color: #c7d2fe;
 }
 
 .indexPill {
@@ -262,18 +265,23 @@
   height: 24px;
   border-radius: 7px;
   background: #ffffff;
-  border: 1px solid #e2e8f0;
-  color: #475569;
+  border: 1px solid #a7f3d0;
+  color: #047857;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
+}
+
+.table tbody:nth-of-type(even) .indexPill {
+  border-color: #c7d2fe;
+  color: #4338ca;
 }
 
 .table .account {
   position: sticky;
   left: 48px;
   z-index: 3;
-  background: #f8fafc;
+  background: #f7fdf9;
   vertical-align: top;
   padding: 8px 10px;
   border-right: 1.5px solid #cbd5e1;
@@ -281,7 +289,7 @@
 }
 
 .table tbody:nth-of-type(even) td.account {
-  background: #f1f5f9;
+  background: #f3f6ff;
 }
 
 /* Credential Stack inside Account Cell */
@@ -593,15 +601,22 @@
   font-weight: 700;
 }
 
+.renewColCell {
+  text-align: center;
+  padding: 4px 6px !important;
+  border-left: 1px solid #e2e8f0;
+}
+
 .quickRenewBtn {
-  height: 26px;
-  padding: 0 8px;
-  border: 1px solid #a7f3d0;
-  border-radius: 7px;
+  width: 100%;
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid #6ee7b7;
+  border-radius: 8px;
   background: #ecfdf5;
   color: #047857;
-  font-size: 11.5px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 800;
   white-space: nowrap;
 }
 
@@ -612,10 +627,10 @@
 }
 
 .rowSaveBtn {
-  height: 26px;
-  padding: 0 9px;
+  height: 30px;
+  padding: 0 8px;
   border: 1px solid #059669;
-  border-radius: 7px;
+  border-radius: 8px;
   background: #059669;
   color: #ffffff;
   font-size: 11.5px;
@@ -628,11 +643,11 @@
 }
 
 .rowCancelBtn {
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 30px;
   padding: 0;
   border: 1px solid #cbd5e1;
-  border-radius: 7px;
+  border-radius: 8px;
   background: #ffffff;
   color: #64748b;
 }
@@ -925,36 +940,49 @@
 }
 
 :global(.admin-theme[data-admin-theme="dark"]) .table tbody:nth-of-type(even) td {
-  background: #131d31;
+  background: #141d34;
 }
 
 :global(.admin-theme[data-admin-theme="dark"]) .table tbody:not(:first-of-type) tr:first-child td {
-  border-top: 2px solid #475569;
+  border-top: 3px solid #64748b;
 }
 
 :global(.admin-theme[data-admin-theme="dark"]) .table .number {
-  background: #0b1120;
+  background: #0b1817;
+  box-shadow: inset 4px 0 0 #10b981;
   border-right-color: #1e293b;
 }
 
 :global(.admin-theme[data-admin-theme="dark"]) .table tbody:nth-of-type(even) td.number {
-  background: #111b2e;
+  background: #131833;
+  box-shadow: inset 4px 0 0 #6366f1;
+  border-right-color: #312e81;
 }
 
 :global(.admin-theme[data-admin-theme="dark"]) .indexPill {
-  background: #1e293b;
-  border-color: #334155;
-  color: #cbd5e1;
+  background: #0f2922;
+  border-color: rgba(52, 211, 153, 0.35);
+  color: #34d399;
+}
+
+:global(.admin-theme[data-admin-theme="dark"]) .table tbody:nth-of-type(even) .indexPill {
+  background: #1e1b4b;
+  border-color: rgba(129, 140, 248, 0.4);
+  color: #a5b4fc;
 }
 
 :global(.admin-theme[data-admin-theme="dark"]) .table .account {
-  background: #0d1526;
+  background: #0d171c;
   border-right-color: #334155;
   box-shadow: 4px 0 12px -4px rgba(0, 0, 0, 0.45);
 }
 
 :global(.admin-theme[data-admin-theme="dark"]) .table tbody:nth-of-type(even) td.account {
-  background: #131e33;
+  background: #131b32;
+}
+
+:global(.admin-theme[data-admin-theme="dark"]) .renewColCell {
+  border-left-color: #1e293b;
 }
 
 :global(.admin-theme[data-admin-theme="dark"]) .table .copyLine {

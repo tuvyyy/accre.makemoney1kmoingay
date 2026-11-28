@@ -516,11 +516,13 @@ function applyEditsToSheetFast_(sheet, edits) {
       }
     }
 
-    // Update Ngày bắt đầu as real Date so formulas recalculate cleanly
+    // Update Ngày bắt đầu as real Date and preserve yyyy-mm-dd format (matching rest of Sheet!)
     if (cols.startsOn !== -1 && typeof edit.startsOn === "string" && edit.startsOn.trim()) {
       var startDate = parseIsoDateToSheetDate_(edit.startsOn);
       if (startDate) {
-        sheet.getRange(targetSheetRow, cols.startsOn + 1).setValue(startDate);
+        var startCell = sheet.getRange(targetSheetRow, cols.startsOn + 1);
+        startCell.setValue(startDate);
+        startCell.setNumberFormat("yyyy-mm-dd");
       }
     }
 
@@ -532,6 +534,7 @@ function applyEditsToSheetFast_(sheet, edits) {
         var customEndDate = parseIsoDateToSheetDate_(edit.endsOn);
         if (customEndDate) {
           endCell.setValue(customEndDate);
+          endCell.setNumberFormat("yyyy-mm-dd");
         }
       } else if (!existingFormula) {
         // Self-heal formula from a nearby row in the same column if one exists
@@ -544,6 +547,7 @@ function applyEditsToSheetFast_(sheet, edits) {
           var donor = sheet.getRange(candRow, cols.endsOn + 1);
           if (donor.getFormula()) {
             donor.copyTo(endCell, SpreadsheetApp.CopyPasteType.PASTE_FORMULA, false);
+            endCell.setNumberFormat("yyyy-mm-dd");
             restoredFormula = true;
             break;
           }
@@ -552,6 +556,7 @@ function applyEditsToSheetFast_(sheet, edits) {
           var fallbackEndDate = parseIsoDateToSheetDate_(edit.endsOn);
           if (fallbackEndDate) {
             endCell.setValue(fallbackEndDate);
+            endCell.setNumberFormat("yyyy-mm-dd");
           }
         }
       }
@@ -578,7 +583,7 @@ function applyEditsToSheetFast_(sheet, edits) {
 
 function getHiddenRowSetFast_(sheet, grid, forceRescan, knownVisibleRow) {
   var cache = CacheService.getScriptCache();
-  var cacheKey = CACHE_HIDDEN_PREFIX + sheet.getSheetId() + "_" + grid.lastRow;
+  var cacheKey = CACHE_HIDDEN_PREFIX + sheet.getSheetId();
 
   if (!forceRescan) {
     try {
@@ -615,22 +620,12 @@ function getHiddenRowSetFast_(sheet, grid, forceRescan, knownVisibleRow) {
     var sheetRowNumber = row + 1;
     var blockEndIdx = emailBlocks[row];
 
-    // Fast block check: if an account block is merged vertically [row..blockEndIdx]
-    // and both top & bottom rows are hidden, mark entire block hidden without checking middle rows!
+    // Fast block check: 1 RPC per vertically merged Email account block (~1.5s cold scan!)
     if (blockEndIdx && blockEndIdx > row) {
-      var topHidden = isRowHidden(row + 1);
-      var botHidden = isRowHidden(blockEndIdx + 1);
-      if (topHidden && botHidden) {
+      if (isRowHidden(row + 1)) {
         for (var br = row; br <= blockEndIdx; br++) {
           hiddenMap[String(br + 1)] = 1;
         }
-        row = blockEndIdx;
-        continue;
-      }
-      if (topHidden) hiddenMap[String(row + 1)] = 1;
-      if (botHidden) hiddenMap[String(blockEndIdx + 1)] = 1;
-      for (var mr = row + 1; mr < blockEndIdx; mr++) {
-        if (isRowHidden(mr + 1)) hiddenMap[String(mr + 1)] = 1;
       }
       row = blockEndIdx;
       continue;

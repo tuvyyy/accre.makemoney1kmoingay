@@ -648,13 +648,13 @@ export function AdminGoogleSheetSync({
         <div className={styles.tableWrap} tabIndex={0} aria-label="Bảng Sheet đồng bộ từ Google Sheets">
           <table className={styles.table}>
             <colgroup>
-              {[48, 332, 215, 178, 134, 134, 78, 170].map((width, i) => (
+              {[48, 330, 210, 174, 132, 132, 76, 98, 96].map((width, i) => (
                 <col key={i} style={{ width }} />
               ))}
             </colgroup>
             <thead>
               <tr>
-                {["TT", "Tài Khoản", "Khách (Sheet)", "SĐT / Khách web", "Ngày bắt đầu", "Ngày hết hạn", "Đã dùng", "Còn lại · Gia hạn"].map(
+                {["TT", "Tài Khoản", "Khách (Sheet)", "SĐT / Khách web", "Ngày bắt đầu", "Ngày hết hạn", "Đã dùng", "Còn lại", "Gia hạn"].map(
                   (label, i) => (
                     <th
                       key={label}
@@ -849,73 +849,71 @@ export function AdminGoogleSheetSync({
                             {days ? `${days.used} ngày` : "—"}
                           </td>
                           <td className={styles.days}>
-                            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
-                              {isDirty ? (
-                                <>
-                                  <button
-                                    type="button"
-                                    className={styles.rowSaveBtn}
-                                    disabled={!!busy}
-                                    title="Lưu & đồng bộ ngay sang Google Sheet"
-                                    onClick={() => void saveRowEdit(acc, grant, rowIdx, rowKey)}
-                                  >
-                                    {busy === `edit-${rowKey}` ? (
-                                      <Loader2 size={12} className="animate-spin" />
-                                    ) : (
-                                      <Check size={12} />
-                                    )}
-                                    Lưu
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className={styles.rowCancelBtn}
-                                    disabled={!!busy}
-                                    title="Hủy sửa"
-                                    aria-label="Hủy sửa"
-                                    onClick={() => discardRowDraft(rowKey)}
-                                  >
-                                    <X size={12} />
-                                  </button>
-                                </>
-                              ) : (
-                                <>
-                                  <span
-                                    className={`${styles.daysBadge} ${
-                                      !days
-                                        ? ""
-                                        : days.upcoming
-                                          ? styles.upcoming
-                                          : days.remaining === 0
-                                            ? styles.expired
-                                            : days.remaining <= 3
-                                              ? styles.soon
-                                              : styles.active
-                                    }`}
-                                  >
-                                    {!days
-                                      ? "—"
-                                      : days.upcoming
-                                        ? "Chưa chạy"
-                                        : days.remaining === 0
-                                          ? "Hết hạn"
-                                          : `${days.remaining} ngày`}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    className={styles.quickRenewBtn}
-                                    disabled={!!busy}
-                                    title="Gia hạn nhanh +1 tháng & đồng bộ ngay Google Sheet"
-                                    onClick={() => void quickRenewRow(acc, grant, rowIdx, rowKey)}
-                                  >
-                                    {busy === `edit-${rowKey}` ? (
-                                      <Loader2 size={11} className="animate-spin" />
-                                    ) : (
-                                      "+1T"
-                                    )}
-                                  </button>
-                                </>
-                              )}
-                            </div>
+                            <span
+                              className={`${styles.daysBadge} ${
+                                !days
+                                  ? ""
+                                  : days.upcoming
+                                    ? styles.upcoming
+                                    : days.remaining === 0
+                                      ? styles.expired
+                                      : days.remaining <= 3
+                                        ? styles.soon
+                                        : styles.active
+                              }`}
+                            >
+                              {!days
+                                ? "—"
+                                : days.upcoming
+                                  ? "Chưa chạy"
+                                  : days.remaining === 0
+                                    ? "Hết hạn"
+                                    : `${days.remaining} ngày`}
+                            </span>
+                          </td>
+                          <td className={styles.renewColCell}>
+                            {isDirty ? (
+                              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 4 }}>
+                                <button
+                                  type="button"
+                                  className={styles.rowSaveBtn}
+                                  disabled={!!busy}
+                                  title="Lưu & đồng bộ ngay sang Google Sheet"
+                                  onClick={() => void saveRowEdit(acc, grant, rowIdx, rowKey)}
+                                >
+                                  {busy === `edit-${rowKey}` ? (
+                                    <Loader2 size={12} className="animate-spin" />
+                                  ) : (
+                                    <Check size={12} />
+                                  )}
+                                  Lưu
+                                </button>
+                                <button
+                                  type="button"
+                                  className={styles.rowCancelBtn}
+                                  disabled={!!busy}
+                                  title="Hủy sửa"
+                                  aria-label="Hủy sửa"
+                                  onClick={() => discardRowDraft(rowKey)}
+                                >
+                                  <X size={12} />
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                className={styles.quickRenewBtn}
+                                disabled={!!busy}
+                                title="Gia hạn nhanh +1 tháng & đồng bộ ngay Google Sheet"
+                                onClick={() => void quickRenewRow(acc, grant, rowIdx, rowKey)}
+                              >
+                                {busy === `edit-${rowKey}` ? (
+                                  <Loader2 size={12} className="animate-spin" />
+                                ) : (
+                                  "+1 tháng"
+                                )}
+                              </button>
+                            )}
                           </td>
                         </tr>
                       );
@@ -923,7 +921,7 @@ export function AdminGoogleSheetSync({
                   ) : (
                     <tr>
                       {accountCells(acc, 1, index)}
-                      <td colSpan={6} className={styles.emptyCustomer}>
+                      <td colSpan={7} className={styles.emptyCustomer}>
                         Chưa có dòng khách nào trên Google Sheet cho acc này.
                       </td>
                     </tr>
@@ -935,7 +933,7 @@ export function AdminGoogleSheetSync({
             {!shown.length && (
               <tbody>
                 <tr>
-                  <td colSpan={8} className={styles.empty}>
+                  <td colSpan={9} className={styles.empty}>
                     {data.hasData
                       ? "Không có tài khoản nào khớp bộ lọc."
                       : "Chưa có dữ liệu đồng bộ từ Google Sheets."}
