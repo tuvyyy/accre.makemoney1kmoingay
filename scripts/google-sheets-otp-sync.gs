@@ -1,15 +1,18 @@
 /**
- * AccRe — Google Sheets → Web OTP Sync (ACC SHARE only)
+ * AccRe — Google Sheets → Web "Sheet đồng bộ" (ACC SHARE only, chế độ cách ly an toàn)
+ *
+ * Dữ liệu đẩy lên sẽ lưu riêng vào tab /admin/otp/google-sheet để bạn kiểm tra,
+ * KHÔNG tự động đè lên bảng quản lý cũ (/admin/otp) hay quyền OTP của khách.
  *
  * Cách cài đặt:
  * 1. Mở Google Sheet -> Tiện ích mở rộng (Extensions) -> Apps Script.
  * 2. Dán toàn bộ nội dung file này vào Code.gs rồi bấm Lưu (Ctrl+S).
- * 3. Tải lại trang Google Sheet -> sẽ thấy menu "AccRe Sync" trên thanh công cụ.
+ * 3. Tải lại trang Google Sheet -> sẽ thấy menu "AccRe Sync".
  * 4. Bấm "AccRe Sync" -> "Cấu hình URL & Secret":
  *    - URL: https://accre-shop.vercel.app/api/integrations/google-sheets/otp-sync
  *    - Secret: đúng giá trị GOOGLE_SHEETS_SYNC_SECRET đã đặt trên Vercel
  *    - Tên tab: GPT PLUS
- * 5. Bấm "Đồng bộ lên Web (An toàn)" để chạy thử, hoặc bật "Tự động đồng bộ mỗi 5 phút".
+ * 5. Bấm "Đồng bộ sang tab Sheet đồng bộ" để test, hoặc bật "Tự động đồng bộ mỗi 5 phút".
  */
 
 var PROP_URL = "ACCRE_SYNC_URL";
@@ -21,8 +24,7 @@ var TZ = "Asia/Ho_Chi_Minh";
 function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu("AccRe Sync")
-    .addItem("Đồng bộ lên Web (An toàn)", "syncAccShareSafe")
-    .addItem("Đồng bộ & Thu hồi gói đã xóa", "syncAccShareWithRevoke")
+    .addItem("Đồng bộ sang tab Sheet đồng bộ", "syncAccShareToStaging")
     .addSeparator()
     .addItem("Bật tự động đồng bộ mỗi 5 phút", "installAutoSyncTrigger")
     .addItem("Tắt tự động đồng bộ", "removeAutoSyncTrigger")
@@ -36,11 +38,11 @@ function configureSyncSettings() {
   var props = PropertiesService.getScriptProperties();
 
   var currentUrl = props.getProperty(PROP_URL) || "https://accre-shop.vercel.app/api/integrations/google-sheets/otp-sync";
-  var urlRes = ui.prompt("1/3 · URL API đồng bộ", "Nhập URL endpoint trên web:", ui.ButtonSet.OK_CANCEL);
+  var urlRes = ui.prompt("1/3 · URL API đồng bộ", "Mặc định: " + currentUrl, ui.ButtonSet.OK_CANCEL);
   if (urlRes.getSelectedButton() !== ui.Button.OK) return;
   var url = urlRes.getResponseText().trim() || currentUrl;
 
-  var secretRes = ui.prompt("2/3 · Khóa bí mật (GOOGLE_SHEETS_SYNC_SECRET)", "Nhập khóa bí mật đã đặt trên Vercel (được lưu riêng trong Script Properties):", ui.ButtonSet.OK_CANCEL);
+  var secretRes = ui.prompt("2/3 · Khóa bí mật (GOOGLE_SHEETS_SYNC_SECRET)", "Nhập khóa bí mật đã đặt trên Vercel:", ui.ButtonSet.OK_CANCEL);
   if (secretRes.getSelectedButton() !== ui.Button.OK) return;
   var secret = secretRes.getResponseText().trim();
   if (secret.length < 16) {
@@ -67,7 +69,7 @@ function installAutoSyncTrigger() {
     .timeBased()
     .everyMinutes(5)
     .create();
-  SpreadsheetApp.getUi().alert("Đã bật tự động đồng bộ (chế độ an toàn) mỗi 5 phút.");
+  SpreadsheetApp.getUi().alert("Đã bật tự động đồng bộ sang tab Sheet đồng bộ mỗi 5 phút.");
 }
 
 function removeAutoSyncTrigger() {
@@ -86,26 +88,15 @@ function removeAutoSyncTrigger_(silent) {
   }
 }
 
-function syncAccShareSafe() {
-  runSync_(false, true);
+function syncAccShareToStaging() {
+  runSync_(true);
 }
 
 function syncAccShareAuto() {
-  runSync_(false, false);
+  runSync_(false);
 }
 
-function syncAccShareWithRevoke() {
-  var ui = SpreadsheetApp.getUi();
-  var confirm = ui.alert(
-    "Xác nhận đồng bộ & thu hồi",
-    "Chế độ này sẽ THU HỒI quyền OTP của khách đã bị xóa khỏi acc trên Sheet (chỉ áp dụng cho các acc mà mọi dòng khách đều đã có SĐT hợp lệ). Tiếp tục?",
-    ui.ButtonSet.YES_NO
-  );
-  if (confirm !== ui.Button.YES) return;
-  runSync_(true, true);
-}
-
-function runSync_(revokeMissingGrants, interactive) {
+function runSync_(interactive) {
   var props = PropertiesService.getScriptProperties();
   var url = (props.getProperty(PROP_URL) || "").trim();
   var secret = (props.getProperty(PROP_SECRET) || "").trim();
@@ -133,7 +124,6 @@ function runSync_(revokeMissingGrants, interactive) {
 
   var payload = {
     sheetName: sheet.getName(),
-    revokeMissingGrants: Boolean(revokeMissingGrants),
     accounts: parsed.accounts,
   };
 
@@ -163,23 +153,13 @@ function runSync_(revokeMissingGrants, interactive) {
     return;
   }
 
-  var s = body.summary || {};
+  var s = body.staged || {};
   var lines = [
-    "Đồng bộ thành công!",
-    "- Acc SHARE mới: " + (s.accountsCreated || 0),
-    "- Acc SHARE cập nhật: " + (s.accountsUpdated || 0),
-    "- Gói khách đã đồng bộ: " + (s.grantsSynced || 0),
+    "Đã đẩy sang tab Sheet đồng bộ trên web (/admin/otp/google-sheet)!",
+    "- Acc ACC SHARE: " + (s.accountsStaged || 0),
+    "- Tổng dòng khách: " + (s.totalGrantRows || 0) + " (có SĐT: " + (s.rowsWithPhone || 0) + ", chưa có SĐT: " + (s.rowsWithoutPhone || 0) + ")",
+    "- Bảng quản lý cũ & quyền khách hiện tại vẫn giữ nguyên an toàn.",
   ];
-  if (s.grantsRevoked) lines.push("- Gói đã thu hồi: " + s.grantsRevoked);
-  if (s.skippedNoPhone) lines.push("- Dòng khách chưa có SĐT (bỏ qua): " + s.skippedNoPhone);
-  if (s.unmatchedCustomers && s.unmatchedCustomers.length) {
-    lines.push("- SĐT chưa có tài khoản trên web (" + s.unmatchedCustomers.length + "):");
-    for (var i = 0; i < Math.min(8, s.unmatchedCustomers.length); i++) {
-      var u = s.unmatchedCustomers[i];
-      lines.push("   • " + u.phone + (u.customerName ? " (" + u.customerName + ")" : "") + " — " + u.email);
-    }
-    if (s.unmatchedCustomers.length > 8) lines.push("   • ...");
-  }
   if (s.warnings && s.warnings.length) {
     lines.push("- Cảnh báo: " + s.warnings.slice(0, 5).join(" | "));
   }
@@ -226,7 +206,7 @@ function extractAccShareAccounts_(sheet) {
   var values = range.getValues();
   var displayValues = range.getDisplayValues();
 
-  // Resolve merged cells so every row in a merged vertical block inherits top-left value
+  // Resolve merged cells so every row inside a vertical merge inherits top-left value
   var mergedRanges = range.getMergedRanges();
   for (var m = 0; m < mergedRanges.length; m++) {
     var mr = mergedRanges[m];

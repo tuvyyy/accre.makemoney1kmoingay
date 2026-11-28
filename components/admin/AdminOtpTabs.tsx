@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { LayoutDashboard, KeyRound, ScrollText, ExternalLink, Users } from "lucide-react";
+import { LayoutDashboard, KeyRound, ScrollText, ExternalLink, Users, FileSpreadsheet } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const tabs = [
   { href: "/admin/otp", label: "Bảng quản lý", icon: LayoutDashboard, exact: true },
+  { href: "/admin/otp/google-sheet", label: "Sheet đồng bộ", icon: FileSpreadsheet, exact: false },
   { href: "/admin/otp/accounts", label: "Tài khoản", icon: KeyRound, exact: false },
   { href: "/admin/users", label: "Người dùng", icon: Users, exact: false },
   { href: "/admin/otp/logs", label: "Nhật ký", icon: ScrollText, exact: false },

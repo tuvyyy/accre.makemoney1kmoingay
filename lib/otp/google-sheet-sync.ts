@@ -1,9 +1,17 @@
 import "server-only";
-import { withTransaction } from "@/lib/database";
-import { encryptServerSecret, encryptTotpSecret } from "@/lib/security/crypto";
+import { database, withDatabaseReadRetry, withTransaction } from "@/lib/database";
+import {
+  decryptServerSecret,
+  decryptTotpSecret,
+  encryptServerSecret,
+  encryptTotpSecret,
+  type EncryptedValue,
+} from "@/lib/security/crypto";
 import { normalizePhone } from "@/lib/otp/portal-policy";
 import { sheetDate, sheetInstant } from "@/lib/otp/sheet-policy";
 import { parseTotpInput } from "@/lib/otp/totp-service";
+
+export const GOOGLE_SHEET_STAGING_KEY = "otp_google_sheet_staging_v1";
 
 export type GoogleSheetGrantInput = {
   customerName?: string | null;
@@ -42,10 +50,127 @@ export type GoogleSheetSyncSummary = {
   warnings: string[];
 };
 
+type SerializedSecret = {
+  ciphertext: string;
+  iv: string;
+  authTag: string;
+  keyVersion: number;
+};
+
+type StagedGrantRecord = {
+  customerName: string | null;
+  rawPhone: string | null;
+  normalizedPhone: string | null;
+  startsOn: string | null;
+  endsOn: string | null;
+};
+
+type StagedAccountRecord = {
+  email: string;
+  normalizedEmail: string;
+  accountType: "ACC SHARE";
+  status: "ACTIVE" | "DISABLED" | "DEAD";
+  recordedOn: string;
+  purchasedOn: string | null;
+  passwordEncrypted: SerializedSecret | null;
+  totpEncrypted: SerializedSecret | null;
+  totpInvalid?: boolean;
+  grants: StagedGrantRecord[];
+};
+
+type StagedSnapshot = {
+  version: 1;
+  sheetName: string;
+  syncedAt: string;
+  lastAppliedAt: string | null;
+  accountsIgnoredNonShare: number;
+  warnings: string[];
+  accounts: StagedAccountRecord[];
+};
+
+export type StagedGrantMatchStatus =
+  | "MATCHED"
+  | "NO_PHONE"
+  | "NOT_REGISTERED"
+  | "UNAPPROVED"
+  | "INVALID_DATE";
+
+export type StagedGrantView = {
+  customerName: string | null;
+  phone: string | null;
+  startsOn: string | null;
+  endsOn: string | null;
+  matchStatus: StagedGrantMatchStatus;
+  matchedCustomerId: string | null;
+  matchedCustomerName: string | null;
+  alreadyGrantedLive: boolean;
+};
+
+export type StagedAccountView = {
+  email: string;
+  status: "ACTIVE" | "DISABLED" | "DEAD";
+  recordedOn: string;
+  purchasedOn: string | null;
+  hasPassword: boolean;
+  hasTotp: boolean;
+  totpInvalid: boolean;
+  existsInLive: boolean;
+  grants: StagedGrantView[];
+};
+
+export type GoogleSheetStagingView = {
+  hasData: boolean;
+  sheetName: string | null;
+  syncedAt: string | null;
+  lastAppliedAt: string | null;
+  accountsIgnoredNonShare: number;
+  warnings: string[];
+  counts: {
+    accounts: number;
+    newAccounts: number;
+    totalGrants: number;
+    matchedGrants: number;
+    noPhoneGrants: number;
+    notRegisteredGrants: number;
+    unapprovedGrants: number;
+  };
+  accounts: StagedAccountView[];
+  now: number;
+};
+
+export type GoogleSheetStageResult = {
+  sheetName: string;
+  syncedAt: string;
+  accountsStaged: number;
+  accountsIgnoredNonShare: number;
+  totalGrantRows: number;
+  rowsWithPhone: number;
+  rowsWithoutPhone: number;
+  warnings: string[];
+};
+
 export class GoogleSheetSyncInputError extends Error {}
 
 const MAX_ACCOUNTS_PER_SYNC = 500;
 const MAX_GRANTS_PER_ACCOUNT = 20;
+
+function serializeSecret(value: EncryptedValue): SerializedSecret {
+  return {
+    ciphertext: value.ciphertext.toString("base64"),
+    iv: value.iv.toString("base64"),
+    authTag: value.authTag.toString("base64"),
+    keyVersion: value.keyVersion,
+  };
+}
+
+function deserializeSecret(value: SerializedSecret): EncryptedValue {
+  return {
+    ciphertext: Buffer.from(value.ciphertext, "base64"),
+    iv: Buffer.from(value.iv, "base64"),
+    authTag: Buffer.from(value.authTag, "base64"),
+    keyVersion: value.keyVersion,
+  };
+}
 
 export function isAccShareType(raw: unknown): boolean {
   if (typeof raw !== "string") return false;
@@ -72,21 +197,18 @@ export function normalizeSheetDate(raw: unknown): string | null {
   const value = raw.trim();
   if (!value) return null;
 
-  // YYYY-MM-DD or YYYY/MM/DD
   const ymd = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec(value);
   if (ymd) {
     const candidate = `${ymd[1]}-${ymd[2].padStart(2, "0")}-${ymd[3].padStart(2, "0")}`;
     return sheetInstant(candidate) ? candidate : null;
   }
 
-  // DD/MM/YYYY or DD-MM-YYYY
   const dmy = /^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/.exec(value);
   if (dmy) {
     const candidate = `${dmy[3]}-${dmy[2].padStart(2, "0")}-${dmy[1].padStart(2, "0")}`;
     return sheetInstant(candidate) ? candidate : null;
   }
 
-  // ISO timestamp fallback
   const parsed = Date.parse(value);
   if (Number.isFinite(parsed)) {
     const candidate = sheetDate(new Date(parsed).toISOString());
@@ -96,12 +218,6 @@ export function normalizeSheetDate(raw: unknown): string | null {
   return null;
 }
 
-/**
- * Normalizes a phone coming from Google Sheets / Excel.
- * Handles +84, 84, separators, and 9-digit Vietnam mobile numbers where Sheets
- * stripped the leading 0 (e.g. 901234567 -> 0901234567).
- * Also extracts a phone embedded inside a label like "Bích Nhi - 0901234567".
- */
 export function normalizeSheetPhone(raw: unknown): string | null {
   if (typeof raw === "number" && Number.isFinite(raw)) {
     return normalizeSheetPhone(String(Math.trunc(raw)));
@@ -114,16 +230,13 @@ export function normalizeSheetPhone(raw: unknown): string | null {
   if (direct) return direct;
 
   const compact = trimmed.replace(/[\s().-]/g, "");
-  // 84xxxxxxxxx without leading +
   if (/^84\d{9,10}$/.test(compact)) {
     return normalizePhone(`0${compact.slice(2)}`);
   }
-  // 9-digit mobile with leading 0 stripped by spreadsheet number formatting
   if (/^[1-9]\d{8}$/.test(compact)) {
     return normalizePhone(`0${compact}`);
   }
 
-  // Embedded phone inside free text like "Bích Nhi - 0901 234 567"
   const embedded = trimmed.match(/(?:\+?84|0)(?:[\s().-]*\d){9,10}/);
   if (embedded) {
     return normalizePhone(embedded[0].replace(/^84/, "0"));
@@ -201,9 +314,434 @@ export function parseGoogleSheetSyncPayload(raw: unknown): GoogleSheetSyncPayloa
   };
 }
 
-export async function syncGoogleSheetOtpAccounts(
+async function loadRawSnapshot(): Promise<StagedSnapshot | null> {
+  const [row] = await withDatabaseReadRetry((sql) => sql<{ value: unknown }[]>`
+    select value from private.settings
+    where key = ${GOOGLE_SHEET_STAGING_KEY}
+    limit 1
+  `);
+  const val = row?.value;
+  if (!val || typeof val !== "object" || Array.isArray(val)) return null;
+  const candidate = val as Partial<StagedSnapshot>;
+  if (candidate.version !== 1 || !Array.isArray(candidate.accounts)) return null;
+  return candidate as StagedSnapshot;
+}
+
+/**
+ * Saves incoming Google Sheet ACC SHARE data into an isolated staging slot
+ * inside private.settings. NEVER modifies live otp.accounts or otp_access_grants.
+ */
+export async function saveGoogleSheetStagingSnapshot(
   payload: GoogleSheetSyncPayload,
   meta?: { ip?: string | null; userAgent?: string | null },
+): Promise<GoogleSheetStageResult> {
+  const previous = await loadRawSnapshot().catch(() => null);
+  const previousByEmail = new Map<string, StagedAccountRecord>();
+  for (const prevAcc of previous?.accounts ?? []) {
+    previousByEmail.set(prevAcc.normalizedEmail, prevAcc);
+  }
+
+  const today = sheetDate(new Date().toISOString());
+  const syncedAt = new Date().toISOString();
+  const stagedAccounts: StagedAccountRecord[] = [];
+  const warnings: string[] = [];
+  let accountsIgnoredNonShare = 0;
+  let totalGrantRows = 0;
+  let rowsWithPhone = 0;
+  let rowsWithoutPhone = 0;
+
+  for (const acc of payload.accounts) {
+    if (!isAccShareType(acc.accountType)) {
+      accountsIgnoredNonShare += 1;
+      continue;
+    }
+
+    const email = acc.email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      warnings.push(`Bỏ qua dòng có email không hợp lệ: "${email || "(trống)"}".`);
+      continue;
+    }
+
+    const normalizedEmail = email.toLowerCase();
+    const prev = previousByEmail.get(normalizedEmail);
+    const status = normalizeSheetAccountStatus(acc.status);
+    const recordedOn = normalizeSheetDate(acc.recordedOn) ?? prev?.recordedOn ?? today;
+    const purchasedOn = normalizeSheetDate(acc.purchasedOn) ?? prev?.purchasedOn ?? null;
+
+    const rawPassword = typeof acc.password === "string" && acc.password.length <= 1024 && !/[\u0000-\u001f]/.test(acc.password)
+      ? acc.password.trim()
+      : "";
+    const rawTotp = typeof acc.totp === "string" && acc.totp.length <= 2048 && !/[\u0000-\u001f]/.test(acc.totp)
+      ? acc.totp.trim()
+      : "";
+
+    let passwordEncrypted: SerializedSecret | null = prev?.passwordEncrypted ?? null;
+    if (rawPassword) {
+      passwordEncrypted = serializeSecret(encryptServerSecret(rawPassword));
+    }
+
+    let totpEncrypted: SerializedSecret | null = prev?.totpEncrypted ?? null;
+    let totpInvalid = false;
+    if (rawTotp) {
+      try {
+        const parsed = parseTotpInput(rawTotp);
+        totpEncrypted = serializeSecret(encryptTotpSecret(parsed.secretBase32));
+      } catch {
+        totpInvalid = true;
+        warnings.push(`Acc ${email}: mã 2FA chưa đúng định dạng.`);
+      }
+    }
+
+    const grants: StagedGrantRecord[] = [];
+    for (const grant of acc.grants) {
+      const normalizedPhone = normalizeSheetPhone(grant.phone) ?? normalizeSheetPhone(grant.customerName);
+      const customerName = cleanCustomerName(grant.customerName, normalizedPhone);
+      if (!normalizedPhone && !customerName) continue;
+
+      totalGrantRows += 1;
+      if (normalizedPhone) rowsWithPhone += 1;
+      else rowsWithoutPhone += 1;
+
+      grants.push({
+        customerName,
+        rawPhone: typeof grant.phone === "string" ? grant.phone.trim() || null : null,
+        normalizedPhone,
+        startsOn: normalizeSheetDate(grant.startsOn),
+        endsOn: normalizeSheetDate(grant.endsOn),
+      });
+    }
+
+    stagedAccounts.push({
+      email,
+      normalizedEmail,
+      accountType: "ACC SHARE",
+      status,
+      recordedOn,
+      purchasedOn,
+      passwordEncrypted,
+      totpEncrypted,
+      totpInvalid,
+      grants,
+    });
+  }
+
+  const snapshot: StagedSnapshot = {
+    version: 1,
+    sheetName: payload.sheetName || "GPT PLUS",
+    syncedAt,
+    lastAppliedAt: previous?.lastAppliedAt ?? null,
+    accountsIgnoredNonShare,
+    warnings: warnings.slice(0, 50),
+    accounts: stagedAccounts,
+  };
+
+  await withTransaction(async (tx) => {
+    await tx`
+      insert into private.settings (key, value, description)
+      values (${GOOGLE_SHEET_STAGING_KEY}, ${tx.json(snapshot as never)}, 'Isolated staging snapshot from Google Sheets ACC SHARE sync')
+      on conflict (key) do update set value = excluded.value, updated_at = now()
+    `;
+    await tx`
+      insert into private.audit_logs (event_type, actor_type, outcome, ip, user_agent, metadata)
+      values (
+        'GOOGLE_SHEET_OTP_STAGED',
+        'SYSTEM',
+        'SUCCESS',
+        ${meta?.ip ?? null},
+        ${meta?.userAgent ?? null},
+        ${tx.json({
+          sheetName: snapshot.sheetName,
+          accountsStaged: stagedAccounts.length,
+          accountsIgnoredNonShare,
+          totalGrantRows,
+          rowsWithPhone,
+          rowsWithoutPhone,
+          warningCount: warnings.length,
+        })}
+      )
+    `;
+  });
+
+  return {
+    sheetName: snapshot.sheetName,
+    syncedAt,
+    accountsStaged: stagedAccounts.length,
+    accountsIgnoredNonShare,
+    totalGrantRows,
+    rowsWithPhone,
+    rowsWithoutPhone,
+    warnings: snapshot.warnings,
+  };
+}
+
+/**
+ * Builds the admin-safe preview of the isolated Google Sheet staging snapshot,
+ * cross-checked live against private.customers and otp.accounts without exposing secrets.
+ */
+export async function getGoogleSheetStagingView(): Promise<GoogleSheetStagingView> {
+  const now = Date.now();
+  const snapshot = await loadRawSnapshot();
+  if (!snapshot) {
+    return {
+      hasData: false,
+      sheetName: null,
+      syncedAt: null,
+      lastAppliedAt: null,
+      accountsIgnoredNonShare: 0,
+      warnings: [],
+      counts: {
+        accounts: 0,
+        newAccounts: 0,
+        totalGrants: 0,
+        matchedGrants: 0,
+        noPhoneGrants: 0,
+        notRegisteredGrants: 0,
+        unapprovedGrants: 0,
+      },
+      accounts: [],
+      now,
+    };
+  }
+
+  const [liveAccounts, liveCustomers, liveGrants] = await Promise.all([
+    withDatabaseReadRetry((sql) => sql<{ id: string; normalized_email: string }[]>`
+      select id, normalized_email from otp.accounts
+    `),
+    withDatabaseReadRetry((sql) => sql<{
+      id: string;
+      name: string | null;
+      phone: string | null;
+      contact: string | null;
+      approval_status: string;
+      is_active: boolean;
+    }[]>`
+      select id, name, phone, contact, approval_status, is_active
+      from private.customers
+      where password_hash is not null
+    `),
+    withDatabaseReadRetry((sql) => sql<{ account_id: string; customer_id: string }[]>`
+      select account_id, customer_id
+      from private.otp_access_grants
+      where status = 'ACTIVE'
+    `).catch(() => []),
+  ]);
+
+  const liveAccountIdByEmail = new Map(liveAccounts.map((a) => [a.normalized_email, a.id]));
+  const customerByPhone = new Map<string, (typeof liveCustomers)[number]>();
+  for (const c of liveCustomers) {
+    const p1 = c.phone ? normalizePhone(c.phone) : null;
+    const p2 = c.contact ? normalizePhone(c.contact) : null;
+    if (p1) customerByPhone.set(p1, c);
+    if (p2 && !customerByPhone.has(p2)) customerByPhone.set(p2, c);
+  }
+  const liveGrantPairs = new Set(liveGrants.map((g) => `${g.account_id}:${g.customer_id}`));
+
+  let newAccounts = 0;
+  let totalGrants = 0;
+  let matchedGrants = 0;
+  let noPhoneGrants = 0;
+  let notRegisteredGrants = 0;
+  let unapprovedGrants = 0;
+
+  const accountsView: StagedAccountView[] = snapshot.accounts.map((acc) => {
+    const liveAccountId = liveAccountIdByEmail.get(acc.normalizedEmail) ?? null;
+    if (!liveAccountId) newAccounts += 1;
+
+    const grantsView: StagedGrantView[] = acc.grants.map((grant) => {
+      totalGrants += 1;
+      const phone = grant.normalizedPhone;
+      if (!phone) {
+        noPhoneGrants += 1;
+        return {
+          customerName: grant.customerName,
+          phone: null,
+          startsOn: grant.startsOn,
+          endsOn: grant.endsOn,
+          matchStatus: "NO_PHONE",
+          matchedCustomerId: null,
+          matchedCustomerName: null,
+          alreadyGrantedLive: false,
+        };
+      }
+
+      const startIso = grant.startsOn ? sheetInstant(grant.startsOn, false) : null;
+      const endIso = grant.endsOn ? sheetInstant(grant.endsOn, true) : null;
+      const validDates = Boolean(startIso && endIso && Date.parse(startIso) < Date.parse(endIso));
+
+      const customer = customerByPhone.get(phone);
+      if (!customer) {
+        notRegisteredGrants += 1;
+        return {
+          customerName: grant.customerName,
+          phone,
+          startsOn: grant.startsOn,
+          endsOn: grant.endsOn,
+          matchStatus: "NOT_REGISTERED",
+          matchedCustomerId: null,
+          matchedCustomerName: null,
+          alreadyGrantedLive: false,
+        };
+      }
+
+      if (customer.approval_status !== "APPROVED" || !customer.is_active) {
+        unapprovedGrants += 1;
+        return {
+          customerName: grant.customerName,
+          phone,
+          startsOn: grant.startsOn,
+          endsOn: grant.endsOn,
+          matchStatus: "UNAPPROVED",
+          matchedCustomerId: customer.id,
+          matchedCustomerName: customer.name,
+          alreadyGrantedLive: false,
+        };
+      }
+
+      if (!validDates) {
+        return {
+          customerName: grant.customerName,
+          phone,
+          startsOn: grant.startsOn,
+          endsOn: grant.endsOn,
+          matchStatus: "INVALID_DATE",
+          matchedCustomerId: customer.id,
+          matchedCustomerName: customer.name,
+          alreadyGrantedLive: Boolean(liveAccountId && liveGrantPairs.has(`${liveAccountId}:${customer.id}`)),
+        };
+      }
+
+      matchedGrants += 1;
+      return {
+        customerName: grant.customerName,
+        phone,
+        startsOn: grant.startsOn,
+        endsOn: grant.endsOn,
+        matchStatus: "MATCHED",
+        matchedCustomerId: customer.id,
+        matchedCustomerName: customer.name,
+        alreadyGrantedLive: Boolean(liveAccountId && liveGrantPairs.has(`${liveAccountId}:${customer.id}`)),
+      };
+    });
+
+    return {
+      email: acc.email,
+      status: acc.status,
+      recordedOn: acc.recordedOn,
+      purchasedOn: acc.purchasedOn,
+      hasPassword: Boolean(acc.passwordEncrypted),
+      hasTotp: Boolean(acc.totpEncrypted),
+      totpInvalid: Boolean(acc.totpInvalid),
+      existsInLive: Boolean(liveAccountId),
+      grants: grantsView,
+    };
+  });
+
+  return {
+    hasData: true,
+    sheetName: snapshot.sheetName,
+    syncedAt: snapshot.syncedAt,
+    lastAppliedAt: snapshot.lastAppliedAt,
+    accountsIgnoredNonShare: snapshot.accountsIgnoredNonShare,
+    warnings: snapshot.warnings,
+    counts: {
+      accounts: accountsView.length,
+      newAccounts,
+      totalGrants,
+      matchedGrants,
+      noPhoneGrants,
+      notRegisteredGrants,
+      unapprovedGrants,
+    },
+    accounts: accountsView,
+    now,
+  };
+}
+
+/**
+ * Applies either one selected staged account or all staged accounts into live
+ * otp.accounts / private.otp_sheet_accounts / private.otp_access_grants.
+ */
+export async function applyGoogleSheetStagingToLive(options: {
+  accountEmail?: string | null;
+  revokeMissingGrants?: boolean;
+  actorId?: string | null;
+  ip?: string | null;
+  userAgent?: string | null;
+}): Promise<GoogleSheetSyncSummary> {
+  const snapshot = await loadRawSnapshot();
+  if (!snapshot || snapshot.accounts.length === 0) {
+    throw new GoogleSheetSyncInputError("Chưa có dữ liệu đồng bộ từ Google Sheets để áp dụng.");
+  }
+
+  const targetEmail = options.accountEmail?.trim().toLowerCase() || null;
+  const selected = targetEmail
+    ? snapshot.accounts.filter((acc) => acc.normalizedEmail === targetEmail)
+    : snapshot.accounts;
+
+  if (selected.length === 0) {
+    throw new GoogleSheetSyncInputError("Không tìm thấy tài khoản cần áp dụng trong bản đồng bộ.");
+  }
+
+  const accountsInput: GoogleSheetAccountInput[] = selected.map((acc) => {
+    let password: string | null = null;
+    let totp: string | null = null;
+    if (acc.passwordEncrypted) {
+      try {
+        password = decryptServerSecret(deserializeSecret(acc.passwordEncrypted));
+      } catch {
+        password = null;
+      }
+    }
+    if (acc.totpEncrypted) {
+      try {
+        totp = decryptTotpSecret(deserializeSecret(acc.totpEncrypted));
+      } catch {
+        totp = null;
+      }
+    }
+    return {
+      email: acc.email,
+      password,
+      totp,
+      accountType: "ACC SHARE",
+      status: acc.status,
+      recordedOn: acc.recordedOn,
+      purchasedOn: acc.purchasedOn,
+      grants: acc.grants.map((g) => ({
+        customerName: g.customerName,
+        phone: g.normalizedPhone ?? g.rawPhone,
+        startsOn: g.startsOn,
+        endsOn: g.endsOn,
+      })),
+    };
+  });
+
+  const summary = await syncGoogleSheetOtpAccounts(
+    {
+      sheetName: snapshot.sheetName,
+      revokeMissingGrants: options.revokeMissingGrants === true,
+      accounts: accountsInput,
+    },
+    { actorId: options.actorId, ip: options.ip, userAgent: options.userAgent },
+  );
+
+  // Record lastAppliedAt on the staging snapshot
+  const updatedSnapshot: StagedSnapshot = {
+    ...snapshot,
+    lastAppliedAt: new Date().toISOString(),
+  };
+  await database()`
+    update private.settings
+    set value = ${database().json(updatedSnapshot as never)}, updated_at = now()
+    where key = ${GOOGLE_SHEET_STAGING_KEY}
+  `.catch(() => undefined);
+
+  return summary;
+}
+
+export async function syncGoogleSheetOtpAccounts(
+  payload: GoogleSheetSyncPayload,
+  meta?: { actorId?: string | null; ip?: string | null; userAgent?: string | null },
 ): Promise<GoogleSheetSyncSummary> {
   const summary: GoogleSheetSyncSummary = {
     accountsReceived: payload.accounts.length,
@@ -339,7 +877,6 @@ export async function syncGoogleSheetOtpAccounts(
         const phone = normalizeSheetPhone(grant.phone) ?? normalizeSheetPhone(grant.customerName);
         const nameFromSheet = cleanCustomerName(grant.customerName, phone);
 
-        // Completely empty row inside a merged block
         if (!phone && !nameFromSheet) continue;
 
         if (!phone) {
@@ -389,7 +926,6 @@ export async function syncGoogleSheetOtpAccounts(
           continue;
         }
 
-        // Fill customer display name on web if it's still empty or just their phone number
         if (nameFromSheet && (!customer.name?.trim() || customer.name.trim() === phone)) {
           await tx`
             update private.customers
@@ -412,8 +948,6 @@ export async function syncGoogleSheetOtpAccounts(
         summary.grantsSynced += 1;
       }
 
-      // Safe revocation: only revoke missing grants when explicitly requested AND
-      // every customer row on this account was cleanly resolved (no missing phones).
       if (payload.revokeMissingGrants && !accountHasUnresolvedRows) {
         const keepIds = Array.from(matchedCustomerIds);
         const revoked = keepIds.length > 0
@@ -437,13 +971,13 @@ export async function syncGoogleSheetOtpAccounts(
     });
   }
 
-  // Record a safe, secret-free audit log entry
   await withTransaction(async (tx) => {
     await tx`
-      insert into private.audit_logs (event_type, actor_type, outcome, ip, user_agent, metadata)
+      insert into private.audit_logs (event_type, actor_type, actor_id, outcome, ip, user_agent, metadata)
       values (
-        'GOOGLE_SHEET_OTP_SYNC',
-        'SYSTEM',
+        'GOOGLE_SHEET_OTP_APPLIED',
+        ${meta?.actorId ? "ADMIN" : "SYSTEM"},
+        ${meta?.actorId ?? null},
         'SUCCESS',
         ${meta?.ip ?? null},
         ${meta?.userAgent ?? null},

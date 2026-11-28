@@ -4,7 +4,7 @@ import { clientAddress, enforceRequestBodyLimit } from "@/lib/security/request";
 import {
   GoogleSheetSyncInputError,
   parseGoogleSheetSyncPayload,
-  syncGoogleSheetOtpAccounts,
+  saveGoogleSheetStagingSnapshot,
 } from "@/lib/otp/google-sheet-sync";
 
 const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
@@ -37,7 +37,9 @@ export async function POST(request: Request) {
   try {
     const rawBody = await request.json().catch(() => null);
     const payload = parseGoogleSheetSyncPayload(rawBody);
-    const summary = await syncGoogleSheetOtpAccounts(payload, {
+    // Isolated staging mode: saves into /admin/otp/google-sheet without modifying
+    // live /admin/otp or active customer OTP grants until admin explicitly applies.
+    const staged = await saveGoogleSheetStagingSnapshot(payload, {
       ip: clientAddress(request),
       userAgent: request.headers.get("user-agent"),
     });
@@ -45,8 +47,8 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         ok: true,
-        summary,
-        message: `Đã đồng bộ ${summary.accountsCreated + summary.accountsUpdated} acc SHARE và ${summary.grantsSynced} gói khách.`,
+        staged,
+        message: `Đã đẩy ${staged.accountsStaged} acc SHARE (${staged.totalGrantRows} dòng khách) vào tab Sheet đồng bộ trên web. Bảng quản lý cũ và quyền OTP của khách vẫn giữ nguyên.`,
       },
       { headers: NO_STORE_HEADERS },
     );
@@ -57,9 +59,9 @@ export async function POST(request: Request) {
         { status: 400, headers: NO_STORE_HEADERS },
       );
     }
-    console.error("Google Sheets OTP sync failed:", error instanceof Error ? error.message : "Unknown error");
+    console.error("Google Sheets OTP staging failed:", error instanceof Error ? error.message : "Unknown error");
     return NextResponse.json(
-      { ok: false, message: "Lỗi máy chủ khi đồng bộ từ Google Sheets." },
+      { ok: false, message: "Lỗi máy chủ khi lưu dữ liệu từ Google Sheets." },
       { status: 500, headers: NO_STORE_HEADERS },
     );
   }
