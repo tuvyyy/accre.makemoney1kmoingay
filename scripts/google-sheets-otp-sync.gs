@@ -156,8 +156,9 @@ function runSync_(interactive) {
   var s = body.staged || {};
   var lines = [
     "Đã đẩy sang tab Sheet đồng bộ trên web (/admin/otp/google-sheet)!",
-    "- Acc ACC SHARE: " + (s.accountsStaged || 0),
-    "- Tổng dòng khách: " + (s.totalGrantRows || 0) + " (có SĐT: " + (s.rowsWithPhone || 0) + ", chưa có SĐT: " + (s.rowsWithoutPhone || 0) + ")",
+    "- Acc ACC SHARE đang hiển thị: " + (s.accountsStaged || 0),
+    "- Tổng dòng khách đang hiển thị: " + (s.totalGrantRows || 0) + " (có SĐT: " + (s.rowsWithPhone || 0) + ", chưa có SĐT: " + (s.rowsWithoutPhone || 0) + ")",
+    "- Hàng đang ẩn trên Sheet (đã bỏ qua): " + (parsed.hiddenRowsSkipped || 0),
     "- Bảng quản lý cũ & quyền khách hiện tại vẫn giữ nguyên an toàn.",
   ];
   if (s.warnings && s.warnings.length) {
@@ -275,8 +276,15 @@ function extractAccShareAccounts_(sheet) {
 
   var accountsMap = {};
   var accountsOrder = [];
+  var hiddenRowsSkipped = 0;
 
   for (var row = headerRowIdx + 1; row < values.length; row++) {
+    var sheetRowNumber = row + 1;
+    if (sheet.isRowHiddenByUser(sheetRowNumber) || sheet.isRowHiddenByFilter(sheetRowNumber)) {
+      hiddenRowsSkipped += 1;
+      continue;
+    }
+
     var typeVal = cellToString_(displayValues[row][cols.type]).replace(/\s+/g, " ").toUpperCase();
     if (typeVal !== "ACC SHARE") continue;
 
@@ -313,5 +321,5 @@ function extractAccShareAccounts_(sheet) {
     }
   }
 
-  return { error: null, accounts: accountsOrder };
+  return { error: null, accounts: accountsOrder, hiddenRowsSkipped: hiddenRowsSkipped };
 }

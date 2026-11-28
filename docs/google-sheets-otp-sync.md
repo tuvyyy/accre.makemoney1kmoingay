@@ -3,7 +3,7 @@
 Tích hợp cho phép bạn nhập/sửa trên Google Sheets (kể cả trên app Google Sheets của iPhone) rồi đồng bộ các tài khoản **`Loại = ACC SHARE`** sang **một tab riêng trên Web Admin** tại `/admin/otp/google-sheet` (**Sheet đồng bộ**).
 
 - **Cách ly hoàn toàn với bảng cũ**: Dữ liệu từ Google Sheets lưu riêng trong tab **Sheet đồng bộ** (Pass & 2FA mã hóa AES-256-GCM). **Bảng quản lý cũ (`/admin/otp`) và quyền lấy OTP hiện tại của khách không bị thay đổi** cho đến khi bạn tự bấm **Áp dụng acc này** hoặc **Áp dụng tất cả lên bảng chính**.
-- **Chỉ lọc acc `Loại = ACC SHARE`** (acc dùng chung màu vàng); tự bỏ qua `BHF`, `BH7D` (acc dùng riêng màu trắng).
+- **Chỉ lọc acc `Loại = ACC SHARE`** (acc dùng chung màu vàng) và **chỉ lấy các hàng đang hiển thị**; tự bỏ qua các hàng đã ẩn (ẩn tay hoặc ẩn theo bộ lọc) và bỏ qua `BHF`, `BH7D` (acc dùng riêng màu trắng).
 - **Giữ nguyên chế độ Riêng tư (Private)** cho file Google Sheets.
 - **Xử lý ô gộp dọc (merged cells)** tự động cho các cột `Email`, `Pass`, `2FA`, `Date`, `Date mua`, `Sống/ Đi`, `Loại`.
 
