@@ -6,6 +6,7 @@ import {
   Eye,
   EyeOff,
   HelpCircle,
+  Link2,
   Loader2,
   RefreshCw,
   Search,
@@ -21,13 +22,12 @@ import { sheetInstant, sheetUsage } from "@/lib/otp/sheet-policy";
 import type {
   GoogleSheetStagingView,
   StagedAccountView,
-  StagedGrantMatchStatus,
   StagedGrantView,
 } from "@/lib/otp/google-sheet-sync";
 import styles from "./otp-sheet.module.css";
 
 type SecretField = "password" | "totp";
-type Filter = "all" | "soon" | "expired" | "matched" | "no_phone" | "not_registered";
+type Filter = "all" | "soon" | "expired" | "matched" | "unmatched";
 
 class AdminSessionError extends Error {
   constructor(readonly reason: "reauth" | "expired") {
@@ -35,16 +35,23 @@ class AdminSessionError extends Error {
   }
 }
 
-function matchTag(status: StagedGrantMatchStatus, alreadyLive: boolean) {
-  if (status === "MATCHED") {
-    return alreadyLive
-      ? { text: "Đã trên web", color: "#1d4ed8", bg: "#dbeafe" }
-      : { text: "Khớp web", color: "#15803d", bg: "#dcfce7" };
+function matchTag(grant: StagedGrantView) {
+  if (grant.matchStatus === "MATCHED") {
+    if (grant.alreadyGrantedLive) return { text: "Đã trên web", color: "#1d4ed8", bg: "#dbeafe" };
+    if (grant.matchSource === "NAME") return { text: "Khớp tên", color: "#15803d", bg: "#dcfce7" };
+    if (grant.matchSource === "ALIAS") return { text: "Đã nhớ", color: "#0f766e", bg: "#ccfbf1" };
+    return { text: "Khớp SĐT", color: "#15803d", bg: "#dcfce7" };
   }
-  if (status === "NO_PHONE") return { text: "Chưa có SĐT", color: "#64748b", bg: "#f1f5f9" };
-  if (status === "NOT_REGISTERED") return { text: "Chưa đk web", color: "#be123c", bg: "#ffe4e6" };
-  if (status === "UNAPPROVED") return { text: "Chưa duyệt", color: "#b45309", bg: "#fef3c7" };
-  return { text: "Sai ngày", color: "#be123c", bg: "#ffe4e6" };
+  if (grant.matchStatus === "AMBIGUOUS_NAME") {
+    return { text: `Trùng ${grant.ambiguousCount} tên`, color: "#b45309", bg: "#fef3c7" };
+  }
+  if (grant.matchStatus === "UNAPPROVED") {
+    return { text: "Chưa duyệt", color: "#b45309", bg: "#fef3c7" };
+  }
+  if (grant.matchStatus === "INVALID_DATE") {
+    return { text: "Sai ngày", color: "#be123c", bg: "#ffe4e6" };
+  }
+  return { text: "Chưa khớp", color: "#64748b", bg: "#f1f5f9" };
 }
 
 function grantUsage(g: StagedGrantView, now: number) {
@@ -70,6 +77,7 @@ export function AdminGoogleSheetSync({
   const [notice, setNotice] = useState("");
   const [secrets, setSecrets] = useState<Record<string, Partial<Record<SecretField, string>>>>({});
   const [visible, setVisible] = useState<Record<string, boolean>>({});
+  const [editingAliasRow, setEditingAliasRow] = useState<string | null>(null);
   const [copied, setCopied] = useState<{ key: string; label: string } | null>(null);
   const copyTimer = useRef<number | null>(null);
   const [confirmApply, setConfirmApply] = useState<{ mode: "ALL" | "ONE"; email?: string } | null>(null);
@@ -87,9 +95,8 @@ export function AdminGoogleSheetSync({
     if (copyTimer.current) window.clearTimeout(copyTimer.current);
   }, []);
 
-  // Background refresh every 30s when tab is active
   useEffect(() => {
-    if (busy || authIssue) return;
+    if (busy || authIssue || editingAliasRow) return;
     let disposed = false;
     let refreshing = false;
     const poll = async () => {
@@ -128,7 +135,7 @@ export function AdminGoogleSheetSync({
       document.removeEventListener("visibilitychange", onFocus);
       window.clearInterval(timer);
     };
-  }, [busy, authIssue]);
+  }, [busy, authIssue, editingAliasRow]);
 
   async function request(body?: unknown) {
     const res = await fetch(
@@ -167,6 +174,22 @@ export function AdminGoogleSheetSync({
     } finally {
       setBusy("");
     }
+  }
+
+  async function mapAlias(sheetCustomerName: string, customerId: string) {
+    await run(`alias-${sheetCustomerName}`, async () => {
+      const result = await request({
+        action: "MAP_ALIAS",
+        sheetCustomerName,
+        customerId: customerId || null,
+      });
+      if (result.data) {
+        setData(result.data as GoogleSheetStagingView);
+        setNow(result.data.now ?? Date.now());
+      }
+      setEditingAliasRow(null);
+      setNotice(result.message || "Đã lưu liên kết khách hàng.");
+    });
   }
 
   async function secretValue(acc: StagedAccountView, field: SecretField): Promise<string> {
@@ -234,6 +257,8 @@ export function AdminGoogleSheetSync({
     }
   }
 
+  const unmatchedTotal = data.counts.noPhoneGrants + data.counts.notRegisteredGrants + data.counts.ambiguousGrants;
+
   const shown = useMemo(() => {
     const term = query.trim().toLocaleLowerCase("vi");
     return data.accounts.filter((acc) => {
@@ -249,8 +274,11 @@ export function AdminGoogleSheetSync({
       }
       if (filter === "all") return true;
       if (filter === "matched") return acc.grants.some((g) => g.matchStatus === "MATCHED");
-      if (filter === "no_phone") return acc.grants.some((g) => g.matchStatus === "NO_PHONE");
-      if (filter === "not_registered") return acc.grants.some((g) => g.matchStatus === "NOT_REGISTERED");
+      if (filter === "unmatched") {
+        return acc.grants.some((g) =>
+          g.matchStatus === "NO_PHONE" || g.matchStatus === "NOT_REGISTERED" || g.matchStatus === "AMBIGUOUS_NAME",
+        );
+      }
       return acc.grants.some((g) => {
         const d = grantUsage(g, now);
         return d && (filter === "expired" ? d.remaining === 0 : !d.upcoming && d.remaining > 0 && d.remaining <= 3);
@@ -400,7 +428,7 @@ export function AdminGoogleSheetSync({
       {showSetup && (
         <div className="mb-3 rounded-xl border border-slate-200 bg-white p-3.5 text-xs shadow-2xs space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <strong className="text-sm text-ink">Kết nối Google Sheets (cách ly an toàn — không đè bảng chính)</strong>
+            <strong className="text-sm text-ink">Kết nối Google Sheets (cách ly an toàn — tự khớp tên với /admin/users)</strong>
             {data.hasData && (
               <button
                 type="button"
@@ -426,12 +454,12 @@ export function AdminGoogleSheetSync({
             </button>
           </div>
           <p className="text-slate-500">
-            Tự động đồng bộ mỗi 5 phút từ tab <strong>{data.sheetName || "GPT PLUS"}</strong> (chỉ lấy <code>ACC SHARE</code>). Bảng chính <code>/admin/otp</code> chỉ thay đổi khi bạn chủ động bấm <strong>Áp dụng</strong>.
+            Tự động đồng bộ mỗi 5 phút từ tab <strong>{data.sheetName || "GPT PLUS"}</strong> (chỉ lấy <code>ACC SHARE</code>). Hệ thống tự lấy SĐT bằng cách khớp tên khách trên Sheet với tên trong <code>/admin/users</code> — tên nào chưa khớp có thể chọn 1 lần ở cột <strong>SĐT / Khách web</strong> để nhớ vĩnh viễn.
           </p>
         </div>
       )}
 
-      {/* Compact Spreadsheet Toolbar (Matches AdminOtpSheet) */}
+      {/* Compact Spreadsheet Toolbar */}
       <div className={styles.toolbar}>
         <label className={styles.search}>
           <Search size={16} />
@@ -449,11 +477,10 @@ export function AdminGoogleSheetSync({
           onChange={(e) => setFilter(e.target.value as Filter)}
         >
           <option value="all">Tất cả ({data.counts.accounts} acc)</option>
+          <option value="matched">Đã khớp web ({data.counts.matchedGrants})</option>
+          <option value="unmatched">Chưa khớp ({unmatchedTotal})</option>
           <option value="soon">Còn 1–3 ngày ({soonCount})</option>
           <option value="expired">Đã hết hạn ({expiredCount})</option>
-          <option value="matched">Đã khớp web ({data.counts.matchedGrants})</option>
-          <option value="no_phone">Chưa có SĐT ({data.counts.noPhoneGrants})</option>
-          <option value="not_registered">Chưa đk web ({data.counts.notRegisteredGrants})</option>
         </select>
 
         <button
@@ -472,8 +499,8 @@ export function AdminGoogleSheetSync({
         </button>
 
         <div className={styles.toolbarStats}>
-          <span><strong>{data.counts.accounts}</strong> acc SHARE</span>
-          <span><strong>{data.counts.totalGrants}</strong> khách</span>
+          <span><strong>{data.counts.accounts}</strong> acc</span>
+          <span><strong>{data.counts.matchedGrants}/{data.counts.totalGrants}</strong> đã khớp</span>
           {soonCount > 0 && <span className={styles.soonBadge}><strong>{soonCount}</strong> sắp hết</span>}
           {expiredCount > 0 && <span className={styles.unsavedBadge}><strong>{expiredCount}</strong> hết hạn</span>}
         </div>
@@ -487,15 +514,15 @@ export function AdminGoogleSheetSync({
 
       {/* Spreadsheet Grid Table */}
       <div className={styles.tableWrap} tabIndex={0} aria-label="Bảng Sheet đồng bộ từ Google Sheets">
-        <table className={styles.table} style={{ minWidth: 1220 }}>
+        <table className={styles.table} style={{ minWidth: 1260 }}>
           <colgroup>
-            {[44, 360, 210, 128, 118, 118, 88, 114].map((width, i) => (
+            {[44, 355, 205, 190, 114, 114, 86, 112].map((width, i) => (
               <col key={i} style={{ width }} />
             ))}
           </colgroup>
           <thead>
             <tr>
-              {["TT", "Tài Khoản", "Khách", "SĐT", "Ngày bắt đầu", "Ngày hết hạn", "Đã dùng", "Còn lại"].map(
+              {["TT", "Tài Khoản", "Khách (Sheet)", "SĐT / Khách web", "Ngày bắt đầu", "Ngày hết hạn", "Đã dùng", "Còn lại"].map(
                 (label, i) => (
                   <th
                     key={label}
@@ -515,14 +542,24 @@ export function AdminGoogleSheetSync({
               <tbody key={acc.email} className={!acc.existsInLive ? styles.newGroup : ""}>
                 {rows.length > 0 ? (
                   rows.map((grant, rowIdx) => {
+                    const rowKey = `${acc.email}-${rowIdx}`;
                     const days = grantUsage(grant, now);
-                    const tag = matchTag(grant.matchStatus, grant.alreadyGrantedLive);
+                    const tag = matchTag(grant);
+                    const needsPicker =
+                      Boolean(grant.customerName) &&
+                      (editingAliasRow === rowKey ||
+                        grant.matchStatus === "NO_PHONE" ||
+                        grant.matchStatus === "AMBIGUOUS_NAME");
+
                     return (
-                      <tr key={`${acc.email}-${rowIdx}`}>
+                      <tr key={rowKey}>
                         {rowIdx === 0 && accountCells(acc, count, index)}
                         <td style={{ verticalAlign: "middle", paddingInline: 8 }}>
                           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                            <span style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            <span
+                              style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                              title={grant.customerName || undefined}
+                            >
                               {grant.customerName || grant.matchedCustomerName || "—"}
                             </span>
                             <span
@@ -541,9 +578,75 @@ export function AdminGoogleSheetSync({
                             </span>
                           </div>
                         </td>
-                        <td style={{ verticalAlign: "middle", fontFamily: "Consolas, monospace", fontSize: 13, textAlign: "center" }}>
-                          {grant.phone || <span style={{ opacity: 0.45 }}>—</span>}
+
+                        {/* Auto-matched SĐT OR 1-click customer picker (saved permanently!) */}
+                        <td style={{ verticalAlign: "middle", paddingInline: 6 }}>
+                          {needsPicker && grant.customerName ? (
+                            <div style={{ display: "flex", alignItems: "center", gap: 3 }}>
+                              <select
+                                aria-label={`Gán khách web cho ${grant.customerName}`}
+                                value={grant.matchedCustomerId ?? ""}
+                                disabled={!!busy}
+                                onChange={(e) => {
+                                  void mapAlias(grant.customerName!, e.target.value);
+                                }}
+                                style={{ height: 32, fontSize: 12, padding: "2px 4px" }}
+                              >
+                                <option value="">Chọn khách trên web…</option>
+                                {data.customers.map((c) => (
+                                  <option
+                                    key={c.id}
+                                    value={c.id}
+                                    disabled={c.approval_status !== "APPROVED" || !c.is_active}
+                                  >
+                                    {c.name || c.phone || "Khách"}
+                                    {c.phone && c.name !== c.phone ? ` · ${c.phone}` : ""}
+                                    {c.approval_status !== "APPROVED" ? " (chưa duyệt)" : !c.is_active ? " (khóa)" : ""}
+                                  </option>
+                                ))}
+                              </select>
+                              {editingAliasRow === rowKey && (
+                                <button
+                                  type="button"
+                                  aria-label="Hủy chọn lại"
+                                  onClick={() => setEditingAliasRow(null)}
+                                  style={{ padding: 4, border: 0, background: "transparent", color: "#64748b" }}
+                                >
+                                  <X size={13} />
+                                </button>
+                              )}
+                            </div>
+                          ) : (
+                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 4 }}>
+                              <span
+                                style={{
+                                  fontFamily: "Consolas, monospace",
+                                  fontSize: 12.5,
+                                  fontWeight: 600,
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap",
+                                }}
+                                title={grant.matchedCustomerName ? `${grant.matchedCustomerName} · ${grant.phone ?? ""}` : undefined}
+                              >
+                                {grant.phone || "—"}
+                              </span>
+                              {grant.customerName && (
+                                <button
+                                  type="button"
+                                  title="Đổi khách liên kết"
+                                  aria-label={`Đổi khách liên kết cho ${grant.customerName}`}
+                                  disabled={!!busy}
+                                  onClick={() => setEditingAliasRow(rowKey)}
+                                  style={{ padding: 4, border: 0, background: "transparent", color: "#94a3b8", flexShrink: 0 }}
+                                >
+                                  <Link2 size={13} />
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </td>
+
                         <td style={{ verticalAlign: "middle", textAlign: "center", fontVariantNumeric: "tabular-nums", fontSize: 13 }}>
                           {grant.startsOn || "—"}
                         </td>
@@ -627,7 +730,6 @@ export function AdminGoogleSheetSync({
         )}
       </div>
 
-      {/* Re-auth dialog for revealing Pass / 2FA */}
       {authIssue && (
         <AdminSessionDialog
           reason={authIssue}
@@ -648,7 +750,6 @@ export function AdminGoogleSheetSync({
         />
       )}
 
-      {/* Confirm Apply Modal */}
       {confirmApply && (
         <div className="fixed inset-0 z-[120] flex items-end justify-center bg-slate-950/55 sm:items-center sm:p-4 backdrop-blur-[2px]">
           <button
@@ -669,7 +770,7 @@ export function AdminGoogleSheetSync({
                 : `Áp dụng acc ${confirmApply.email}?`}
             </h3>
             <p className="mt-2 text-xs leading-5 text-slate-600">
-              Hệ thống sẽ cập nhật acc SHARE và gắn gói OTP cho các dòng khách <strong>đã khớp SĐT</strong> sang bảng quản lý chính (<code className="font-mono">/admin/otp</code>). Các dòng chưa có SĐT được bỏ qua và <strong>không xóa</strong> gói cũ đang chạy.
+              Hệ thống sẽ cập nhật acc SHARE và gắn gói OTP cho tất cả các dòng khách <strong>đã khớp tên / SĐT / đã nhớ</strong> sang bảng quản lý chính (<code className="font-mono">/admin/otp</code>). Các dòng chưa khớp được bỏ qua và <strong>không xóa</strong> gói cũ đang chạy.
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2.5 sm:flex sm:justify-end">
               <button

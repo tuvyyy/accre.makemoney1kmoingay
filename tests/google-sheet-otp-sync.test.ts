@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildCustomerLookup,
   GoogleSheetSyncInputError,
   isAccShareType,
+  normalizeNameFolded,
   normalizeSheetAccountStatus,
   normalizeSheetDate,
   normalizeSheetPhone,
   parseGoogleSheetSyncPayload,
+  resolveSheetCustomerMatch,
 } from "@/lib/otp/google-sheet-sync";
 
 describe("google-sheet-otp-sync helpers", () => {
@@ -42,6 +45,37 @@ describe("google-sheet-otp-sync helpers", () => {
     expect(normalizeSheetAccountStatus("Die")).toBe("DEAD");
     expect(normalizeSheetAccountStatus("Tạm dừng")).toBe("DISABLED");
     expect(normalizeSheetAccountStatus("")).toBe("ACTIVE");
+  });
+
+  it("matches customers automatically by exact, accent-folded, and compact Vietnamese names with duplicate safety", () => {
+    expect(normalizeNameFolded("Đậu Anh Lợi")).toBe("dau anh loi");
+
+    const lookup = buildCustomerLookup([
+      { id: "c1", name: "Bích Nhi", phone: "0900000001", contact: "0900000001", approval_status: "APPROVED", is_active: true },
+      { id: "c2", name: "Vũ Trường Duy", phone: "0900000002", contact: "0900000002", approval_status: "APPROVED", is_active: true },
+      { id: "c3", name: "Trang", phone: "0900000003", contact: "0900000003", approval_status: "APPROVED", is_active: true },
+      { id: "c4", name: "Trang", phone: "0900000004", contact: "0900000004", approval_status: "APPROVED", is_active: true },
+    ]);
+
+    // Exact match
+    const m1 = resolveSheetCustomerMatch({ phone: null, customerName: "bích nhi" }, lookup, {});
+    expect(m1.customer?.id).toBe("c1");
+    expect(m1.source).toBe("NAME");
+
+    // Accent-folded & space-compact match ("Vutruong Duy" -> "Vũ Trường Duy")
+    const m2 = resolveSheetCustomerMatch({ phone: null, customerName: "Vutruong Duy" }, lookup, {});
+    expect(m2.customer?.id).toBe("c2");
+    expect(m2.source).toBe("NAME");
+
+    // Duplicate name blocked safely until disambiguated via alias
+    const mDup = resolveSheetCustomerMatch({ phone: null, customerName: "Trang" }, lookup, {});
+    expect(mDup.customer).toBeNull();
+    expect(mDup.ambiguousCount).toBe(2);
+
+    // Alias resolves ambiguity cleanly
+    const mAlias = resolveSheetCustomerMatch({ phone: null, customerName: "Trang" }, lookup, { trang: "c4" });
+    expect(mAlias.customer?.id).toBe("c4");
+    expect(mAlias.source).toBe("ALIAS");
   });
 
   it("validates payload structure and rejects invalid shapes", () => {

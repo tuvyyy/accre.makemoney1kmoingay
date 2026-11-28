@@ -13,10 +13,12 @@ import { sheetDate, sheetInstant } from "@/lib/otp/sheet-policy";
 import { parseTotpInput } from "@/lib/otp/totp-service";
 
 export const GOOGLE_SHEET_STAGING_KEY = "otp_google_sheet_staging_v1";
+export const GOOGLE_SHEET_ALIASES_KEY = "otp_google_sheet_aliases_v1";
 
 export type GoogleSheetGrantInput = {
   customerName?: string | null;
   phone?: string | null;
+  customerId?: string | null;
   startsOn?: string | null;
   endsOn?: string | null;
 };
@@ -89,12 +91,24 @@ type StagedSnapshot = {
   accounts: StagedAccountRecord[];
 };
 
+export type MatchableCustomer = {
+  id: string;
+  name: string | null;
+  phone: string | null;
+  contact: string | null;
+  approval_status: string;
+  is_active: boolean;
+};
+
 export type StagedGrantMatchStatus =
   | "MATCHED"
   | "NO_PHONE"
   | "NOT_REGISTERED"
+  | "AMBIGUOUS_NAME"
   | "UNAPPROVED"
   | "INVALID_DATE";
+
+export type StagedGrantMatchSource = "PHONE" | "ALIAS" | "NAME" | null;
 
 export type StagedGrantView = {
   customerName: string | null;
@@ -102,6 +116,8 @@ export type StagedGrantView = {
   startsOn: string | null;
   endsOn: string | null;
   matchStatus: StagedGrantMatchStatus;
+  matchSource: StagedGrantMatchSource;
+  ambiguousCount: number;
   matchedCustomerId: string | null;
   matchedCustomerName: string | null;
   alreadyGrantedLive: boolean;
@@ -119,6 +135,14 @@ export type StagedAccountView = {
   grants: StagedGrantView[];
 };
 
+export type StagedCustomerOption = {
+  id: string;
+  name: string | null;
+  phone: string | null;
+  approval_status: string;
+  is_active: boolean;
+};
+
 export type GoogleSheetStagingView = {
   hasData: boolean;
   sheetName: string | null;
@@ -133,8 +157,10 @@ export type GoogleSheetStagingView = {
     matchedGrants: number;
     noPhoneGrants: number;
     notRegisteredGrants: number;
+    ambiguousGrants: number;
     unapprovedGrants: number;
   };
+  customers: StagedCustomerOption[];
   accounts: StagedAccountView[];
   now: number;
 };
@@ -154,6 +180,7 @@ export class GoogleSheetSyncInputError extends Error {}
 
 const MAX_ACCOUNTS_PER_SYNC = 500;
 const MAX_GRANTS_PER_ACCOUNT = 20;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function serializeSecret(value: EncryptedValue): SerializedSecret {
   return {
@@ -176,6 +203,27 @@ function deserializeSecret(value: SerializedSecret): EncryptedValue {
 export function isAccShareType(raw: unknown): boolean {
   if (typeof raw !== "string") return false;
   return raw.trim().replace(/\s+/g, " ").toUpperCase() === "ACC SHARE";
+}
+
+export function normalizeNameExact(raw: string | null | undefined): string {
+  if (!raw) return "";
+  return raw.trim().replace(/\s+/g, " ").toLocaleLowerCase("vi");
+}
+
+export function normalizeNameFolded(raw: string | null | undefined): string {
+  const exact = normalizeNameExact(raw);
+  if (!exact) return "";
+  return exact
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function normalizeNameCompact(raw: string | null | undefined): string {
+  return normalizeNameFolded(raw).replace(/\s+/g, "");
 }
 
 export function normalizeSheetAccountStatus(raw: unknown): "ACTIVE" | "DISABLED" | "DEAD" {
@@ -268,6 +316,96 @@ function cleanText(raw: unknown, max: number): string {
   return trimmed;
 }
 
+export function buildCustomerLookup(customers: MatchableCustomer[]) {
+  const byId = new Map<string, MatchableCustomer>();
+  const byPhone = new Map<string, MatchableCustomer>();
+  const byExactName = new Map<string, MatchableCustomer[]>();
+  const byFoldedName = new Map<string, MatchableCustomer[]>();
+  const byCompactName = new Map<string, MatchableCustomer[]>();
+
+  const pushUnique = (map: Map<string, MatchableCustomer[]>, key: string, item: MatchableCustomer) => {
+    if (!key) return;
+    const list = map.get(key) ?? [];
+    if (!list.some((existing) => existing.id === item.id)) {
+      list.push(item);
+      map.set(key, list);
+    }
+  };
+
+  for (const c of customers) {
+    byId.set(c.id, c);
+    const p1 = c.phone ? normalizePhone(c.phone) : null;
+    const p2 = c.contact ? normalizePhone(c.contact) : null;
+    if (p1) byPhone.set(p1, c);
+    if (p2 && !byPhone.has(p2)) byPhone.set(p2, c);
+
+    const exact = normalizeNameExact(c.name);
+    const folded = normalizeNameFolded(c.name);
+    const compact = normalizeNameCompact(c.name);
+    pushUnique(byExactName, exact, c);
+    pushUnique(byFoldedName, folded, c);
+    pushUnique(byCompactName, compact, c);
+  }
+
+  return { byId, byPhone, byExactName, byFoldedName, byCompactName };
+}
+
+export type ResolvedCustomerResult = {
+  customer: MatchableCustomer | null;
+  source: StagedGrantMatchSource;
+  ambiguousCount: number;
+};
+
+/**
+ * Matches a Google Sheet row to an existing web customer:
+ * 1. Explicit phone column on Sheet
+ * 2. Saved manual alias (sheet name -> customerId)
+ * 3. Unique exact name match (case-insensitive)
+ * 4. Unique accent-folded / whitespace-compact name match (e.g. "Vutruong Duy" <-> "Vũ Trường Duy")
+ */
+export function resolveSheetCustomerMatch(
+  input: { phone: string | null; customerName: string | null },
+  lookup: ReturnType<typeof buildCustomerLookup>,
+  aliases: Record<string, string>,
+): ResolvedCustomerResult {
+  if (input.phone) {
+    const matched = lookup.byPhone.get(input.phone) ?? null;
+    if (matched) return { customer: matched, source: "PHONE", ambiguousCount: 0 };
+    return { customer: null, source: null, ambiguousCount: 0 };
+  }
+
+  const exactKey = normalizeNameExact(input.customerName);
+  if (!exactKey) return { customer: null, source: null, ambiguousCount: 0 };
+
+  // 2. Saved manual alias
+  const aliasId = aliases[exactKey] ?? aliases[normalizeNameFolded(input.customerName)];
+  if (aliasId) {
+    const aliased = lookup.byId.get(aliasId) ?? null;
+    if (aliased) return { customer: aliased, source: "ALIAS", ambiguousCount: 0 };
+  }
+
+  // 3. Unique exact name match
+  const exactMatches = lookup.byExactName.get(exactKey) ?? [];
+  if (exactMatches.length === 1) return { customer: exactMatches[0], source: "NAME", ambiguousCount: 0 };
+  if (exactMatches.length > 1) return { customer: null, source: null, ambiguousCount: exactMatches.length };
+
+  // 4. Unique accent-folded name match
+  const foldedKey = normalizeNameFolded(input.customerName);
+  const foldedMatches = lookup.byFoldedName.get(foldedKey) ?? [];
+  if (foldedMatches.length === 1) return { customer: foldedMatches[0], source: "NAME", ambiguousCount: 0 };
+  if (foldedMatches.length > 1) return { customer: null, source: null, ambiguousCount: foldedMatches.length };
+
+  // 5. Unique compact (space-stripped) name match ("Vutruong Duy" == "Vu Truong Duy")
+  const compactKey = normalizeNameCompact(input.customerName);
+  if (compactKey.length >= 4) {
+    const compactMatches = lookup.byCompactName.get(compactKey) ?? [];
+    if (compactMatches.length === 1) return { customer: compactMatches[0], source: "NAME", ambiguousCount: 0 };
+    if (compactMatches.length > 1) return { customer: null, source: null, ambiguousCount: compactMatches.length };
+  }
+
+  return { customer: null, source: null, ambiguousCount: 0 };
+}
+
 export function parseGoogleSheetSyncPayload(raw: unknown): GoogleSheetSyncPayload {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     throw new GoogleSheetSyncInputError("Dữ liệu đồng bộ không đúng định dạng JSON object.");
@@ -328,10 +466,65 @@ async function loadRawSnapshot(): Promise<StagedSnapshot | null> {
   return candidate as StagedSnapshot;
 }
 
-/**
- * Saves incoming Google Sheet ACC SHARE data into an isolated staging slot
- * inside private.settings. NEVER modifies live otp.accounts or otp_access_grants.
- */
+async function loadAliases(): Promise<Record<string, string>> {
+  const [row] = await withDatabaseReadRetry((sql) => sql<{ value: unknown }[]>`
+    select value from private.settings
+    where key = ${GOOGLE_SHEET_ALIASES_KEY}
+    limit 1
+  `).catch(() => []);
+  const val = row?.value;
+  if (!val || typeof val !== "object" || Array.isArray(val)) return {};
+  const result: Record<string, string> = {};
+  for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+    if (typeof v === "string" && UUID_RE.test(v)) result[k] = v;
+  }
+  return result;
+}
+
+export async function saveGoogleSheetCustomerAlias(
+  rawSheetCustomerName: string,
+  customerId: string | null,
+) {
+  const key = normalizeNameExact(rawSheetCustomerName);
+  if (!key) throw new GoogleSheetSyncInputError("Tên khách trên Sheet không hợp lệ.");
+  if (customerId !== null && !UUID_RE.test(customerId)) {
+    throw new GoogleSheetSyncInputError("Mã khách hàng không hợp lệ.");
+  }
+
+  await withTransaction(async (tx) => {
+    const [row] = await tx<{ value: unknown }[]>`
+      select value from private.settings
+      where key = ${GOOGLE_SHEET_ALIASES_KEY}
+      for update
+    `;
+    const current: Record<string, string> =
+      row?.value && typeof row.value === "object" && !Array.isArray(row.value)
+        ? { ...(row.value as Record<string, string>) }
+        : {};
+
+    if (customerId) {
+      current[key] = customerId;
+    } else {
+      delete current[key];
+    }
+
+    await tx`
+      insert into private.settings (key, value, description)
+      values (${GOOGLE_SHEET_ALIASES_KEY}, ${tx.json(current as never)}, 'Persistent Google Sheet customer name -> web customer ID aliases')
+      on conflict (key) do update set value = excluded.value, updated_at = now()
+    `;
+  });
+}
+
+async function loadLiveCustomers(): Promise<MatchableCustomer[]> {
+  return withDatabaseReadRetry((sql) => sql<MatchableCustomer[]>`
+    select id, name, phone, contact, approval_status, is_active
+    from private.customers
+    where password_hash is not null
+    order by coalesce(name, phone, contact), id
+  `);
+}
+
 export async function saveGoogleSheetStagingSnapshot(
   payload: GoogleSheetSyncPayload,
   meta?: { ip?: string | null; userAgent?: string | null },
@@ -475,10 +668,6 @@ export async function saveGoogleSheetStagingSnapshot(
   };
 }
 
-/**
- * Builds the admin-safe preview of the isolated Google Sheet staging snapshot,
- * cross-checked live against private.customers and otp.accounts without exposing secrets.
- */
 export async function getGoogleSheetStagingView(): Promise<GoogleSheetStagingView> {
   const now = Date.now();
   const snapshot = await loadRawSnapshot();
@@ -497,44 +686,30 @@ export async function getGoogleSheetStagingView(): Promise<GoogleSheetStagingVie
         matchedGrants: 0,
         noPhoneGrants: 0,
         notRegisteredGrants: 0,
+        ambiguousGrants: 0,
         unapprovedGrants: 0,
       },
+      customers: [],
       accounts: [],
       now,
     };
   }
 
-  const [liveAccounts, liveCustomers, liveGrants] = await Promise.all([
+  const [liveAccounts, liveCustomers, liveGrants, aliases] = await Promise.all([
     withDatabaseReadRetry((sql) => sql<{ id: string; normalized_email: string }[]>`
       select id, normalized_email from otp.accounts
     `),
-    withDatabaseReadRetry((sql) => sql<{
-      id: string;
-      name: string | null;
-      phone: string | null;
-      contact: string | null;
-      approval_status: string;
-      is_active: boolean;
-    }[]>`
-      select id, name, phone, contact, approval_status, is_active
-      from private.customers
-      where password_hash is not null
-    `),
+    loadLiveCustomers(),
     withDatabaseReadRetry((sql) => sql<{ account_id: string; customer_id: string }[]>`
       select account_id, customer_id
       from private.otp_access_grants
       where status = 'ACTIVE'
     `).catch(() => []),
+    loadAliases(),
   ]);
 
   const liveAccountIdByEmail = new Map(liveAccounts.map((a) => [a.normalized_email, a.id]));
-  const customerByPhone = new Map<string, (typeof liveCustomers)[number]>();
-  for (const c of liveCustomers) {
-    const p1 = c.phone ? normalizePhone(c.phone) : null;
-    const p2 = c.contact ? normalizePhone(c.contact) : null;
-    if (p1) customerByPhone.set(p1, c);
-    if (p2 && !customerByPhone.has(p2)) customerByPhone.set(p2, c);
-  }
+  const lookup = buildCustomerLookup(liveCustomers);
   const liveGrantPairs = new Set(liveGrants.map((g) => `${g.account_id}:${g.customer_id}`));
 
   let newAccounts = 0;
@@ -542,6 +717,7 @@ export async function getGoogleSheetStagingView(): Promise<GoogleSheetStagingVie
   let matchedGrants = 0;
   let noPhoneGrants = 0;
   let notRegisteredGrants = 0;
+  let ambiguousGrants = 0;
   let unapprovedGrants = 0;
 
   const accountsView: StagedAccountView[] = snapshot.accounts.map((acc) => {
@@ -550,8 +726,43 @@ export async function getGoogleSheetStagingView(): Promise<GoogleSheetStagingVie
 
     const grantsView: StagedGrantView[] = acc.grants.map((grant) => {
       totalGrants += 1;
-      const phone = grant.normalizedPhone;
-      if (!phone) {
+      const resolved = resolveSheetCustomerMatch(
+        { phone: grant.normalizedPhone, customerName: grant.customerName },
+        lookup,
+        aliases,
+      );
+
+      if (!resolved.customer) {
+        if (resolved.ambiguousCount > 1) {
+          ambiguousGrants += 1;
+          return {
+            customerName: grant.customerName,
+            phone: grant.normalizedPhone,
+            startsOn: grant.startsOn,
+            endsOn: grant.endsOn,
+            matchStatus: "AMBIGUOUS_NAME",
+            matchSource: null,
+            ambiguousCount: resolved.ambiguousCount,
+            matchedCustomerId: null,
+            matchedCustomerName: null,
+            alreadyGrantedLive: false,
+          };
+        }
+        if (grant.normalizedPhone) {
+          notRegisteredGrants += 1;
+          return {
+            customerName: grant.customerName,
+            phone: grant.normalizedPhone,
+            startsOn: grant.startsOn,
+            endsOn: grant.endsOn,
+            matchStatus: "NOT_REGISTERED",
+            matchSource: null,
+            ambiguousCount: 0,
+            matchedCustomerId: null,
+            matchedCustomerName: null,
+            alreadyGrantedLive: false,
+          };
+        }
         noPhoneGrants += 1;
         return {
           customerName: grant.customerName,
@@ -559,8 +770,29 @@ export async function getGoogleSheetStagingView(): Promise<GoogleSheetStagingVie
           startsOn: grant.startsOn,
           endsOn: grant.endsOn,
           matchStatus: "NO_PHONE",
+          matchSource: null,
+          ambiguousCount: 0,
           matchedCustomerId: null,
           matchedCustomerName: null,
+          alreadyGrantedLive: false,
+        };
+      }
+
+      const customer = resolved.customer;
+      const customerPhone = customer.phone || customer.contact || grant.normalizedPhone || null;
+
+      if (customer.approval_status !== "APPROVED" || !customer.is_active) {
+        unapprovedGrants += 1;
+        return {
+          customerName: grant.customerName,
+          phone: customerPhone,
+          startsOn: grant.startsOn,
+          endsOn: grant.endsOn,
+          matchStatus: "UNAPPROVED",
+          matchSource: resolved.source,
+          ambiguousCount: 0,
+          matchedCustomerId: customer.id,
+          matchedCustomerName: customer.name,
           alreadyGrantedLive: false,
         };
       }
@@ -568,43 +800,15 @@ export async function getGoogleSheetStagingView(): Promise<GoogleSheetStagingVie
       const startIso = grant.startsOn ? sheetInstant(grant.startsOn, false) : null;
       const endIso = grant.endsOn ? sheetInstant(grant.endsOn, true) : null;
       const validDates = Boolean(startIso && endIso && Date.parse(startIso) < Date.parse(endIso));
-
-      const customer = customerByPhone.get(phone);
-      if (!customer) {
-        notRegisteredGrants += 1;
-        return {
-          customerName: grant.customerName,
-          phone,
-          startsOn: grant.startsOn,
-          endsOn: grant.endsOn,
-          matchStatus: "NOT_REGISTERED",
-          matchedCustomerId: null,
-          matchedCustomerName: null,
-          alreadyGrantedLive: false,
-        };
-      }
-
-      if (customer.approval_status !== "APPROVED" || !customer.is_active) {
-        unapprovedGrants += 1;
-        return {
-          customerName: grant.customerName,
-          phone,
-          startsOn: grant.startsOn,
-          endsOn: grant.endsOn,
-          matchStatus: "UNAPPROVED",
-          matchedCustomerId: customer.id,
-          matchedCustomerName: customer.name,
-          alreadyGrantedLive: false,
-        };
-      }
-
       if (!validDates) {
         return {
           customerName: grant.customerName,
-          phone,
+          phone: customerPhone,
           startsOn: grant.startsOn,
           endsOn: grant.endsOn,
           matchStatus: "INVALID_DATE",
+          matchSource: resolved.source,
+          ambiguousCount: 0,
           matchedCustomerId: customer.id,
           matchedCustomerName: customer.name,
           alreadyGrantedLive: Boolean(liveAccountId && liveGrantPairs.has(`${liveAccountId}:${customer.id}`)),
@@ -614,10 +818,12 @@ export async function getGoogleSheetStagingView(): Promise<GoogleSheetStagingVie
       matchedGrants += 1;
       return {
         customerName: grant.customerName,
-        phone,
+        phone: customerPhone,
         startsOn: grant.startsOn,
         endsOn: grant.endsOn,
         matchStatus: "MATCHED",
+        matchSource: resolved.source,
+        ambiguousCount: 0,
         matchedCustomerId: customer.id,
         matchedCustomerName: customer.name,
         alreadyGrantedLive: Boolean(liveAccountId && liveGrantPairs.has(`${liveAccountId}:${customer.id}`)),
@@ -637,6 +843,14 @@ export async function getGoogleSheetStagingView(): Promise<GoogleSheetStagingVie
     };
   });
 
+  const customerOptions: StagedCustomerOption[] = liveCustomers.map((c) => ({
+    id: c.id,
+    name: c.name,
+    phone: c.phone || c.contact || null,
+    approval_status: c.approval_status,
+    is_active: c.is_active,
+  }));
+
   return {
     hasData: true,
     sheetName: snapshot.sheetName,
@@ -651,8 +865,10 @@ export async function getGoogleSheetStagingView(): Promise<GoogleSheetStagingVie
       matchedGrants,
       noPhoneGrants,
       notRegisteredGrants,
+      ambiguousGrants,
       unapprovedGrants,
     },
+    customers: customerOptions,
     accounts: accountsView,
     now,
   };
@@ -677,10 +893,6 @@ export async function revealGoogleSheetStagingSecret(
     : "";
 }
 
-/**
- * Applies either one selected staged account or all staged accounts into live
- * otp.accounts / private.otp_sheet_accounts / private.otp_access_grants.
- */
 export async function applyGoogleSheetStagingToLive(options: {
   accountEmail?: string | null;
   revokeMissingGrants?: boolean;
@@ -701,6 +913,10 @@ export async function applyGoogleSheetStagingToLive(options: {
   if (selected.length === 0) {
     throw new GoogleSheetSyncInputError("Không tìm thấy tài khoản cần áp dụng trong bản đồng bộ.");
   }
+
+  // Resolve customers via Phone -> Alias -> Unique Name Match before applying
+  const [liveCustomers, aliases] = await Promise.all([loadLiveCustomers(), loadAliases()]);
+  const lookup = buildCustomerLookup(liveCustomers);
 
   const accountsInput: GoogleSheetAccountInput[] = selected.map((acc) => {
     let password: string | null = null;
@@ -727,12 +943,20 @@ export async function applyGoogleSheetStagingToLive(options: {
       status: acc.status,
       recordedOn: acc.recordedOn,
       purchasedOn: acc.purchasedOn,
-      grants: acc.grants.map((g) => ({
-        customerName: g.customerName,
-        phone: g.normalizedPhone ?? g.rawPhone,
-        startsOn: g.startsOn,
-        endsOn: g.endsOn,
-      })),
+      grants: acc.grants.map((g) => {
+        const resolved = resolveSheetCustomerMatch(
+          { phone: g.normalizedPhone, customerName: g.customerName },
+          lookup,
+          aliases,
+        );
+        return {
+          customerName: g.customerName,
+          phone: resolved.customer?.phone || resolved.customer?.contact || g.normalizedPhone || g.rawPhone,
+          customerId: resolved.customer?.id ?? null,
+          startsOn: g.startsOn,
+          endsOn: g.endsOn,
+        };
+      }),
     };
   });
 
@@ -745,7 +969,6 @@ export async function applyGoogleSheetStagingToLive(options: {
     { actorId: options.actorId, ip: options.ip, userAgent: options.userAgent },
   );
 
-  // Record lastAppliedAt on the staging snapshot
   const updatedSnapshot: StagedSnapshot = {
     ...snapshot,
     lastAppliedAt: new Date().toISOString(),
@@ -894,12 +1117,13 @@ export async function syncGoogleSheetOtpAccounts(
       let accountHasUnresolvedRows = false;
 
       for (const grant of acc.grants) {
+        const explicitId = grant.customerId && UUID_RE.test(grant.customerId) ? grant.customerId : null;
         const phone = normalizeSheetPhone(grant.phone) ?? normalizeSheetPhone(grant.customerName);
         const nameFromSheet = cleanCustomerName(grant.customerName, phone);
 
-        if (!phone && !nameFromSheet) continue;
+        if (!explicitId && !phone && !nameFromSheet) continue;
 
-        if (!phone) {
+        if (!explicitId && !phone) {
           summary.skippedNoPhone += 1;
           accountHasUnresolvedRows = true;
           continue;
@@ -912,26 +1136,39 @@ export async function syncGoogleSheetOtpAccounts(
 
         if (!startIso || !endIso || Date.parse(startIso) >= Date.parse(endIso)) {
           accountHasUnresolvedRows = true;
-          summary.warnings.push(`Acc ${email} · ${phone}: ngày bắt đầu/hết hạn chưa hợp lệ.`);
+          summary.warnings.push(`Acc ${email} · ${phone || nameFromSheet}: ngày bắt đầu/hết hạn chưa hợp lệ.`);
           continue;
         }
 
-        const [customer] = await tx<{
-          id: string;
-          name: string | null;
-          phone: string | null;
-          approval_status: string;
-          is_active: boolean;
-        }[]>`
-          select id, name, phone, approval_status, is_active
-          from private.customers
-          where phone = ${phone} or contact = ${phone}
-          limit 1
-        `;
+        const [customer] = explicitId
+          ? await tx<{
+              id: string;
+              name: string | null;
+              phone: string | null;
+              approval_status: string;
+              is_active: boolean;
+            }[]>`
+              select id, name, phone, approval_status, is_active
+              from private.customers
+              where id = ${explicitId}
+              limit 1
+            `
+          : await tx<{
+              id: string;
+              name: string | null;
+              phone: string | null;
+              approval_status: string;
+              is_active: boolean;
+            }[]>`
+              select id, name, phone, approval_status, is_active
+              from private.customers
+              where phone = ${phone!} or contact = ${phone!}
+              limit 1
+            `;
 
         if (!customer) {
           accountHasUnresolvedRows = true;
-          summary.unmatchedCustomers.push({ email, phone, customerName: nameFromSheet });
+          summary.unmatchedCustomers.push({ email, phone: phone || "—", customerName: nameFromSheet });
           continue;
         }
 
@@ -939,14 +1176,14 @@ export async function syncGoogleSheetOtpAccounts(
           accountHasUnresolvedRows = true;
           summary.unapprovedCustomers.push({
             email,
-            phone,
+            phone: phone || customer.phone || "—",
             customerName: nameFromSheet ?? customer.name,
             status: !customer.is_active ? "SUSPENDED" : customer.approval_status,
           });
           continue;
         }
 
-        if (nameFromSheet && (!customer.name?.trim() || customer.name.trim() === phone)) {
+        if (nameFromSheet && (!customer.name?.trim() || customer.name.trim() === (phone ?? customer.phone))) {
           await tx`
             update private.customers
             set name = ${nameFromSheet}, updated_at = now()
