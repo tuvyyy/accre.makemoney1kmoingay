@@ -2,6 +2,9 @@
 
 Tích hợp cho phép bạn nhập/sửa trên Google Sheets (kể cả trên app Google Sheets của iPhone) rồi đồng bộ các tài khoản **`Loại = ACC SHARE`** sang **một tab riêng trên Web Admin** tại `/admin/otp/google-sheet` (**Sheet đồng bộ**).
 
+- **Đồng bộ 2 chiều realtime**:
+  - **Google Sheets → Web**: 3 trigger tự động (`onEdit` khi sửa ô, `onChange` khi ẩn/hiện hàng, và dự phòng mỗi 1 phút) đẩy dữ liệu lên `/admin/otp/google-sheet` gần như tức thì (1–2 giây) trên cả máy tính lẫn app điện thoại.
+  - **Web → Google Sheets**: sửa tên khách, ngày bắt đầu, ngày hết hạn hoặc bấm **`+1T`** (gia hạn nhanh +1 tháng) trực tiếp trên `/admin/otp/google-sheet` sẽ đẩy thẳng về đúng hàng trong Google Sheet qua Web App `GOOGLE_SHEETS_WEBHOOK_URL` (~1–2 giây).
 - **Cách ly hoàn toàn với bảng cũ**: Dữ liệu từ Google Sheets lưu riêng trong tab **Sheet đồng bộ** (Pass & 2FA mã hóa AES-256-GCM). **Bảng quản lý cũ (`/admin/otp`) và quyền lấy OTP hiện tại của khách không bị thay đổi** cho đến khi bạn tự bấm **Áp dụng acc này** hoặc **Áp dụng tất cả lên bảng chính**.
 - **Chỉ lọc acc `Loại = ACC SHARE`** (acc dùng chung màu vàng) và **chỉ lấy các hàng đang hiển thị**; tự bỏ qua các hàng đã ẩn (ẩn tay hoặc ẩn theo bộ lọc) và bỏ qua `BHF`, `BH7D` (acc dùng riêng màu trắng).
 - **Giữ nguyên chế độ Riêng tư (Private)** cho file Google Sheets.
