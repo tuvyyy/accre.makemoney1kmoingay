@@ -762,88 +762,345 @@
   color: #047857;
 }
 
+/* Desktop vs Mobile visibility split */
+.desktopOnly {
+  display: block;
+}
+
+.mobileOnly {
+  display: none;
+}
+
+/* Mobile Filter Pills */
+.mobileHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mobileSearchRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mobileRefreshBtn {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border: 1px solid #e2e8f0;
+  border-radius: 11px;
+  background: #ffffff;
+  color: #334155;
+}
+
+.mobileFilterChips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.mobileFilterChips::-webkit-scrollbar {
+  display: none;
+}
+
+.mobileChip {
+  flex-shrink: 0;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 9999px;
+  background: #ffffff;
+  color: #475569;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mobileChipActive {
+  background: #0f172a;
+  border-color: #0f172a;
+  color: #ffffff;
+}
+
+.mobileChipExpired {
+  background: #fff1f2;
+  border-color: #fecdd3;
+  color: #be123c;
+}
+
+.mobileChipExpired.mobileChipActive {
+  background: #e11d48;
+  border-color: #e11d48;
+  color: #ffffff;
+}
+
+.mobileChipSoon {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #b45309;
+}
+
+.mobileChipSoon.mobileChipActive {
+  background: #d97706;
+  border-color: #d97706;
+  color: #ffffff;
+}
+
+/* Mobile Account Cards */
+.mobileList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 16px;
+}
+
+.mobileAccCard {
+  border: 1px solid #cbd5e1;
+  border-left: 4px solid #059669;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  overflow: hidden;
+}
+
+.mobileAccCardEven {
+  border-left-color: #4f46e5;
+}
+
+.mobileAccHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.mobileAccCardEven .mobileAccHeader {
+  background: #f4f7ff;
+}
+
+.mobileAccTopRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mobileEmailBtn {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start !important;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #0f172a;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+}
+
+.mobileEmailText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobileAccMetaRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mobileCredToggle {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.mobileCredPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: #f1f5f9;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.mobileCredRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mobileCredCopy {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  justify-content: flex-start !important;
+  padding: 6px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #0f172a;
+}
+
+/* Mobile Customer Rows inside Account Card */
+.mobileGrantList {
+  display: flex;
+  flex-direction: column;
+}
+
+.mobileGrantRow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border-bottom: 1px solid #eef2f6;
+  background: #ffffff;
+}
+
+.mobileGrantRow:last-child {
+  border-bottom: 0;
+}
+
+.mobileGrantExpired {
+  background: #fff1f2;
+  box-shadow: inset 3px 0 0 #e11d48;
+}
+
+.mobileGrantSoon {
+  background: #fffbeb;
+  box-shadow: inset 3px 0 0 #d97706;
+}
+
+.mobileGrantTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mobileGrantNameWrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.mobileGrantName {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobileGrantBottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mobileGrantMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mobileGrantPhone {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.mobileGrantDates {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: #64748b;
+}
+
+.mobileGrantDates strong {
+  color: #0f172a;
+  font-weight: 700;
+}
+
+.mobileGrantActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.mobileEditBtn {
+  height: 38px;
+  padding: 0 11px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mobileRenewBtn {
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid #10b981;
+  border-radius: 9px;
+  background: #059669;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.mobileFooterNote {
+  padding: 10px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #f8fafc;
+  font-size: 12px;
+  color: #64748b;
+  line-height: 1.5;
+}
+
 /* Mobile Responsive (iPhone touch ergonomics) */
 @media (max-width: 767px) {
-  :global(main):has(> .sheet) {
+  .desktopOnly {
+    display: none;
+  }
+  .mobileOnly {
     display: flex;
     flex-direction: column;
-    height: calc(100dvh - 57px);
-  }
-  .sheet {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-height: 0;
-  }
-  .card {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-height: 0;
-  }
-  .table tbody .account {
-    position: static;
-    box-shadow: none;
-  }
-  .table thead .account {
-    left: auto;
-    z-index: 5;
-  }
-  .toolbar {
-    padding: 9px 10px;
-    gap: 8px;
+    gap: 10px;
   }
   .search {
-    width: 100%;
+    width: auto;
+    flex: 1;
     height: 44px;
+    border-radius: 11px;
+    background: #ffffff;
   }
-  .search input,
-  .table input,
-  .table input[type="date"],
-  .table select,
-  .toolbar > select {
+  .search input {
     font-size: 16px !important;
-  }
-  .toolbar > select,
-  .toolbar > button {
-    height: 44px;
-  }
-  .toolbar > select {
-    flex: 1;
-    min-width: 0;
-  }
-  .toolbarStats {
-    width: 100%;
-    justify-content: flex-start;
-    flex-wrap: wrap;
-  }
-  .tableWrap {
-    flex: 1;
-    min-height: 180px;
-    max-height: none;
-    overscroll-behavior: contain;
-  }
-  .table {
-    width: max-content;
-    min-width: 0;
-  }
-  .table col:nth-child(2) {
-    width: clamp(235px, calc(100vw - 82px), 360px) !important;
-  }
-  .table .copyLine,
-  .viewSecret,
-  .accountApplyBtn,
-  .quickRenewBtn,
-  .rowSaveBtn,
-  .rowCancelBtn {
-    min-height: 40px;
-  }
-  .viewSecret {
-    min-width: 40px;
-  }
-  .bottom {
-    flex-direction: column;
-    align-items: flex-start;
   }
 }
 
@@ -1165,4 +1422,102 @@
   background: rgba(6, 78, 59, 0.35);
   border-color: rgba(52, 211, 153, 0.35);
   color: #6ee7b7;
+}
+
+/* Dark Mode for Mobile Workspace */
+:global(.admin-theme[data-admin-theme="dark"]) .mobileRefreshBtn,
+:global(.admin-theme[data-admin-theme="dark"]) .mobileChip,
+:global(.admin-theme[data-admin-theme="dark"]) .mobileCredToggle,
+:global(.admin-theme[data-admin-theme="dark"]) .mobileCredCopy,
+:global(.admin-theme[data-admin-theme="dark"]) .mobileEditBtn {
+  background: #1e293b;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+
+:global(.admin-theme[data-admin-theme="dark"]) .mobileChipActive {
+  background: #10b981;
+  border-color: #10b981;
+  color: #022c22;
+}
+
+:global(.admin-theme[data-admin-theme="dark"]) .mobileChipExpired {
+  background: rgba(190, 18, 60, 0.28);
+  border-color: rgba(251, 113, 133, 0.35);
+  color: #fda4af;
+}
+
+:global(.admin-theme[data-admin-theme="dark"]) .mobileChipExpired.mobileChipActive {
+  background: #e11d48;
+  border-color: #e11d48;
+  color: #ffffff;
+}
+
+:global(.admin-theme[data-admin-theme="dark"]) .mobileChipSoon {
+  background: rgba(180, 83, 9, 0.28);
+  border-color: rgba(251, 191, 36, 0.35);
+  color: #fcd34d;
+}
+
+:global(.admin-theme[data-admin-theme="dark"]) .mobileChipSoon.mobileChipActive {
+  background: #d97706;
+  border-color: #d97706;
+  color: #ffffff;
+}
+
+:global(.admin-theme[data-admin-theme="dark"]) .mobileAccCard {
+  background: #0f172a;
+  border-color: #334155;
+  border-left-color: #10b981;
+}
+
+:global(.admin-theme[data-admin-theme="dark"]) .mobileAccCardEven {
+  border-left-color: #6366f1;
+}
+
+:global(.admin-theme[data-admin-theme="dark"]) .mobileAccHeader {
+  background: #0d171c;
+  border-bottom-color: #1e293b;
+}
+
+:global(.admin-theme[data-admin-theme="dark"]) .mobileAccCardEven .mobileAccHeader {
+  background: #131b32;
+}
+
+:global(.admin-theme[data-admin-theme="dark"]) .mobileEmailBtn,
+:global(.admin-theme[data-admin-theme="dark"]) .mobileGrantName,
+:global(.admin-theme[data-admin-theme="dark"]) .mobileGrantDates strong {
+  color: #f8fafc;
+}
+
+:global(.admin-theme[data-admin-theme="dark"]) .mobileCredPanel {
+  background: #0b1120;
+  border-bottom-color: #1e293b;
+}
+
+:global(.admin-theme[data-admin-theme="dark"]) .mobileGrantRow {
+  background: #0f172a;
+  border-bottom-color: #1e293b;
+}
+
+:global(.admin-theme[data-admin-theme="dark"]) .mobileGrantExpired {
+  background: rgba(159, 18, 57, 0.26);
+}
+
+:global(.admin-theme[data-admin-theme="dark"]) .mobileGrantSoon {
+  background: rgba(180, 83, 9, 0.24);
+}
+
+:global(.admin-theme[data-admin-theme="dark"]) .mobileGrantPhone {
+  color: #cbd5e1;
+}
+
+:global(.admin-theme[data-admin-theme="dark"]) .mobileGrantDates,
+:global(.admin-theme[data-admin-theme="dark"]) .mobileFooterNote {
+  color: #94a3b8;
+}
+
+:global(.admin-theme[data-admin-theme="dark"]) .mobileFooterNote {
+  background: #0b1120;
+  border-color: #1e293b;
 }

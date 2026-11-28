@@ -2,12 +2,16 @@
 
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Eye,
   EyeOff,
   HelpCircle,
+  KeyRound,
   Link2,
   Loader2,
+  Pencil,
   RefreshCw,
   Search,
   UploadCloud,
@@ -112,6 +116,18 @@ export function AdminGoogleSheetSync({
   const [visible, setVisible] = useState<Record<string, boolean>>({});
   const [editingAliasRow, setEditingAliasRow] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, RowDraft>>({});
+  const [expandedMobAcc, setExpandedMobAcc] = useState<Record<string, boolean>>({});
+  const [mobileEditTarget, setMobileEditTarget] = useState<{
+    acc: StagedAccountView;
+    grant: StagedGrantView;
+    rowIdx: number;
+    rowKey: string;
+    customerName: string;
+    startsOn: string;
+    endsOn: string;
+    endsOnExplicit: boolean;
+    customerId: string;
+  } | null>(null);
   const [copied, setCopied] = useState<{ key: string; label: string } | null>(null);
   const copyTimer = useRef<number | null>(null);
   const [confirmApply, setConfirmApply] = useState<{ mode: "ALL" | "ONE"; email?: string } | null>(null);
@@ -121,7 +137,7 @@ export function AdminGoogleSheetSync({
   const pendingAction = useRef<{ key: string; work: () => Promise<void> } | null>(null);
   const syncStampRef = useRef<string>("");
 
-  const hasDirtyDrafts = Object.keys(drafts).length > 0;
+  const hasDirtyDrafts = Object.keys(drafts).length > 0 || mobileEditTarget !== null;
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 60_000);
@@ -596,7 +612,7 @@ export function AdminGoogleSheetSync({
         {copied ? `Đã sao chép ${copied.label}` : ""}
       </span>
 
-      <div className={styles.card}>
+      <div className={`${styles.card} ${styles.desktopOnly}`}>
         {/* Compact Spreadsheet Toolbar */}
         <div className={styles.toolbar}>
           <label className={styles.search}>
@@ -973,6 +989,487 @@ export function AdminGoogleSheetSync({
           )}
         </div>
       </div>
+
+      {/* Dedicated One-Thumb Mobile Workspace (zero horizontal scroll!) */}
+      <div className={styles.mobileOnly}>
+        <div className={styles.mobileHeader}>
+          <div className={styles.mobileSearchRow}>
+            <label className={styles.search}>
+              <Search size={16} />
+              <input
+                aria-label="Tìm nhanh trên điện thoại"
+                placeholder="Tìm tên khách, SĐT, email…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </label>
+            <button
+              type="button"
+              className={styles.mobileRefreshBtn}
+              aria-label="Tải lại bảng đồng bộ"
+              disabled={!!busy}
+              onClick={() => {
+                void run("refresh", async () => {
+                  const result = await request();
+                  setData(result.data as GoogleSheetStagingView);
+                  setNow(result.data.now ?? Date.now());
+                });
+              }}
+            >
+              <RefreshCw size={17} className={busy === "refresh" ? "animate-spin" : ""} />
+            </button>
+          </div>
+
+          <div className={styles.mobileFilterChips}>
+            <button
+              type="button"
+              className={`${styles.mobileChip} ${filter === "all" ? styles.mobileChipActive : ""}`}
+              onClick={() => setFilter("all")}
+            >
+              Tất cả ({data.counts.accounts})
+            </button>
+            <button
+              type="button"
+              className={`${styles.mobileChip} ${styles.mobileChipExpired} ${filter === "expired" ? styles.mobileChipActive : ""}`}
+              onClick={() => setFilter("expired")}
+            >
+              Hết hạn ({expiredCount})
+            </button>
+            <button
+              type="button"
+              className={`${styles.mobileChip} ${styles.mobileChipSoon} ${filter === "soon" ? styles.mobileChipActive : ""}`}
+              onClick={() => setFilter("soon")}
+            >
+              Sắp hết ({soonCount})
+            </button>
+            <button
+              type="button"
+              className={`${styles.mobileChip} ${filter === "matched" ? styles.mobileChipActive : ""}`}
+              onClick={() => setFilter("matched")}
+            >
+              Trên web ({data.counts.matchedGrants})
+            </button>
+            <button
+              type="button"
+              className={`${styles.mobileChip} ${filter === "unmatched" ? styles.mobileChipActive : ""}`}
+              onClick={() => setFilter("unmatched")}
+            >
+              Ngoài web ({unmatchedTotal})
+            </button>
+          </div>
+        </div>
+
+        <div className={styles.mobileList}>
+          {shown.map((acc, index) => {
+            const isEven = index % 2 === 1;
+            const isCredOpen = Boolean(expandedMobAcc[acc.email]);
+            const statusLabel = acc.status === "ACTIVE" ? "Sống" : acc.status === "DEAD" ? "Đi" : "Tạm dừng";
+            const statusClass = acc.status === "ACTIVE" ? styles.active : acc.status === "DEAD" ? styles.expired : styles.paused;
+
+            // On mobile, when a customer filter is active, show only the matching rows inside each card
+            const visibleGrants = acc.grants
+              .map((grant, rowIdx) => ({ grant, rowIdx }))
+              .filter(({ grant }) => {
+                if (filter === "all") return true;
+                if (filter === "matched") return grant.matchStatus === "MATCHED";
+                if (filter === "unmatched") {
+                  return (
+                    grant.matchStatus === "NO_PHONE" ||
+                    grant.matchStatus === "NOT_REGISTERED" ||
+                    grant.matchStatus === "AMBIGUOUS_NAME"
+                  );
+                }
+                const d = grantUsage(grant, now);
+                if (!d) return false;
+                return filter === "expired" ? d.remaining === 0 : !d.upcoming && d.remaining > 0 && d.remaining <= 3;
+              });
+
+            const emailCopyKey = `${acc.email}-email`;
+            const passKey = `${acc.email}-password`;
+            const totpKey = `${acc.email}-totp`;
+
+            return (
+              <section
+                key={acc.email}
+                className={`${styles.mobileAccCard} ${isEven ? styles.mobileAccCardEven : ""}`}
+              >
+                <div className={styles.mobileAccHeader}>
+                  <div className={styles.mobileAccTopRow}>
+                    <span
+                      className={styles.indexPill}
+                      style={isEven ? { borderColor: "#c7d2fe", color: "#4338ca" } : undefined}
+                    >
+                      {index + 1}
+                    </span>
+                    <button
+                      type="button"
+                      className={styles.mobileEmailBtn}
+                      disabled={!!busy}
+                      onClick={() => void copyAccount(acc, "email")}
+                      title="Chạm để sao chép Email"
+                    >
+                      <span className={styles.mobileEmailText}>{acc.email}</span>
+                      {copied?.key === emailCopyKey ? (
+                        <Check size={14} className="shrink-0 text-emerald-600" />
+                      ) : (
+                        <Copy size={13} className="shrink-0 opacity-50" />
+                      )}
+                    </button>
+                  </div>
+
+                  <div className={styles.mobileAccMetaRow}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <span className={`${styles.statusPill} ${statusClass}`} style={{ height: 26 }}>
+                        <span className={styles.statusDot} aria-hidden="true" />
+                        {statusLabel}
+                      </span>
+                      <span className={styles.statChip} style={{ height: 26 }}>
+                        {acc.grants.length} khách
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      className={styles.mobileCredToggle}
+                      onClick={() =>
+                        setExpandedMobAcc((prev) => ({ ...prev, [acc.email]: !prev[acc.email] }))
+                      }
+                    >
+                      <KeyRound size={13} />
+                      Pass / 2FA
+                      {isCredOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                    </button>
+                  </div>
+                </div>
+
+                {isCredOpen && (
+                  <div className={styles.mobileCredPanel}>
+                    {(["password", "totp"] as const).map((field) => {
+                      const key = field === "password" ? passKey : totpKey;
+                      const label = field === "password" ? "Pass" : "2FA";
+                      const configured = field === "password" ? acc.hasPassword : acc.hasTotp;
+                      const val = visible[key]
+                        ? secrets[acc.email]?.[field] ?? "••••••••"
+                        : configured
+                          ? "••••••••"
+                          : "Chưa có";
+                      return (
+                        <div key={field} className={styles.mobileCredRow}>
+                          <button
+                            type="button"
+                            className={styles.mobileCredCopy}
+                            disabled={!!busy || !configured}
+                            onClick={() => void copyAccount(acc, field)}
+                          >
+                            <span className={styles.credentialLabel}>{label}</span>
+                            <span className={styles.credentialValue}>{val}</span>
+                            {copied?.key === key ? <Check size={15} className="text-emerald-600" /> : <Copy size={14} className="opacity-50" />}
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.mobileEditBtn}
+                            style={{ width: 42, padding: 0 }}
+                            disabled={!!busy || !configured}
+                            aria-label={visible[key] ? `Ẩn ${label}` : `Xem ${label}`}
+                            onClick={() => void reveal(acc, field)}
+                          >
+                            {visible[key] ? <EyeOff size={16} /> : <Eye size={16} />}
+                          </button>
+                        </div>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      className={styles.accountApplyBtn}
+                      style={{ height: 38, marginTop: 2 }}
+                      disabled={!!busy || (!acc.existsInLive && (!acc.hasTotp || acc.totpInvalid))}
+                      onClick={() => setConfirmApply({ mode: "ONE", email: acc.email })}
+                    >
+                      <UploadCloud size={15} />
+                      Áp dụng acc này lên bảng chính
+                    </button>
+                  </div>
+                )}
+
+                <div className={styles.mobileGrantList}>
+                  {visibleGrants.length > 0 ? (
+                    visibleGrants.map(({ grant, rowIdx }) => {
+                      const rowKey = `${acc.email}-${grant.sheetRow ?? rowIdx}`;
+                      const days = grantUsage(grant, now);
+                      const tag = matchTag(grant);
+                      const isExpired = Boolean(days && days.remaining === 0);
+                      const isSoon = Boolean(days && !days.upcoming && days.remaining > 0 && days.remaining <= 3);
+
+                      return (
+                        <div
+                          key={rowKey}
+                          className={`${styles.mobileGrantRow} ${
+                            isExpired ? styles.mobileGrantExpired : isSoon ? styles.mobileGrantSoon : ""
+                          }`}
+                        >
+                          <div className={styles.mobileGrantTop}>
+                            <div className={styles.mobileGrantNameWrap}>
+                              <span className={styles.mobileGrantName}>
+                                {grant.customerName || grant.matchedCustomerName || "Khách chưa đặt tên"}
+                              </span>
+                              <span className={`${styles.tagPill} ${tag.cls}`}>{tag.text}</span>
+                            </div>
+                            <span
+                              className={`${styles.daysBadge} ${
+                                !days
+                                  ? ""
+                                  : days.upcoming
+                                    ? styles.upcoming
+                                    : isExpired
+                                      ? styles.expired
+                                      : isSoon
+                                        ? styles.soon
+                                        : styles.active
+                              }`}
+                            >
+                              {!days
+                                ? "—"
+                                : days.upcoming
+                                  ? "Chưa chạy"
+                                  : isExpired
+                                    ? "Hết hạn"
+                                    : `${days.remaining} ngày`}
+                            </span>
+                          </div>
+
+                          <div className={styles.mobileGrantBottom}>
+                            <div className={styles.mobileGrantMeta}>
+                              <span className={styles.mobileGrantPhone}>
+                                {grant.phone || "Chỉ lưu nhắc hạn"}
+                              </span>
+                              <span className={styles.mobileGrantDates}>
+                                {grant.startsOn || "—"} → <strong>{grant.endsOn || "—"}</strong>
+                                {days ? ` (${days.used}d)` : ""}
+                              </span>
+                            </div>
+
+                            <div className={styles.mobileGrantActions}>
+                              <button
+                                type="button"
+                                className={styles.mobileEditBtn}
+                                disabled={!!busy}
+                                onClick={() =>
+                                  setMobileEditTarget({
+                                    acc,
+                                    grant,
+                                    rowIdx,
+                                    rowKey,
+                                    customerName: grant.customerName ?? "",
+                                    startsOn: grant.startsOn ?? "",
+                                    endsOn: grant.endsOn ?? "",
+                                    endsOnExplicit: false,
+                                    customerId: grant.matchedCustomerId ?? "",
+                                  })
+                                }
+                              >
+                                <Pencil size={13} />
+                                Sửa
+                              </button>
+                              <button
+                                type="button"
+                                className={styles.mobileRenewBtn}
+                                disabled={!!busy}
+                                onClick={() => void quickRenewRow(acc, grant, rowIdx, rowKey)}
+                              >
+                                {busy === `edit-${rowKey}` ? (
+                                  <Loader2 size={14} className="animate-spin" />
+                                ) : (
+                                  "+1T"
+                                )}
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  ) : (
+                    <div className={styles.emptyCustomer}>Không có dòng khách nào khớp bộ lọc.</div>
+                  )}
+                </div>
+              </section>
+            );
+          })}
+
+          {!shown.length && (
+            <div className={styles.mobileFooterNote} style={{ textAlign: "center", padding: 24 }}>
+              {data.hasData
+                ? "Không có tài khoản hoặc khách nào khớp bộ lọc."
+                : "Chưa có dữ liệu đồng bộ từ Google Sheets."}
+            </div>
+          )}
+        </div>
+
+        <div className={styles.mobileFooterNote}>
+          {data.hasData ? (
+            <>
+              {data.realtimeWebhookConfigured && <span className={styles.liveDot} aria-hidden="true" />}
+              Tab <strong>{data.sheetName}</strong> · Đồng bộ lúc <strong>{portalDate(data.syncedAt)}</strong>
+              {data.realtimeWebhookConfigured ? " · Realtime 2 chiều" : ""}
+            </>
+          ) : (
+            "Đang chờ lần đồng bộ đầu tiên từ Google Sheets."
+          )}
+        </div>
+      </div>
+
+      {/* Mobile Bottom-Sheet Customer Editor */}
+      {mobileEditTarget && (
+        <div className="fixed inset-0 z-[125] flex items-end justify-center bg-slate-950/60 backdrop-blur-[2px]">
+          <button
+            type="button"
+            aria-label="Đóng hộp thoại sửa"
+            disabled={!!busy}
+            onClick={() => setMobileEditTarget(null)}
+            className="fixed inset-0 cursor-default"
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="relative z-10 w-full max-w-lg rounded-t-2xl border border-slate-200 bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl space-y-3.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="text-base font-bold text-slate-900">Chỉnh sửa dòng khách</h3>
+                <p className="truncate font-mono text-xs text-slate-500">{mobileEditTarget.acc.email}</p>
+              </div>
+              <button
+                type="button"
+                aria-label="Đóng"
+                disabled={!!busy}
+                onClick={() => setMobileEditTarget(null)}
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-500"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-slate-600">Tên khách trên Sheet</span>
+                <input
+                  type="text"
+                  value={mobileEditTarget.customerName}
+                  onChange={(e) =>
+                    setMobileEditTarget((prev) => (prev ? { ...prev, customerName: e.target.value } : null))
+                  }
+                  className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-[16px] font-semibold text-slate-900 outline-none focus:border-emerald-500"
+                />
+              </label>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-slate-600">Ngày bắt đầu</span>
+                  <input
+                    type="date"
+                    value={mobileEditTarget.startsOn}
+                    onChange={(e) => {
+                      const nextStart = e.target.value;
+                      setMobileEditTarget((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              startsOn: nextStart,
+                              endsOn: nextStart ? addOneMonthIso(nextStart) : prev.endsOn,
+                              endsOnExplicit: false,
+                            }
+                          : null,
+                      );
+                    }}
+                    className="h-11 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-[16px] text-slate-900 outline-none focus:border-emerald-500"
+                  />
+                </label>
+
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-slate-600">Ngày hết hạn</span>
+                  <input
+                    type="date"
+                    value={mobileEditTarget.endsOn}
+                    onChange={(e) =>
+                      setMobileEditTarget((prev) =>
+                        prev ? { ...prev, endsOn: e.target.value, endsOnExplicit: true } : null,
+                      )
+                    }
+                    className="h-11 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-[16px] font-bold text-slate-900 outline-none focus:border-emerald-500"
+                  />
+                </label>
+              </div>
+
+              {mobileEditTarget.grant.customerName && (
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-slate-600">Gắn tài khoản web (không bắt buộc)</span>
+                  <select
+                    value={mobileEditTarget.customerId}
+                    onChange={(e) =>
+                      setMobileEditTarget((prev) => (prev ? { ...prev, customerId: e.target.value } : null))
+                    }
+                    className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-[16px] text-slate-900 outline-none focus:border-emerald-500"
+                  >
+                    <option value="">Chỉ lưu nhắc hạn (ngoài web)</option>
+                    {data.customers.map((c) => (
+                      <option
+                        key={c.id}
+                        value={c.id}
+                        disabled={c.approval_status !== "APPROVED" || !c.is_active}
+                      >
+                        {c.name || c.phone || "Khách"}
+                        {c.phone && c.name !== c.phone ? ` · ${c.phone}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={!!busy}
+                onClick={() => setMobileEditTarget(null)}
+                className="h-12 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-700"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={!!busy}
+                onClick={() => {
+                  const target = mobileEditTarget;
+                  void (async () => {
+                    const aliasChanged =
+                      target.grant.customerName &&
+                      target.customerId !== (target.grant.matchedCustomerId ?? "");
+                    const rowChanged =
+                      target.customerName.trim() !== (target.grant.customerName ?? "") ||
+                      target.startsOn !== (target.grant.startsOn ?? "") ||
+                      target.endsOn !== (target.grant.endsOn ?? "");
+                    if (rowChanged) {
+                      await saveRowEdit(target.acc, target.grant, target.rowIdx, target.rowKey, {
+                        customerName: target.customerName,
+                        startsOn: target.startsOn,
+                        endsOn: target.endsOn,
+                        endsOnExplicit: target.endsOnExplicit,
+                      });
+                    }
+                    if (aliasChanged && target.grant.customerName) {
+                      await mapAlias(target.grant.customerName, target.customerId);
+                    }
+                    setMobileEditTarget(null);
+                  })();
+                }}
+                className="inline-flex h-12 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 text-sm font-bold text-white shadow-xs disabled:opacity-50"
+              >
+                {busy ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
+                Lưu & đồng bộ
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {authIssue && (
         <AdminSessionDialog
