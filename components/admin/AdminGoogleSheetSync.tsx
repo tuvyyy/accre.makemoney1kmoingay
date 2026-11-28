@@ -54,12 +54,44 @@ function matchTag(grant: StagedGrantView) {
   return { text: "Chưa khớp", color: "#64748b", bg: "#f1f5f9" };
 }
 
-function grantUsage(g: StagedGrantView, now: number) {
+function grantUsage(g: { startsOn: string | null; endsOn: string | null }, now: number) {
   const start = g.startsOn ? sheetInstant(g.startsOn, false) : null;
   const end = g.endsOn ? sheetInstant(g.endsOn, true) : null;
   if (!start || !end) return null;
   return sheetUsage(start, end, now);
 }
+
+function todayVietnamIso(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+function addOneMonthIso(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return iso;
+  const year = Number(m[1]);
+  const monthIdx = Number(m[2]) - 1;
+  const day = Number(m[3]);
+  const nextMonthFirst = new Date(Date.UTC(year, monthIdx + 1, 1));
+  const lastDayNextMonth = new Date(
+    Date.UTC(nextMonthFirst.getUTCFullYear(), nextMonthFirst.getUTCMonth() + 1, 0),
+  ).getUTCDate();
+  const clampedDay = Math.min(day, lastDayNextMonth);
+  const y = nextMonthFirst.getUTCFullYear();
+  const mo = String(nextMonthFirst.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(clampedDay).padStart(2, "0");
+  return `${y}-${mo}-${d}`;
+}
+
+type RowDraft = {
+  customerName: string;
+  startsOn: string;
+  endsOn: string;
+};
 
 export function AdminGoogleSheetSync({
   initial,
@@ -78,6 +110,7 @@ export function AdminGoogleSheetSync({
   const [secrets, setSecrets] = useState<Record<string, Partial<Record<SecretField, string>>>>({});
   const [visible, setVisible] = useState<Record<string, boolean>>({});
   const [editingAliasRow, setEditingAliasRow] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, RowDraft>>({});
   const [copied, setCopied] = useState<{ key: string; label: string } | null>(null);
   const copyTimer = useRef<number | null>(null);
   const [confirmApply, setConfirmApply] = useState<{ mode: "ALL" | "ONE"; email?: string } | null>(null);
@@ -85,6 +118,8 @@ export function AdminGoogleSheetSync({
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [authIssue, setAuthIssue] = useState<"reauth" | "expired" | null>(null);
   const pendingAction = useRef<{ key: string; work: () => Promise<void> } | null>(null);
+
+  const hasDirtyDrafts = Object.keys(drafts).length > 0;
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 60_000);
@@ -96,7 +131,7 @@ export function AdminGoogleSheetSync({
   }, []);
 
   useEffect(() => {
-    if (busy || authIssue || editingAliasRow) return;
+    if (busy || authIssue || editingAliasRow || hasDirtyDrafts) return;
     let disposed = false;
     let refreshing = false;
     const poll = async () => {
@@ -128,14 +163,14 @@ export function AdminGoogleSheetSync({
     const onFocus = () => { void poll(); };
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onFocus);
-    const timer = window.setInterval(onFocus, 30_000);
+    const timer = window.setInterval(onFocus, 10_000);
     return () => {
       disposed = true;
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
       window.clearInterval(timer);
     };
-  }, [busy, authIssue, editingAliasRow]);
+  }, [busy, authIssue, editingAliasRow, hasDirtyDrafts]);
 
   async function request(body?: unknown) {
     const res = await fetch(
@@ -189,6 +224,98 @@ export function AdminGoogleSheetSync({
       }
       setEditingAliasRow(null);
       setNotice(result.message || "Đã lưu liên kết khách hàng.");
+    });
+  }
+
+  function updateRowDraft(
+    rowKey: string,
+    grant: StagedGrantView,
+    patch: Partial<RowDraft>,
+  ) {
+    setDrafts((prev) => {
+      const base: RowDraft = prev[rowKey] ?? {
+        customerName: grant.customerName ?? "",
+        startsOn: grant.startsOn ?? "",
+        endsOn: grant.endsOn ?? "",
+      };
+      const next: RowDraft = { ...base, ...patch };
+      const unchanged =
+        next.customerName === (grant.customerName ?? "") &&
+        next.startsOn === (grant.startsOn ?? "") &&
+        next.endsOn === (grant.endsOn ?? "");
+      if (unchanged) {
+        const clone = { ...prev };
+        delete clone[rowKey];
+        return clone;
+      }
+      return { ...prev, [rowKey]: next };
+    });
+  }
+
+  function discardRowDraft(rowKey: string) {
+    setDrafts((prev) => {
+      if (!(rowKey in prev)) return prev;
+      const clone = { ...prev };
+      delete clone[rowKey];
+      return clone;
+    });
+  }
+
+  async function saveRowEdit(
+    acc: StagedAccountView,
+    grant: StagedGrantView,
+    grantIndex: number,
+    rowKey: string,
+    override?: Partial<RowDraft>,
+  ) {
+    const draft = drafts[rowKey];
+    const nextName = (override?.customerName ?? draft?.customerName ?? grant.customerName ?? "").trim();
+    const nextStart = (override?.startsOn ?? draft?.startsOn ?? grant.startsOn ?? "").trim();
+    const nextEnd = (override?.endsOn ?? draft?.endsOn ?? grant.endsOn ?? "").trim();
+
+    await run(`edit-${rowKey}`, async () => {
+      const result = await request({
+        action: "UPDATE_GRANT",
+        accountEmail: acc.email,
+        grantIndex,
+        sheetRow: grant.sheetRow,
+        customerName: nextName,
+        startsOn: nextStart,
+        endsOn: nextEnd,
+      });
+      if (result.data) {
+        setData(result.data as GoogleSheetStagingView);
+        setNow(result.data.now ?? Date.now());
+      }
+      discardRowDraft(rowKey);
+      setNotice(result.message || "Đã lưu thay đổi.");
+    });
+  }
+
+  async function quickRenewRow(
+    acc: StagedAccountView,
+    grant: StagedGrantView,
+    grantIndex: number,
+    rowKey: string,
+  ) {
+    const today = todayVietnamIso();
+    const currentEnd = drafts[rowKey]?.endsOn ?? grant.endsOn ?? "";
+    // If expired before today, start from today (or yesterday's end date if just expired yesterday)
+    let newStart = today;
+    if (currentEnd) {
+      if (currentEnd >= today) {
+        newStart = currentEnd;
+      } else {
+        const diffDays = Math.round(
+          (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${currentEnd}T00:00:00Z`)) / 86_400_000,
+        );
+        newStart = diffDays <= 1 ? currentEnd : today;
+      }
+    }
+    const newEnd = addOneMonthIso(newStart);
+    await saveRowEdit(acc, grant, grantIndex, rowKey, {
+      startsOn: newStart,
+      endsOn: newEnd,
     });
   }
 
@@ -514,15 +641,15 @@ export function AdminGoogleSheetSync({
 
       {/* Spreadsheet Grid Table */}
       <div className={styles.tableWrap} tabIndex={0} aria-label="Bảng Sheet đồng bộ từ Google Sheets">
-        <table className={styles.table} style={{ minWidth: 1260 }}>
+        <table className={styles.table} style={{ minWidth: 1320 }}>
           <colgroup>
-            {[44, 355, 205, 190, 114, 114, 86, 112].map((width, i) => (
+            {[44, 340, 215, 180, 134, 134, 78, 165].map((width, i) => (
               <col key={i} style={{ width }} />
             ))}
           </colgroup>
           <thead>
             <tr>
-              {["TT", "Tài Khoản", "Khách (Sheet)", "SĐT / Khách web", "Ngày bắt đầu", "Ngày hết hạn", "Đã dùng", "Còn lại"].map(
+              {["TT", "Tài Khoản", "Khách (Sheet)", "SĐT / Khách web", "Ngày bắt đầu", "Ngày hết hạn", "Đã dùng", "Còn lại · Gia hạn"].map(
                 (label, i) => (
                   <th
                     key={label}
@@ -542,33 +669,55 @@ export function AdminGoogleSheetSync({
               <tbody key={acc.email} className={!acc.existsInLive ? styles.newGroup : ""}>
                 {rows.length > 0 ? (
                   rows.map((grant, rowIdx) => {
-                    const rowKey = `${acc.email}-${rowIdx}`;
-                    const days = grantUsage(grant, now);
+                    const rowKey = `${acc.email}-${grant.sheetRow ?? rowIdx}`;
+                    const draft = drafts[rowKey];
+                    const isDirty = Boolean(draft);
+                    const displayName = draft ? draft.customerName : (grant.customerName ?? "");
+                    const displayStart = draft ? draft.startsOn : (grant.startsOn ?? "");
+                    const displayEnd = draft ? draft.endsOn : (grant.endsOn ?? "");
+                    const days = grantUsage({ startsOn: displayStart || null, endsOn: displayEnd || null }, now);
                     const tag = matchTag(grant);
-                    const rowToneClass = !days
-                      ? ""
-                      : days.remaining === 0
-                        ? styles.rowExpired
-                        : !days.upcoming && days.remaining <= 3
-                          ? styles.rowSoon
-                          : "";
+                    const rowToneClass = isDirty
+                      ? styles.rowDirty
+                      : !days
+                        ? ""
+                        : days.remaining === 0
+                          ? styles.rowExpired
+                          : !days.upcoming && days.remaining <= 3
+                            ? styles.rowSoon
+                            : "";
                     const needsPicker =
                       Boolean(grant.customerName) &&
                       (editingAliasRow === rowKey ||
                         grant.matchStatus === "NO_PHONE" ||
                         grant.matchStatus === "AMBIGUOUS_NAME");
 
+                    const onEnterSave = (e: React.KeyboardEvent) => {
+                      if (e.key === "Enter" && isDirty && !busy) {
+                        e.preventDefault();
+                        void saveRowEdit(acc, grant, rowIdx, rowKey);
+                      } else if (e.key === "Escape" && isDirty) {
+                        e.preventDefault();
+                        discardRowDraft(rowKey);
+                      }
+                    };
+
                     return (
                       <tr key={rowKey} className={rowToneClass}>
                         {rowIdx === 0 && accountCells(acc, count, index)}
-                        <td style={{ verticalAlign: "middle", paddingInline: 8 }}>
-                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                            <span
-                              style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-                              title={grant.customerName || undefined}
-                            >
-                              {grant.customerName || grant.matchedCustomerName || "—"}
-                            </span>
+                        <td style={{ verticalAlign: "middle", paddingInline: 6 }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                            <input
+                              type="text"
+                              className={styles.inlineNameInput}
+                              aria-label={`Tên khách dòng ${rowIdx + 1} acc ${index + 1}`}
+                              value={displayName}
+                              placeholder="Tên khách…"
+                              disabled={!!busy}
+                              onChange={(e) => updateRowDraft(rowKey, grant, { customerName: e.target.value })}
+                              onKeyDown={onEnterSave}
+                              style={{ flex: 1, minWidth: 0 }}
+                            />
                             <span
                               style={{
                                 flexShrink: 0,
@@ -654,37 +803,100 @@ export function AdminGoogleSheetSync({
                           )}
                         </td>
 
-                        <td style={{ verticalAlign: "middle", textAlign: "center", fontVariantNumeric: "tabular-nums", fontSize: 13 }}>
-                          {grant.startsOn || "—"}
+                        <td style={{ verticalAlign: "middle", paddingInline: 4 }}>
+                          <input
+                            type="date"
+                            className={styles.inlineDateInput}
+                            aria-label={`Ngày bắt đầu ${displayName || rowIdx + 1}`}
+                            value={displayStart}
+                            disabled={!!busy}
+                            onChange={(e) => updateRowDraft(rowKey, grant, { startsOn: e.target.value })}
+                            onKeyDown={onEnterSave}
+                          />
                         </td>
-                        <td style={{ verticalAlign: "middle", textAlign: "center", fontVariantNumeric: "tabular-nums", fontSize: 13, fontWeight: 600 }}>
-                          {grant.endsOn || "—"}
+                        <td style={{ verticalAlign: "middle", paddingInline: 4 }}>
+                          <input
+                            type="date"
+                            className={styles.inlineDateInput}
+                            aria-label={`Ngày hết hạn ${displayName || rowIdx + 1}`}
+                            value={displayEnd}
+                            disabled={!!busy}
+                            onChange={(e) => updateRowDraft(rowKey, grant, { endsOn: e.target.value })}
+                            onKeyDown={onEnterSave}
+                            style={{ fontWeight: 700 }}
+                          />
                         </td>
                         <td className={styles.days} style={{ verticalAlign: "middle", paddingTop: 5 }}>
                           {days ? `${days.used} ngày` : "—"}
                         </td>
                         <td className={styles.days} style={{ verticalAlign: "middle", paddingTop: 5 }}>
-                          <span
-                            className={
-                              !days
-                                ? ""
-                                : days.upcoming
-                                  ? styles.upcoming
-                                  : days.remaining === 0
-                                    ? styles.expired
-                                    : days.remaining <= 3
-                                      ? styles.soon
-                                      : styles.active
-                            }
-                          >
-                            {!days
-                              ? "—"
-                              : days.upcoming
-                                ? "Chưa bắt đầu"
-                                : days.remaining === 0
-                                  ? "Đã hết hạn"
-                                  : `${days.remaining} ngày`}
-                          </span>
+                          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }}>
+                            {isDirty ? (
+                              <>
+                                <button
+                                  type="button"
+                                  className={styles.rowSaveBtn}
+                                  disabled={!!busy}
+                                  title="Lưu & đồng bộ ngay sang Google Sheet"
+                                  onClick={() => void saveRowEdit(acc, grant, rowIdx, rowKey)}
+                                >
+                                  {busy === `edit-${rowKey}` ? (
+                                    <Loader2 size={12} className="animate-spin" />
+                                  ) : (
+                                    <Check size={12} />
+                                  )}
+                                  Lưu
+                                </button>
+                                <button
+                                  type="button"
+                                  className={styles.rowCancelBtn}
+                                  disabled={!!busy}
+                                  title="Hủy sửa"
+                                  aria-label="Hủy sửa"
+                                  onClick={() => discardRowDraft(rowKey)}
+                                >
+                                  <X size={12} />
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                <span
+                                  className={
+                                    !days
+                                      ? ""
+                                      : days.upcoming
+                                        ? styles.upcoming
+                                        : days.remaining === 0
+                                          ? styles.expired
+                                          : days.remaining <= 3
+                                            ? styles.soon
+                                            : styles.active
+                                  }
+                                >
+                                  {!days
+                                    ? "—"
+                                    : days.upcoming
+                                      ? "Chưa chạy"
+                                      : days.remaining === 0
+                                        ? "Hết hạn"
+                                        : `${days.remaining} ngày`}
+                                </span>
+                                <button
+                                  type="button"
+                                  className={styles.quickRenewBtn}
+                                  disabled={!!busy}
+                                  title="Gia hạn nhanh +1 tháng & đồng bộ ngay Google Sheet"
+                                  onClick={() => void quickRenewRow(acc, grant, rowIdx, rowKey)}
+                                >
+                                  {busy === `edit-${rowKey}` ? (
+                                    <Loader2 size={11} className="animate-spin" />
+                                  ) : (
+                                    "+1T"
+                                  )}
+                                </button>
+                              </>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );
@@ -722,6 +934,12 @@ export function AdminGoogleSheetSync({
             <>
               Tab <strong>{data.sheetName}</strong> · Đồng bộ lúc{" "}
               <strong>{portalDate(data.syncedAt)}</strong>
+              {data.realtimeWebhookConfigured && (
+                <> · <strong>Realtime 2 chiều</strong></>
+              )}
+              {data.pendingEditsCount > 0 && (
+                <> · <strong>{data.pendingEditsCount}</strong> sửa đang đẩy về Sheet</>
+              )}
               {data.lastAppliedAt ? (
                 <> · Áp dụng gần nhất: <strong>{portalDate(data.lastAppliedAt)}</strong></>
               ) : (

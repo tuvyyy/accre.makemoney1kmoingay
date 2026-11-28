@@ -26,6 +26,9 @@
 .table th { position: sticky; top: 0; z-index: 5; height: 43px; padding: 10px 8px; background: #152c29; color: #f4f8f2; text-align: center; font-size: 14px; font-weight: 600; border-right: 1px solid #30433f; border-bottom: 2px solid #87ae82; white-space: nowrap; }
 .table td { padding: 5px 6px; background: #fcfaf2; border-right: 1px solid #dce1d4; border-bottom: 1px solid #e4e6dc; vertical-align: top; }
 .table tbody:nth-of-type(even) td { background: #f5f7ee; }
+.table tbody:nth-of-type(even) td.number { background: #e2ebe0; }
+.table tbody:nth-of-type(even) td.account { background: #e6eee4; }
+.table tbody:not(:first-of-type) tr:first-child td { border-top: 2.5px solid #2b4c3d; }
 .table tbody:not(:last-child) tr:last-child td { border-bottom-color: #a4b6a8; }
 .table .number { position: sticky; left: 0; width: 44px; z-index: 3; background: #edf2e9; text-align: center; color: #758a79; font-variant-numeric: tabular-nums; padding-top: 14px; }
 .table .account { position: sticky; left: 44px; z-index: 3; background: #f0f4eb; border-right: 2px solid #bdd1bc; }
@@ -74,6 +77,15 @@
 .table .newGroup td { background: #eef7e8; }
 .table tr.rowExpired td:not(.number):not(.account) { background: #fee2e2; border-bottom-color: #fca5a5; color: #7f1d1d; }
 .table tr.rowSoon td:not(.number):not(.account) { background: #ffedd5; border-bottom-color: #fdba74; color: #7c2d12; }
+.table tr.rowDirty td:not(.number):not(.account) { background: #ecfdf5; }
+.inlineNameInput { height: 32px !important; padding: 3px 6px !important; font-size: 13px !important; font-weight: 600 !important; }
+.inlineDateInput { height: 32px !important; padding: 2px 4px !important; font-size: 12.5px !important; font-variant-numeric: tabular-nums; text-align: center; }
+.quickRenewBtn { display: inline-flex; align-items: center; justify-content: center; gap: 3px; height: 26px; padding: 0 7px; border: 1px solid #86efac; border-radius: 5px; background: #f0fdf4; color: #166534; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.quickRenewBtn:hover:not(:disabled) { background: #dcfce7; border-color: #22c55e; }
+.rowSaveBtn { display: inline-flex; align-items: center; justify-content: center; gap: 3px; height: 26px; padding: 0 8px; border: 1px solid #15803d; border-radius: 5px; background: #16a34a; color: #fff; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.rowSaveBtn:hover:not(:disabled) { background: #15803d; }
+.rowCancelBtn { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 1px solid #cbd5e1; border-radius: 5px; background: #fff; color: #64748b; }
+.rowCancelBtn:hover:not(:disabled) { background: #f1f5f9; color: #334155; }
 .table .empty { height: 150px; text-align: center; vertical-align: middle; color: #84947f; }
 .bottom { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid #d8e0d9; border-top: 0; border-radius: 0 0 10px 10px; padding: 10px 12px; background: #fff; }
 .bottom button { border: 0; background: transparent; color: #398050; font-size: 14px; font-weight: 600; }
@@ -137,6 +149,9 @@
 :global(.admin-theme[data-admin-theme="dark"]) .table thead .account { background: #0f172a; color: #e2e8f0; }
 :global(.admin-theme[data-admin-theme="dark"]) .table td { background: #111827; border-right-color: #1e293b; border-bottom-color: #1e293b; color: #e2e8f0; }
 :global(.admin-theme[data-admin-theme="dark"]) .table tbody:nth-of-type(even) td { background: #151e30; }
+:global(.admin-theme[data-admin-theme="dark"]) .table tbody:nth-of-type(even) td.number { background: #141f35; }
+:global(.admin-theme[data-admin-theme="dark"]) .table tbody:nth-of-type(even) td.account { background: #18243b; }
+:global(.admin-theme[data-admin-theme="dark"]) .table tbody:not(:first-of-type) tr:first-child td { border-top: 2.5px solid #475569; }
 :global(.admin-theme[data-admin-theme="dark"]) .table tbody:not(:last-child) tr:last-child td { border-bottom-color: #334155; }
 :global(.admin-theme[data-admin-theme="dark"]) .table .number { background: #0f172a; color: #94a3b8; }
 :global(.admin-theme[data-admin-theme="dark"]) .table .account { background: #131c2e; border-right-color: #334155; }
@@ -169,6 +184,10 @@
 :global(.admin-theme[data-admin-theme="dark"]) .table .newGroup td { background: #17253b; }
 :global(.admin-theme[data-admin-theme="dark"]) .table tr.rowExpired td:not(.number):not(.account) { background: rgba(153, 27, 27, 0.36); border-bottom-color: rgba(248, 113, 113, 0.35); color: #fecaca; }
 :global(.admin-theme[data-admin-theme="dark"]) .table tr.rowSoon td:not(.number):not(.account) { background: rgba(154, 52, 18, 0.34); border-bottom-color: rgba(251, 146, 60, 0.35); color: #fed7aa; }
+:global(.admin-theme[data-admin-theme="dark"]) .table tr.rowDirty td:not(.number):not(.account) { background: rgba(6, 78, 59, 0.32); }
+:global(.admin-theme[data-admin-theme="dark"]) .quickRenewBtn { background: rgba(6, 78, 59, 0.45); border-color: rgba(52, 211, 153, 0.4); color: #6ee7b7; }
+:global(.admin-theme[data-admin-theme="dark"]) .quickRenewBtn:hover:not(:disabled) { background: rgba(6, 95, 70, 0.65); }
+:global(.admin-theme[data-admin-theme="dark"]) .rowCancelBtn { background: #1e293b; border-color: #334155; color: #cbd5e1; }
 :global(.admin-theme[data-admin-theme="dark"]) .bottom button { color: #34d399; }
 :global(.admin-theme[data-admin-theme="dark"]) .error { background: rgba(127, 29, 29, 0.45); color: #fb7185; }
 :global(.admin-theme[data-admin-theme="dark"]) .notice { background: rgba(6, 78, 59, 0.45); color: #34d399; }

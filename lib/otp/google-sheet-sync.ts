@@ -1,4 +1,5 @@
 import "server-only";
+import { randomUUID } from "crypto";
 import { database, withDatabaseReadRetry, withTransaction } from "@/lib/database";
 import { writeAuditLog } from "@/lib/security/audit";
 import {
@@ -14,8 +15,23 @@ import { parseTotpInput } from "@/lib/otp/totp-service";
 
 export const GOOGLE_SHEET_STAGING_KEY = "otp_google_sheet_staging_v1";
 export const GOOGLE_SHEET_ALIASES_KEY = "otp_google_sheet_aliases_v1";
+export const GOOGLE_SHEET_PENDING_EDITS_KEY = "otp_google_sheet_pending_edits_v1";
+
+export type PendingGoogleSheetEdit = {
+  id: string;
+  sheetName: string;
+  sheetRow: number | null;
+  accountEmail: string;
+  previousCustomerName: string | null;
+  customerName: string | null;
+  phone: string | null;
+  startsOn: string | null;
+  endsOn: string | null;
+  updatedAt: string;
+};
 
 export type GoogleSheetGrantInput = {
+  sheetRow?: number | null;
   customerName?: string | null;
   phone?: string | null;
   customerId?: string | null;
@@ -37,6 +53,7 @@ export type GoogleSheetAccountInput = {
 export type GoogleSheetSyncPayload = {
   sheetName?: string;
   revokeMissingGrants?: boolean;
+  acknowledgedEditIds?: string[];
   accounts: GoogleSheetAccountInput[];
 };
 
@@ -61,6 +78,7 @@ type SerializedSecret = {
 };
 
 type StagedGrantRecord = {
+  sheetRow?: number | null;
   customerName: string | null;
   rawPhone: string | null;
   normalizedPhone: string | null;
@@ -111,6 +129,7 @@ export type StagedGrantMatchStatus =
 export type StagedGrantMatchSource = "PHONE" | "ALIAS" | "NAME" | null;
 
 export type StagedGrantView = {
+  sheetRow: number | null;
   customerName: string | null;
   phone: string | null;
   startsOn: string | null;
@@ -149,6 +168,8 @@ export type GoogleSheetStagingView = {
   syncedAt: string | null;
   lastAppliedAt: string | null;
   accountsIgnoredNonShare: number;
+  pendingEditsCount: number;
+  realtimeWebhookConfigured: boolean;
   warnings: string[];
   counts: {
     accounts: number;
@@ -174,6 +195,7 @@ export type GoogleSheetStageResult = {
   rowsWithPhone: number;
   rowsWithoutPhone: number;
   resolvedPhones: Record<string, string>;
+  pendingEdits: PendingGoogleSheetEdit[];
   warnings: string[];
 };
 
@@ -429,6 +451,10 @@ export function parseGoogleSheetSyncPayload(raw: unknown): GoogleSheetSyncPayloa
     const grants: GoogleSheetGrantInput[] = rawGrants
       .filter((g): g is Record<string, unknown> => Boolean(g && typeof g === "object" && !Array.isArray(g)))
       .map((g) => ({
+        sheetRow:
+          typeof g.sheetRow === "number" && Number.isInteger(g.sheetRow) && g.sheetRow >= 2 && g.sheetRow <= 50_000
+            ? g.sheetRow
+            : null,
         customerName: typeof g.customerName === "string" ? g.customerName : null,
         phone: typeof g.phone === "string" || typeof g.phone === "number" ? String(g.phone) : null,
         startsOn: typeof g.startsOn === "string" ? g.startsOn : null,
@@ -447,9 +473,14 @@ export function parseGoogleSheetSyncPayload(raw: unknown): GoogleSheetSyncPayloa
     });
   }
 
+  const acknowledgedEditIds = Array.isArray(body.acknowledgedEditIds)
+    ? body.acknowledgedEditIds.filter((id): id is string => typeof id === "string" && id.trim().length > 0).slice(0, 200)
+    : [];
+
   return {
     sheetName: cleanText(body.sheetName, 80) || "GPT PLUS",
     revokeMissingGrants: body.revokeMissingGrants === true,
+    acknowledgedEditIds,
     accounts,
   };
 }
@@ -482,10 +513,241 @@ async function loadAliases(): Promise<Record<string, string>> {
   return result;
 }
 
+export function isGoogleSheetsWebhookConfigured(): boolean {
+  const url = process.env.GOOGLE_SHEETS_WEBHOOK_URL?.trim() ?? "";
+  const secret = process.env.GOOGLE_SHEETS_SYNC_SECRET?.trim() ?? "";
+  return url.startsWith("https://") && secret.length >= 16;
+}
+
+async function loadPendingEdits(): Promise<PendingGoogleSheetEdit[]> {
+  const [row] = await withDatabaseReadRetry((sql) => sql<{ value: unknown }[]>`
+    select value from private.settings
+    where key = ${GOOGLE_SHEET_PENDING_EDITS_KEY}
+    limit 1
+  `).catch(() => []);
+  const val = row?.value;
+  if (!Array.isArray(val)) return [];
+  return val.filter(
+    (item): item is PendingGoogleSheetEdit =>
+      Boolean(item && typeof item === "object" && typeof (item as PendingGoogleSheetEdit).id === "string"),
+  );
+}
+
+export async function acknowledgePendingGoogleSheetEdits(editIds: string[]): Promise<number> {
+  const ids = new Set(editIds.map((id) => id.trim()).filter(Boolean));
+  if (ids.size === 0) return 0;
+
+  let removed = 0;
+  await withTransaction(async (tx) => {
+    const [row] = await tx<{ value: unknown }[]>`
+      select value from private.settings
+      where key = ${GOOGLE_SHEET_PENDING_EDITS_KEY}
+      for update
+    `;
+    const current = Array.isArray(row?.value) ? (row.value as PendingGoogleSheetEdit[]) : [];
+    const next = current.filter((item) => {
+      if (ids.has(item.id)) {
+        removed += 1;
+        return false;
+      }
+      return true;
+    });
+
+    await tx`
+      insert into private.settings (key, value, description)
+      values (${GOOGLE_SHEET_PENDING_EDITS_KEY}, ${tx.json(next as never)}, 'Pending web edits waiting to be written back to Google Sheets')
+      on conflict (key) do update set value = excluded.value, updated_at = now()
+    `;
+  });
+  return removed;
+}
+
+async function enqueuePendingGoogleSheetEdits(newEdits: PendingGoogleSheetEdit[]): Promise<void> {
+  if (newEdits.length === 0) return;
+  await withTransaction(async (tx) => {
+    const [row] = await tx<{ value: unknown }[]>`
+      select value from private.settings
+      where key = ${GOOGLE_SHEET_PENDING_EDITS_KEY}
+      for update
+    `;
+    const current = Array.isArray(row?.value) ? (row.value as PendingGoogleSheetEdit[]) : [];
+    const next = [...current];
+    for (const edit of newEdits) {
+      const idx = next.findIndex(
+        (existing) =>
+          existing.accountEmail.toLowerCase() === edit.accountEmail.toLowerCase() &&
+          ((existing.sheetRow !== null && edit.sheetRow !== null && existing.sheetRow === edit.sheetRow) ||
+            (existing.sheetRow === null &&
+              edit.sheetRow === null &&
+              normalizeNameExact(existing.previousCustomerName) === normalizeNameExact(edit.previousCustomerName))),
+      );
+      if (idx >= 0) {
+        next[idx] = {
+          ...edit,
+          previousCustomerName: next[idx].previousCustomerName ?? edit.previousCustomerName,
+        };
+      } else {
+        next.push(edit);
+      }
+    }
+
+    const capped = next.slice(-200);
+    await tx`
+      insert into private.settings (key, value, description)
+      values (${GOOGLE_SHEET_PENDING_EDITS_KEY}, ${tx.json(capped as never)}, 'Pending web edits waiting to be written back to Google Sheets')
+      on conflict (key) do update set value = excluded.value, updated_at = now()
+    `;
+  });
+}
+
+export async function pushEditsToGoogleSheetWebhook(
+  edits: PendingGoogleSheetEdit[],
+): Promise<{ appliedIds: string[]; attempted: boolean }> {
+  const webhookUrl = process.env.GOOGLE_SHEETS_WEBHOOK_URL?.trim() ?? "";
+  const secret = process.env.GOOGLE_SHEETS_SYNC_SECRET?.trim() ?? "";
+  if (!webhookUrl.startsWith("https://") || secret.length < 16 || edits.length === 0) {
+    return { appliedIds: [], attempted: false };
+  }
+
+  try {
+    const res = await fetch(webhookUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        secret,
+        action: "APPLY_EDITS",
+        edits,
+      }),
+      redirect: "follow",
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return { appliedIds: [], attempted: true };
+    const body = (await res.json().catch(() => null)) as { ok?: boolean; appliedIds?: unknown } | null;
+    if (!body?.ok || !Array.isArray(body.appliedIds)) {
+      return { appliedIds: [], attempted: true };
+    }
+    const appliedIds = body.appliedIds.filter((id): id is string => typeof id === "string" && id.trim().length > 0);
+    if (appliedIds.length > 0) {
+      await acknowledgePendingGoogleSheetEdits(appliedIds).catch(() => undefined);
+    }
+    return { appliedIds, attempted: true };
+  } catch {
+    return { appliedIds: [], attempted: true };
+  }
+}
+
+export async function updateStagedGrantRow(input: {
+  accountEmail: string;
+  grantIndex: number;
+  sheetRow?: number | null;
+  customerName?: string | null;
+  phone?: string | null;
+  startsOn?: string | null;
+  endsOn?: string | null;
+}): Promise<{ syncedToGoogleSheet: boolean; via: "realtime" | "queued" }> {
+  const targetEmail = input.accountEmail.trim().toLowerCase();
+  if (!targetEmail) throw new GoogleSheetSyncInputError("Thiếu email tài khoản.");
+  if (!Number.isInteger(input.grantIndex) || input.grantIndex < 0) {
+    throw new GoogleSheetSyncInputError("Dòng khách không hợp lệ.");
+  }
+
+  const nextStartsOn = input.startsOn ? normalizeSheetDate(input.startsOn) : null;
+  const nextEndsOn = input.endsOn ? normalizeSheetDate(input.endsOn) : null;
+  if (input.startsOn && !nextStartsOn) {
+    throw new GoogleSheetSyncInputError("Ngày bắt đầu chưa đúng định dạng.");
+  }
+  if (input.endsOn && !nextEndsOn) {
+    throw new GoogleSheetSyncInputError("Ngày hết hạn chưa đúng định dạng.");
+  }
+  if (nextStartsOn && nextEndsOn) {
+    const startIso = sheetInstant(nextStartsOn, false);
+    const endIso = sheetInstant(nextEndsOn, true);
+    if (!startIso || !endIso || Date.parse(startIso) >= Date.parse(endIso)) {
+      throw new GoogleSheetSyncInputError("Ngày hết hạn phải sau hoặc bằng ngày bắt đầu.");
+    }
+  }
+
+  let createdEdit: PendingGoogleSheetEdit | null = null;
+
+  await withTransaction(async (tx) => {
+    const [row] = await tx<{ value: unknown }[]>`
+      select value from private.settings
+      where key = ${GOOGLE_SHEET_STAGING_KEY}
+      for update
+    `;
+    const snapshot = row?.value as StagedSnapshot | undefined;
+    if (!snapshot || snapshot.version !== 1 || !Array.isArray(snapshot.accounts)) {
+      throw new GoogleSheetSyncInputError("Chưa có dữ liệu đồng bộ để chỉnh sửa.");
+    }
+
+    const acc = snapshot.accounts.find((item) => item.normalizedEmail === targetEmail);
+    if (!acc) throw new GoogleSheetSyncInputError("Không tìm thấy tài khoản trong bảng đồng bộ.");
+
+    let grant =
+      typeof input.sheetRow === "number" && Number.isInteger(input.sheetRow)
+        ? acc.grants.find((g) => g.sheetRow === input.sheetRow)
+        : undefined;
+    if (!grant) {
+      grant = acc.grants[input.grantIndex];
+    }
+    if (!grant) throw new GoogleSheetSyncInputError("Không tìm thấy dòng khách cần sửa.");
+
+    const previousCustomerName = grant.customerName;
+    const rawName = typeof input.customerName === "string" ? input.customerName.trim() : grant.customerName;
+    if (rawName && (rawName.length > 100 || /[\u0000-\u001f]/.test(rawName))) {
+      throw new GoogleSheetSyncInputError("Tên khách không hợp lệ.");
+    }
+
+    const phoneCandidate =
+      input.phone !== undefined
+        ? normalizeSheetPhone(input.phone)
+        : grant.normalizedPhone;
+
+    grant.customerName = rawName || null;
+    if (input.phone !== undefined) {
+      grant.rawPhone = typeof input.phone === "string" ? input.phone.trim() || null : null;
+      grant.normalizedPhone = phoneCandidate;
+    }
+    if (input.startsOn !== undefined) grant.startsOn = nextStartsOn;
+    if (input.endsOn !== undefined) grant.endsOn = nextEndsOn;
+
+    await tx`
+      update private.settings
+      set value = ${tx.json(snapshot as never)}, updated_at = now()
+      where key = ${GOOGLE_SHEET_STAGING_KEY}
+    `;
+
+    createdEdit = {
+      id: randomUUID(),
+      sheetName: snapshot.sheetName,
+      sheetRow: grant.sheetRow ?? input.sheetRow ?? null,
+      accountEmail: acc.email,
+      previousCustomerName,
+      customerName: grant.customerName,
+      phone: grant.normalizedPhone ?? grant.rawPhone ?? null,
+      startsOn: grant.startsOn,
+      endsOn: grant.endsOn,
+      updatedAt: new Date().toISOString(),
+    };
+  });
+
+  if (!createdEdit) {
+    return { syncedToGoogleSheet: false, via: "queued" };
+  }
+
+  await enqueuePendingGoogleSheetEdits([createdEdit]);
+  const pushed = await pushEditsToGoogleSheetWebhook([createdEdit]);
+  const appliedNow = pushed.appliedIds.includes((createdEdit as PendingGoogleSheetEdit).id);
+  return {
+    syncedToGoogleSheet: appliedNow,
+    via: appliedNow ? "realtime" : "queued",
+  };
+}
+
 export async function saveGoogleSheetCustomerAlias(
   rawSheetCustomerName: string,
   customerId: string | null,
-) {
+): Promise<{ pushedRowsToGoogleSheet: number }> {
   const key = normalizeNameExact(rawSheetCustomerName);
   if (!key) throw new GoogleSheetSyncInputError("Tên khách trên Sheet không hợp lệ.");
   if (customerId !== null && !UUID_RE.test(customerId)) {
@@ -515,6 +777,47 @@ export async function saveGoogleSheetCustomerAlias(
       on conflict (key) do update set value = excluded.value, updated_at = now()
     `;
   });
+
+  // If linked to a customer with a phone, immediately push their phone to any matching staged rows in Google Sheets!
+  let pushedRowsToGoogleSheet = 0;
+  if (customerId) {
+    try {
+      const [snapshot, customers] = await Promise.all([loadRawSnapshot(), loadLiveCustomers()]);
+      const targetCustomer = customers.find((c) => c.id === customerId);
+      const rawPhone = targetCustomer?.phone || targetCustomer?.contact || null;
+      const phone = rawPhone ? normalizePhone(rawPhone) ?? rawPhone : null;
+      if (snapshot && phone) {
+        const edits: PendingGoogleSheetEdit[] = [];
+        for (const acc of snapshot.accounts) {
+          for (const g of acc.grants) {
+            if (!g.customerName || normalizeNameExact(g.customerName) !== key) continue;
+            if (!g.normalizedPhone && g.sheetRow) {
+              edits.push({
+                id: randomUUID(),
+                sheetName: snapshot.sheetName,
+                sheetRow: g.sheetRow,
+                accountEmail: acc.email,
+                previousCustomerName: g.customerName,
+                customerName: g.customerName,
+                phone,
+                startsOn: g.startsOn,
+                endsOn: g.endsOn,
+                updatedAt: new Date().toISOString(),
+              });
+            }
+          }
+        }
+        if (edits.length > 0) {
+          const pushed = await pushEditsToGoogleSheetWebhook(edits);
+          pushedRowsToGoogleSheet = pushed.appliedIds.length;
+        }
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  return { pushedRowsToGoogleSheet };
 }
 
 async function loadLiveCustomers(): Promise<MatchableCustomer[]> {
@@ -530,7 +833,13 @@ export async function saveGoogleSheetStagingSnapshot(
   payload: GoogleSheetSyncPayload,
   meta?: { ip?: string | null; userAgent?: string | null },
 ): Promise<GoogleSheetStageResult> {
-  const previous = await loadRawSnapshot().catch(() => null);
+  if (payload.acknowledgedEditIds && payload.acknowledgedEditIds.length > 0) {
+    await acknowledgePendingGoogleSheetEdits(payload.acknowledgedEditIds).catch(() => undefined);
+  }
+  const [previous, pendingEdits] = await Promise.all([
+    loadRawSnapshot().catch(() => null),
+    loadPendingEdits().catch(() => [] as PendingGoogleSheetEdit[]),
+  ]);
   const previousByEmail = new Map<string, StagedAccountRecord>();
   for (const prevAcc of previous?.accounts ?? []) {
     previousByEmail.set(prevAcc.normalizedEmail, prevAcc);
@@ -598,12 +907,32 @@ export async function saveGoogleSheetStagingSnapshot(
       else rowsWithoutPhone += 1;
 
       grants.push({
+        sheetRow: typeof grant.sheetRow === "number" ? grant.sheetRow : null,
         customerName,
         rawPhone: typeof grant.phone === "string" ? grant.phone.trim() || null : null,
         normalizedPhone,
         startsOn: normalizeSheetDate(grant.startsOn),
         endsOn: normalizeSheetDate(grant.endsOn),
       });
+    }
+
+    // Preserve any unacknowledged web edits so an overlapping Sheet sync doesn't clobber them
+    for (const edit of pendingEdits) {
+      if (edit.accountEmail.toLowerCase() !== normalizedEmail) continue;
+      const target =
+        (edit.sheetRow !== null ? grants.find((g) => g.sheetRow === edit.sheetRow) : undefined) ??
+        (edit.previousCustomerName
+          ? grants.find((g) => normalizeNameExact(g.customerName) === normalizeNameExact(edit.previousCustomerName))
+          : undefined);
+      if (target) {
+        if (edit.customerName !== null) target.customerName = edit.customerName;
+        if (edit.phone) {
+          target.rawPhone = edit.phone;
+          target.normalizedPhone = normalizeSheetPhone(edit.phone) ?? target.normalizedPhone;
+        }
+        if (edit.startsOn) target.startsOn = edit.startsOn;
+        if (edit.endsOn) target.endsOn = edit.endsOn;
+      }
     }
 
     stagedAccounts.push({
@@ -693,13 +1022,18 @@ export async function saveGoogleSheetStagingSnapshot(
     rowsWithPhone,
     rowsWithoutPhone,
     resolvedPhones,
+    pendingEdits,
     warnings: snapshot.warnings,
   };
 }
 
 export async function getGoogleSheetStagingView(): Promise<GoogleSheetStagingView> {
   const now = Date.now();
-  const snapshot = await loadRawSnapshot();
+  const [snapshot, pendingEdits] = await Promise.all([
+    loadRawSnapshot(),
+    loadPendingEdits().catch(() => [] as PendingGoogleSheetEdit[]),
+  ]);
+  const realtimeWebhookConfigured = isGoogleSheetsWebhookConfigured();
   if (!snapshot) {
     return {
       hasData: false,
@@ -707,6 +1041,8 @@ export async function getGoogleSheetStagingView(): Promise<GoogleSheetStagingVie
       syncedAt: null,
       lastAppliedAt: null,
       accountsIgnoredNonShare: 0,
+      pendingEditsCount: pendingEdits.length,
+      realtimeWebhookConfigured,
       warnings: [],
       counts: {
         accounts: 0,
@@ -765,6 +1101,7 @@ export async function getGoogleSheetStagingView(): Promise<GoogleSheetStagingVie
         if (resolved.ambiguousCount > 1) {
           ambiguousGrants += 1;
           return {
+            sheetRow: grant.sheetRow ?? null,
             customerName: grant.customerName,
             phone: grant.normalizedPhone,
             startsOn: grant.startsOn,
@@ -780,6 +1117,7 @@ export async function getGoogleSheetStagingView(): Promise<GoogleSheetStagingVie
         if (grant.normalizedPhone) {
           notRegisteredGrants += 1;
           return {
+            sheetRow: grant.sheetRow ?? null,
             customerName: grant.customerName,
             phone: grant.normalizedPhone,
             startsOn: grant.startsOn,
@@ -794,6 +1132,7 @@ export async function getGoogleSheetStagingView(): Promise<GoogleSheetStagingVie
         }
         noPhoneGrants += 1;
         return {
+          sheetRow: grant.sheetRow ?? null,
           customerName: grant.customerName,
           phone: null,
           startsOn: grant.startsOn,
@@ -813,6 +1152,7 @@ export async function getGoogleSheetStagingView(): Promise<GoogleSheetStagingVie
       if (customer.approval_status !== "APPROVED" || !customer.is_active) {
         unapprovedGrants += 1;
         return {
+          sheetRow: grant.sheetRow ?? null,
           customerName: grant.customerName,
           phone: customerPhone,
           startsOn: grant.startsOn,
@@ -831,6 +1171,7 @@ export async function getGoogleSheetStagingView(): Promise<GoogleSheetStagingVie
       const validDates = Boolean(startIso && endIso && Date.parse(startIso) < Date.parse(endIso));
       if (!validDates) {
         return {
+          sheetRow: grant.sheetRow ?? null,
           customerName: grant.customerName,
           phone: customerPhone,
           startsOn: grant.startsOn,
@@ -846,6 +1187,7 @@ export async function getGoogleSheetStagingView(): Promise<GoogleSheetStagingVie
 
       matchedGrants += 1;
       return {
+        sheetRow: grant.sheetRow ?? null,
         customerName: grant.customerName,
         phone: customerPhone,
         startsOn: grant.startsOn,
@@ -886,6 +1228,8 @@ export async function getGoogleSheetStagingView(): Promise<GoogleSheetStagingVie
     syncedAt: snapshot.syncedAt,
     lastAppliedAt: snapshot.lastAppliedAt,
     accountsIgnoredNonShare: snapshot.accountsIgnoredNonShare,
+    pendingEditsCount: pendingEdits.length,
+    realtimeWebhookConfigured,
     warnings: snapshot.warnings,
     counts: {
       accounts: accountsView.length,

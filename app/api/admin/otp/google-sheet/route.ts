@@ -9,6 +9,7 @@ import {
   GoogleSheetSyncInputError,
   revealGoogleSheetStagingSecret,
   saveGoogleSheetCustomerAlias,
+  updateStagedGrantRow,
 } from "@/lib/otp/google-sheet-sync";
 
 const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
@@ -31,8 +32,54 @@ export async function POST(request: Request) {
     sheetCustomerName?: unknown;
     customerId?: unknown;
     revokeMissingGrants?: unknown;
+    grantIndex?: unknown;
+    sheetRow?: unknown;
+    customerName?: unknown;
+    phone?: unknown;
+    startsOn?: unknown;
+    endsOn?: unknown;
   } | null;
   const action = typeof body?.action === "string" ? body.action : "";
+
+  if (action === "UPDATE_GRANT") {
+    const blocked = await requireAdminApi(request, { permission: "customers.write", mutation: true });
+    if (blocked) return blocked;
+    const accountEmail = typeof body?.accountEmail === "string" ? body.accountEmail.trim() : "";
+    const grantIndex = typeof body?.grantIndex === "number" ? body.grantIndex : -1;
+    const sheetRow =
+      typeof body?.sheetRow === "number" && Number.isInteger(body.sheetRow) ? body.sheetRow : null;
+    try {
+      const result = await updateStagedGrantRow({
+        accountEmail,
+        grantIndex,
+        sheetRow,
+        customerName: typeof body?.customerName === "string" ? body.customerName : undefined,
+        phone: typeof body?.phone === "string" ? body.phone : undefined,
+        startsOn: typeof body?.startsOn === "string" ? body.startsOn : undefined,
+        endsOn: typeof body?.endsOn === "string" ? body.endsOn : undefined,
+      });
+      const data = await getGoogleSheetStagingView();
+      return NextResponse.json(
+        {
+          ok: true,
+          data,
+          syncedToGoogleSheet: result.syncedToGoogleSheet,
+          message: result.syncedToGoogleSheet
+            ? "Đã lưu & đồng bộ ngay lập tức về Google Sheet!"
+            : "Đã lưu trên web — đang tự đẩy về Google Sheet (tối đa 1 phút).",
+        },
+        { headers: NO_STORE_HEADERS },
+      );
+    } catch (error) {
+      if (error instanceof GoogleSheetSyncInputError) {
+        return NextResponse.json({ ok: false, message: error.message }, { status: 400, headers: NO_STORE_HEADERS });
+      }
+      return NextResponse.json(
+        { ok: false, message: "Không thể cập nhật dòng khách này." },
+        { status: 500, headers: NO_STORE_HEADERS },
+      );
+    }
+  }
 
   if (action === "MAP_ALIAS") {
     const blocked = await requireAdminApi(request, { permission: "customers.write", mutation: true });
@@ -40,14 +87,16 @@ export async function POST(request: Request) {
     const sheetCustomerName = typeof body?.sheetCustomerName === "string" ? body.sheetCustomerName.trim() : "";
     const customerId = typeof body?.customerId === "string" && body.customerId.trim() ? body.customerId.trim() : null;
     try {
-      await saveGoogleSheetCustomerAlias(sheetCustomerName, customerId);
+      const aliasResult = await saveGoogleSheetCustomerAlias(sheetCustomerName, customerId);
       const data = await getGoogleSheetStagingView();
       return NextResponse.json(
         {
           ok: true,
           data,
           message: customerId
-            ? `Đã nhớ liên kết "${sheetCustomerName}" với khách hàng trên web.`
+            ? aliasResult.pushedRowsToGoogleSheet > 0
+              ? `Đã nhớ "${sheetCustomerName}" & điền ngay SĐT về Google Sheet!`
+              : `Đã nhớ liên kết "${sheetCustomerName}" với khách hàng trên web.`
             : `Đã gỡ liên kết cho "${sheetCustomerName}".`,
         },
         { headers: NO_STORE_HEADERS },

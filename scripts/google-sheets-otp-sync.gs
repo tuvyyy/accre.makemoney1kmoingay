@@ -1,18 +1,11 @@
 /**
- * AccRe — Google Sheets → Web "Sheet đồng bộ" (ACC SHARE only, chế độ cách ly an toàn)
+ * AccRe — Google Sheets ⇄ Web "Sheet đồng bộ" (Realtime 2 chiều, ACC SHARE only)
  *
- * Dữ liệu đẩy lên sẽ lưu riêng vào tab /admin/otp/google-sheet để bạn kiểm tra,
- * KHÔNG tự động đè lên bảng quản lý cũ (/admin/otp) hay quyền OTP của khách.
- *
- * Cách cài đặt:
- * 1. Mở Google Sheet -> Tiện ích mở rộng (Extensions) -> Apps Script.
- * 2. Dán toàn bộ nội dung file này vào Code.gs rồi bấm Lưu (Ctrl+S).
- * 3. Tải lại trang Google Sheet -> sẽ thấy menu "AccRe Sync".
- * 4. Bấm "AccRe Sync" -> "Cấu hình URL & Secret":
- *    - URL: https://accre-shop.vercel.app/api/integrations/google-sheets/otp-sync
- *    - Secret: đúng giá trị GOOGLE_SHEETS_SYNC_SECRET đã đặt trên Vercel
- *    - Tên tab: GPT PLUS
- * 5. Bấm "Đồng bộ sang tab Sheet đồng bộ" để test, hoặc bật "Tự động đồng bộ mỗi 5 phút".
+ * - Google Sheets -> Web: tự đồng bộ tức thì (1-2 giây) mỗi khi bạn sửa ô (onEdit),
+ *   ẩn/hiện dòng (onChange) trên cả máy tính lẫn app điện thoại, kèm dự phòng mỗi 1 phút.
+ * - Web -> Google Sheets: nhận chỉnh sửa (tên khách, SĐT, ngày bắt đầu, ngày hết hạn, gia hạn +1T)
+ *   qua Web App doPost(e) ngay lập tức (~1-2 giây) và tự điền ngược cột SĐT cho ô trống.
+ * - Cách ly hoàn toàn với bảng quản lý cũ (/admin/otp) và quyền OTP của khách cho đến khi bấm Áp dụng.
  */
 
 var PROP_URL = "ACCRE_SYNC_URL";
@@ -24,9 +17,9 @@ var TZ = "Asia/Ho_Chi_Minh";
 function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu("AccRe Sync")
-    .addItem("Đồng bộ sang tab Sheet đồng bộ", "syncAccShareToStaging")
+    .addItem("Đồng bộ ngay với web", "syncAccShareToStaging")
     .addSeparator()
-    .addItem("Bật tự động đồng bộ mỗi 5 phút", "installAutoSyncTrigger")
+    .addItem("Bật đồng bộ realtime (sửa là đồng bộ ngay)", "installAutoSyncTrigger")
     .addItem("Tắt tự động đồng bộ", "removeAutoSyncTrigger")
     .addSeparator()
     .addItem("Cấu hình URL & Secret", "configureSyncSettings")
@@ -64,12 +57,35 @@ function configureSyncSettings() {
 }
 
 function installAutoSyncTrigger() {
+  installRealtimeTriggers();
+  SpreadsheetApp.getUi().alert(
+    "Đã bật đồng bộ REALTIME (tự đẩy ngay sau 1-2 giây khi sửa ô hoặc ẩn/hiện hàng, kèm kiểm tra dự phòng mỗi 1 phút).",
+  );
+}
+
+/**
+ * Có thể chạy trực tiếp từ Apps Script Editor (không cần UI) để bật toàn bộ trigger realtime.
+ */
+function installRealtimeTriggers() {
   removeAutoSyncTrigger_(true);
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+
+  ScriptApp.newTrigger("onSheetEditSync")
+    .forSpreadsheet(ss)
+    .onEdit()
+    .create();
+
+  ScriptApp.newTrigger("onSheetChangeSync")
+    .forSpreadsheet(ss)
+    .onChange()
+    .create();
+
   ScriptApp.newTrigger("syncAccShareAuto")
     .timeBased()
-    .everyMinutes(5)
+    .everyMinutes(1)
     .create();
-  SpreadsheetApp.getUi().alert("Đã bật tự động đồng bộ sang tab Sheet đồng bộ mỗi 5 phút.");
+
+  Logger.log("Đã cài đặt đủ 3 trigger realtime: onSheetEditSync (onEdit), onSheetChangeSync (onChange), syncAccShareAuto (1 phút).");
 }
 
 function removeAutoSyncTrigger() {
@@ -77,14 +93,19 @@ function removeAutoSyncTrigger() {
 }
 
 function removeAutoSyncTrigger_(silent) {
+  var managed = {
+    syncAccShareAuto: true,
+    onSheetEditSync: true,
+    onSheetChangeSync: true,
+  };
   var triggers = ScriptApp.getProjectTriggers();
   for (var i = 0; i < triggers.length; i++) {
-    if (triggers[i].getHandlerFunction() === "syncAccShareAuto") {
+    if (managed[triggers[i].getHandlerFunction()]) {
       ScriptApp.deleteTrigger(triggers[i]);
     }
   }
   if (!silent) {
-    SpreadsheetApp.getUi().alert("Đã tắt lịch tự động đồng bộ.");
+    SpreadsheetApp.getUi().alert("Đã tắt toàn bộ lịch tự động đồng bộ.");
   }
 }
 
@@ -94,6 +115,93 @@ function syncAccShareToStaging() {
 
 function syncAccShareAuto() {
   runSync_(false);
+}
+
+function onSheetEditSync(e) {
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var targetSheetName = (props.getProperty(PROP_SHEET) || DEFAULT_SHEET_NAME).trim();
+    if (e && e.range && e.range.getSheet && e.range.getSheet().getName() !== targetSheetName) {
+      return;
+    }
+  } catch (err) {
+    // fallback to normal sync
+  }
+  runSyncWithLock_(false);
+}
+
+function onSheetChangeSync(e) {
+  runSyncWithLock_(false);
+}
+
+function runSyncWithLock_(interactive) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(2500)) {
+    return;
+  }
+  try {
+    runSync_(interactive);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Web App endpoint (Web AccRe -> Google Sheet realtime)
+ * Triển khai: Triển khai -> Lần triển khai mới -> Ứng dụng web (Thực thi dưới dạng: Tôi, Người có quyền truy cập: Bất kỳ ai)
+ * Bảo mật: kiểm tra khớp tuyệt đối ACCRE_SYNC_SECRET trước khi ghi vào Sheet.
+ */
+function doPost(e) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(8000)) {
+    return jsonResponse_({ ok: false, message: "Sheet đang bận đồng bộ, thử lại sau giây lát." });
+  }
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var expectedSecret = (props.getProperty(PROP_SECRET) || "").trim();
+    var sheetName = (props.getProperty(PROP_SHEET) || DEFAULT_SHEET_NAME).trim();
+    if (!expectedSecret || expectedSecret.length < 16) {
+      return jsonResponse_({ ok: false, message: "Chưa cấu hình ACCRE_SYNC_SECRET." });
+    }
+
+    var rawText = e && e.postData && e.postData.contents ? e.postData.contents : "";
+    var payload = {};
+    try {
+      payload = JSON.parse(rawText);
+    } catch (parseErr) {
+      return jsonResponse_({ ok: false, message: "JSON không hợp lệ." });
+    }
+
+    if (!payload || typeof payload.secret !== "string" || payload.secret.trim() !== expectedSecret) {
+      return jsonResponse_({ ok: false, message: "Unauthorized" });
+    }
+
+    if (payload.action === "PING") {
+      return jsonResponse_({ ok: true, sheetName: sheetName });
+    }
+
+    if (payload.action === "APPLY_EDITS") {
+      var edits = Array.isArray(payload.edits) ? payload.edits : [];
+      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var sheet = ss.getSheetByName(sheetName) || ss.getActiveSheet();
+      if (!sheet) {
+        return jsonResponse_({ ok: false, message: "Không tìm thấy tab Sheet." });
+      }
+      var appliedIds = applyEditsToSheet_(sheet, edits);
+      SpreadsheetApp.flush();
+      return jsonResponse_({ ok: true, appliedIds: appliedIds, appliedCount: appliedIds.length });
+    }
+
+    return jsonResponse_({ ok: false, message: "Thao tác không hỗ trợ." });
+  } catch (err) {
+    return jsonResponse_({ ok: false, message: String(err && err.message ? err.message : err) });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function jsonResponse_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
 function runSync_(interactive) {
@@ -153,16 +261,41 @@ function runSync_(interactive) {
     return;
   }
 
-  var s = body.staged || {};
+  // 1. Apply any queued web edits that haven't been pushed via webhook yet
+  var appliedEditIds = [];
+  if (body.pendingEdits && body.pendingEdits.length) {
+    appliedEditIds = applyEditsToSheet_(sheet, body.pendingEdits);
+    if (appliedEditIds.length > 0) {
+      SpreadsheetApp.flush();
+      try {
+        UrlFetchApp.fetch(url, {
+          method: "post",
+          contentType: "application/json",
+          headers: { Authorization: "Bearer " + secret },
+          payload: JSON.stringify({ action: "ACK_EDITS", editIds: appliedEditIds }),
+          muteHttpExceptions: true,
+        });
+      } catch (ackErr) {
+        // Non-fatal: will clear next cycle
+      }
+    }
+  }
+
+  // 2. Backfill empty SĐT cells from resolved web customers
   var backfill = backfillPhonesToSheet_(sheet, parsed, body.resolvedPhones || {});
+
+  var s = body.staged || {};
   var lines = [
-    "Đã đẩy sang tab Sheet đồng bộ trên web (/admin/otp/google-sheet)!",
+    "Đã đồng bộ realtime với tab Sheet đồng bộ (/admin/otp/google-sheet)!",
     "- Acc ACC SHARE đang hiển thị: " + (s.accountsStaged || 0),
     "- Tổng dòng khách đang hiển thị: " + (s.totalGrantRows || 0) + " (có SĐT: " + (s.rowsWithPhone || 0) + ", chưa có SĐT: " + (s.rowsWithoutPhone || 0) + ")",
     "- Hàng đang ẩn trên Sheet (đã bỏ qua): " + (parsed.hiddenRowsSkipped || 0),
     "- Tự bổ sung SĐT về Google Sheet: " + backfill.filledCount + " ô" + (backfill.createdColumn ? " (đã tự tạo thêm cột SĐT cạnh cột Khách)" : ""),
-    "- Bảng quản lý cũ & quyền khách hiện tại vẫn giữ nguyên an toàn.",
   ];
+  if (appliedEditIds.length > 0) {
+    lines.push("- Đã ghi ngược chỉnh sửa từ web về Sheet: " + appliedEditIds.length + " dòng");
+  }
+  lines.push("- Bảng quản lý cũ & quyền khách hiện tại vẫn giữ nguyên an toàn.");
   if (s.warnings && s.warnings.length) {
     lines.push("- Cảnh báo: " + s.warnings.slice(0, 5).join(" | "));
   }
@@ -174,11 +307,130 @@ function runSync_(interactive) {
   }
 }
 
+function normalizeHeader_(value) {
+  return String(value || "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/\s+/g, " ");
+}
+
 function normalizeExactName_(value) {
   return String(value || "")
     .trim()
     .replace(/\s+/g, " ")
     .toLowerCase();
+}
+
+function formatCellDate_(value) {
+  if (value === null || value === undefined || value === "") return "";
+  if (Object.prototype.toString.call(value) === "[object Date]" && !isNaN(value.getTime())) {
+    return Utilities.formatDate(value, TZ, "yyyy-MM-dd");
+  }
+  return String(value).trim();
+}
+
+function parseIsoDateToSheetDate_(iso) {
+  if (!iso || typeof iso !== "string") return null;
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+  if (!m) return null;
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+}
+
+function cellToString_(value) {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "number") return String(value);
+  return String(value).trim();
+}
+
+function applyEditsToSheet_(sheet, edits) {
+  if (!edits || !edits.length) return [];
+  var parsed = extractAccShareAccounts_(sheet);
+  if (parsed.error || parsed.headerRowIdx === -1) return [];
+
+  var cols = parsed.cols;
+  var headerRowNum = parsed.headerRowIdx + 1;
+  var phoneColNum = cols.phone !== -1 ? cols.phone + 1 : -1;
+  var appliedIds = [];
+
+  for (var i = 0; i < edits.length; i++) {
+    var edit = edits[i];
+    if (!edit || !edit.id || !edit.accountEmail) continue;
+    var targetEmail = String(edit.accountEmail).trim().toLowerCase();
+
+    // Locate the matching visible row for this account
+    var targetSheetRow = -1;
+    if (typeof edit.sheetRow === "number" && edit.sheetRow > headerRowNum) {
+      for (var k = 0; k < parsed.visibleCustomerRows.length; k++) {
+        var rowInfo = parsed.visibleCustomerRows[k];
+        if (rowInfo.sheetRow === edit.sheetRow && rowInfo.accountEmail === targetEmail) {
+          targetSheetRow = edit.sheetRow;
+          break;
+        }
+      }
+    }
+    if (targetSheetRow === -1 && edit.previousCustomerName) {
+      var prevKey = normalizeExactName_(edit.previousCustomerName);
+      for (var k2 = 0; k2 < parsed.visibleCustomerRows.length; k2++) {
+        var rowInfo2 = parsed.visibleCustomerRows[k2];
+        if (rowInfo2.accountEmail === targetEmail && normalizeExactName_(rowInfo2.customerName) === prevKey) {
+          targetSheetRow = rowInfo2.sheetRow;
+          break;
+        }
+      }
+    }
+
+    if (targetSheetRow === -1) continue;
+
+    // Update customer name
+    if (cols.customer !== -1 && typeof edit.customerName === "string" && edit.customerName.trim()) {
+      sheet.getRange(targetSheetRow, cols.customer + 1).setValue(edit.customerName.trim());
+    }
+
+    // Update SĐT if provided
+    if (typeof edit.phone === "string" && edit.phone.trim()) {
+      if (phoneColNum === -1 && cols.customer !== -1) {
+        var customerColNum = cols.customer + 1;
+        sheet.insertColumnAfter(customerColNum);
+        phoneColNum = customerColNum + 1;
+        // Shift column indices after inserted column
+        if (cols.startsOn >= cols.customer + 1) cols.startsOn += 1;
+        if (cols.endsOn >= cols.customer + 1) cols.endsOn += 1;
+        var customerHeaderCell = sheet.getRange(headerRowNum, customerColNum);
+        var phoneHeaderCell = sheet.getRange(headerRowNum, phoneColNum);
+        customerHeaderCell.copyTo(phoneHeaderCell, SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+        phoneHeaderCell.setValue("SĐT");
+        sheet.setColumnWidth(phoneColNum, 120);
+      }
+      if (phoneColNum !== -1) {
+        var phoneCell = sheet.getRange(targetSheetRow, phoneColNum);
+        phoneCell.setNumberFormat("@");
+        phoneCell.setValue(edit.phone.trim());
+      }
+    }
+
+    // Update Ngày bắt đầu as real Date so formulas (Đã dùng / Còn lại) recalculate cleanly
+    if (cols.startsOn !== -1 && typeof edit.startsOn === "string" && edit.startsOn.trim()) {
+      var startDate = parseIsoDateToSheetDate_(edit.startsOn);
+      if (startDate) {
+        sheet.getRange(targetSheetRow, cols.startsOn + 1).setValue(startDate);
+      }
+    }
+
+    // Update Ngày hết hạn as real Date so formulas recalculate cleanly
+    if (cols.endsOn !== -1 && typeof edit.endsOn === "string" && edit.endsOn.trim()) {
+      var endDate = parseIsoDateToSheetDate_(edit.endsOn);
+      if (endDate) {
+        sheet.getRange(targetSheetRow, cols.endsOn + 1).setValue(endDate);
+      }
+    }
+
+    appliedIds.push(edit.id);
+  }
+
+  return appliedIds;
 }
 
 function backfillPhonesToSheet_(sheet, parsed, resolvedPhones) {
@@ -240,30 +492,6 @@ function backfillPhonesToSheet_(sheet, parsed, resolvedPhones) {
   }
 
   return { filledCount: filledCount, createdColumn: createdColumn };
-}
-
-function normalizeHeader_(value) {
-  return String(value || "")
-    .trim()
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/g, "d")
-    .replace(/\s+/g, " ");
-}
-
-function formatCellDate_(value) {
-  if (value === null || value === undefined || value === "") return "";
-  if (Object.prototype.toString.call(value) === "[object Date]" && !isNaN(value.getTime())) {
-    return Utilities.formatDate(value, TZ, "yyyy-MM-dd");
-  }
-  return String(value).trim();
-}
-
-function cellToString_(value) {
-  if (value === null || value === undefined) return "";
-  if (typeof value === "number") return String(value);
-  return String(value).trim();
 }
 
 function extractAccShareAccounts_(sheet) {
@@ -384,6 +612,7 @@ function extractAccShareAccounts_(sheet) {
 
     if (customerName || phoneVal) {
       accountsMap[key].grants.push({
+        sheetRow: sheetRowNumber,
         customerName: customerName,
         phone: phoneVal,
         startsOn: startsOn,
@@ -394,6 +623,7 @@ function extractAccShareAccounts_(sheet) {
     if (customerName) {
       visibleCustomerRows.push({
         sheetRow: sheetRowNumber,
+        accountEmail: key,
         customerName: customerName,
         hasPhone: Boolean(phoneVal),
       });

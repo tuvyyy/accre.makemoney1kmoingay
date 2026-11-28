@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { safeEqual } from "@/lib/security/crypto";
 import { clientAddress, enforceRequestBodyLimit } from "@/lib/security/request";
 import {
+  acknowledgePendingGoogleSheetEdits,
   GoogleSheetSyncInputError,
   parseGoogleSheetSyncPayload,
   saveGoogleSheetStagingSnapshot,
@@ -36,6 +37,20 @@ export async function POST(request: Request) {
 
   try {
     const rawBody = await request.json().catch(() => null);
+    if (
+      rawBody &&
+      typeof rawBody === "object" &&
+      !Array.isArray(rawBody) &&
+      (rawBody as { action?: unknown }).action === "ACK_EDITS"
+    ) {
+      const rawIds = (rawBody as { editIds?: unknown }).editIds;
+      const editIds = Array.isArray(rawIds)
+        ? rawIds.filter((id): id is string => typeof id === "string" && id.trim().length > 0)
+        : [];
+      const acknowledged = await acknowledgePendingGoogleSheetEdits(editIds);
+      return NextResponse.json({ ok: true, acknowledged }, { headers: NO_STORE_HEADERS });
+    }
+
     const payload = parseGoogleSheetSyncPayload(rawBody);
     // Isolated staging mode: saves into /admin/otp/google-sheet without modifying
     // live /admin/otp or active customer OTP grants until admin explicitly applies.
@@ -49,6 +64,7 @@ export async function POST(request: Request) {
         ok: true,
         staged,
         resolvedPhones: staged.resolvedPhones,
+        pendingEdits: staged.pendingEdits,
         message: `Đã đẩy ${staged.accountsStaged} acc SHARE (${staged.totalGrantRows} dòng khách) vào tab Sheet đồng bộ trên web. Bảng quản lý cũ và quyền OTP của khách vẫn giữ nguyên.`,
       },
       { headers: NO_STORE_HEADERS },
