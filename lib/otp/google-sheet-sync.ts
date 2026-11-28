@@ -1,5 +1,6 @@
 import "server-only";
 import { database, withDatabaseReadRetry, withTransaction } from "@/lib/database";
+import { writeAuditLog } from "@/lib/security/audit";
 import {
   decryptServerSecret,
   decryptTotpSecret,
@@ -441,25 +442,25 @@ export async function saveGoogleSheetStagingSnapshot(
       values (${GOOGLE_SHEET_STAGING_KEY}, ${tx.json(snapshot as never)}, 'Isolated staging snapshot from Google Sheets ACC SHARE sync')
       on conflict (key) do update set value = excluded.value, updated_at = now()
     `;
-    await tx`
-      insert into private.audit_logs (event_type, actor_type, outcome, ip, user_agent, metadata)
-      values (
-        'GOOGLE_SHEET_OTP_STAGED',
-        'SYSTEM',
-        'SUCCESS',
-        ${meta?.ip ?? null},
-        ${meta?.userAgent ?? null},
-        ${tx.json({
-          sheetName: snapshot.sheetName,
-          accountsStaged: stagedAccounts.length,
-          accountsIgnoredNonShare,
-          totalGrantRows,
-          rowsWithPhone,
-          rowsWithoutPhone,
-          warningCount: warnings.length,
-        })}
-      )
-    `;
+    await writeAuditLog({
+      eventType: "GOOGLE_SHEET_OTP_STAGED",
+      actorType: "SYSTEM",
+      outcome: "SUCCESS",
+      ip: meta?.ip,
+      userAgent: meta?.userAgent,
+      entityType: "SETTING",
+      entityId: GOOGLE_SHEET_STAGING_KEY,
+      metadata: {
+        sheetName: snapshot.sheetName,
+        accountsStaged: stagedAccounts.length,
+        accountsIgnoredNonShare,
+        totalGrantRows,
+        rowsWithPhone,
+        rowsWithoutPhone,
+        warningCount: warnings.length,
+      },
+      sql: tx,
+    });
   });
 
   return {
@@ -971,31 +972,28 @@ export async function syncGoogleSheetOtpAccounts(
     });
   }
 
-  await withTransaction(async (tx) => {
-    await tx`
-      insert into private.audit_logs (event_type, actor_type, actor_id, outcome, ip, user_agent, metadata)
-      values (
-        'GOOGLE_SHEET_OTP_APPLIED',
-        ${meta?.actorId ? "ADMIN" : "SYSTEM"},
-        ${meta?.actorId ?? null},
-        'SUCCESS',
-        ${meta?.ip ?? null},
-        ${meta?.userAgent ?? null},
-        ${tx.json({
-          sheetName: payload.sheetName,
-          revokeMissingGrants: Boolean(payload.revokeMissingGrants),
-          accountsCreated: summary.accountsCreated,
-          accountsUpdated: summary.accountsUpdated,
-          accountsIgnoredNonShare: summary.accountsIgnoredNonShare,
-          grantsSynced: summary.grantsSynced,
-          grantsRevoked: summary.grantsRevoked,
-          skippedNoPhone: summary.skippedNoPhone,
-          unmatchedCount: summary.unmatchedCustomers.length,
-          unapprovedCount: summary.unapprovedCustomers.length,
-          warningCount: summary.warnings.length,
-        })}
-      )
-    `;
+  await writeAuditLog({
+    eventType: "GOOGLE_SHEET_OTP_APPLIED",
+    actorType: meta?.actorId ? "ADMIN" : "SYSTEM",
+    actorId: meta?.actorId,
+    outcome: "SUCCESS",
+    ip: meta?.ip,
+    userAgent: meta?.userAgent,
+    entityType: "SETTING",
+    entityId: GOOGLE_SHEET_STAGING_KEY,
+    metadata: {
+      sheetName: payload.sheetName,
+      revokeMissingGrants: Boolean(payload.revokeMissingGrants),
+      accountsCreated: summary.accountsCreated,
+      accountsUpdated: summary.accountsUpdated,
+      accountsIgnoredNonShare: summary.accountsIgnoredNonShare,
+      grantsSynced: summary.grantsSynced,
+      grantsRevoked: summary.grantsRevoked,
+      skippedNoPhone: summary.skippedNoPhone,
+      unmatchedCount: summary.unmatchedCustomers.length,
+      unapprovedCount: summary.unapprovedCustomers.length,
+      warningCount: summary.warnings.length,
+    },
   }).catch(() => undefined);
 
   return summary;
