@@ -24,7 +24,7 @@ import type {
   StagedAccountView,
   StagedGrantView,
 } from "@/lib/otp/google-sheet-sync";
-import styles from "./otp-sheet.module.css";
+import styles from "./google-sheet.module.css";
 
 type SecretField = "password" | "totp";
 type Filter = "all" | "soon" | "expired" | "matched" | "unmatched";
@@ -37,21 +37,21 @@ class AdminSessionError extends Error {
 
 function matchTag(grant: StagedGrantView) {
   if (grant.matchStatus === "MATCHED") {
-    if (grant.alreadyGrantedLive) return { text: "Đã trên web", color: "#1d4ed8", bg: "#dbeafe" };
-    if (grant.matchSource === "NAME") return { text: "Khớp tên", color: "#15803d", bg: "#dcfce7" };
-    if (grant.matchSource === "ALIAS") return { text: "Đã nhớ", color: "#0f766e", bg: "#ccfbf1" };
-    return { text: "Khớp SĐT", color: "#15803d", bg: "#dcfce7" };
+    if (grant.alreadyGrantedLive) return { text: "Web", cls: styles.tagWeb };
+    if (grant.matchSource === "NAME") return { text: "Khớp tên", cls: styles.tagMatched };
+    if (grant.matchSource === "ALIAS") return { text: "Đã gắn", cls: styles.tagMatched };
+    return { text: "Khớp SĐT", cls: styles.tagMatched };
   }
   if (grant.matchStatus === "AMBIGUOUS_NAME") {
-    return { text: `Trùng ${grant.ambiguousCount} tên`, color: "#b45309", bg: "#fef3c7" };
+    return { text: `Trùng ${grant.ambiguousCount}`, cls: styles.tagWarn };
   }
   if (grant.matchStatus === "UNAPPROVED") {
-    return { text: "Chưa duyệt", color: "#b45309", bg: "#fef3c7" };
+    return { text: "Chưa duyệt", cls: styles.tagWarn };
   }
   if (grant.matchStatus === "INVALID_DATE") {
-    return { text: "Sai ngày", color: "#be123c", bg: "#ffe4e6" };
+    return { text: "Sai ngày", cls: styles.tagWarn };
   }
-  return { text: "Chưa khớp", color: "#64748b", bg: "#f1f5f9" };
+  return { text: "Ngoài web", cls: styles.tagNote };
 }
 
 function grantUsage(g: { startsOn: string | null; endsOn: string | null }, now: number) {
@@ -484,7 +484,7 @@ export function AdminGoogleSheetSync({
     return (
       <>
         <td rowSpan={rowSpan} className={styles.number}>
-          {index + 1}
+          <span className={styles.indexPill}>{index + 1}</span>
         </td>
         <td rowSpan={rowSpan} className={styles.account}>
           <div className={styles.credentials}>
@@ -494,27 +494,20 @@ export function AdminGoogleSheetSync({
           </div>
           <div className={styles.accountTools}>
             <span
-              className={statusClass}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                borderRadius: 5,
-                fontSize: 12,
-                fontWeight: 700,
-                padding: "4px 6px",
-              }}
+              className={`${styles.statusPill} ${statusClass}`}
               title={acc.existsInLive ? "Acc đã có trên bảng chính" : "Acc mới từ Google Sheet"}
             >
+              <span className={styles.statusDot} aria-hidden="true" />
               {statusLabel} · {acc.existsInLive ? "Đã có" : "Mới"}
             </span>
             <button
               type="button"
+              className={styles.accountApplyBtn}
               disabled={!!busy || (!acc.existsInLive && (!acc.hasTotp || acc.totpInvalid))}
               onClick={() => setConfirmApply({ mode: "ONE", email: acc.email })}
               title="Áp dụng riêng acc này sang bảng chính /admin/otp"
             >
-              <UploadCloud size={14} />
+              <UploadCloud size={13} />
               Áp dụng
             </button>
           </div>
@@ -586,373 +579,378 @@ export function AdminGoogleSheetSync({
         </div>
       )}
 
-      {/* Compact Spreadsheet Toolbar */}
-      <div className={styles.toolbar}>
-        <label className={styles.search}>
-          <Search size={16} />
-          <input
-            aria-label="Tìm trong Sheet đồng bộ"
-            placeholder="Tìm email, tên khách, SĐT…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </label>
-
-        <select
-          aria-label="Lọc bảng đồng bộ"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value as Filter)}
-        >
-          <option value="all">Tất cả ({data.counts.accounts} acc)</option>
-          <option value="matched">Đã khớp web ({data.counts.matchedGrants})</option>
-          <option value="unmatched">Chưa khớp ({unmatchedTotal})</option>
-          <option value="soon">Còn 1–3 ngày ({soonCount})</option>
-          <option value="expired">Đã hết hạn ({expiredCount})</option>
-        </select>
-
-        <button
-          type="button"
-          disabled={!!busy}
-          onClick={() => {
-            void run("refresh", async () => {
-              const result = await request();
-              setData(result.data as GoogleSheetStagingView);
-              setNow(result.data.now ?? Date.now());
-            });
-          }}
-        >
-          <RefreshCw size={14} className={busy === "refresh" ? "animate-spin" : ""} />
-          Tải lại
-        </button>
-
-        <div className={styles.toolbarStats}>
-          <span><strong>{data.counts.accounts}</strong> acc</span>
-          <span><strong>{data.counts.matchedGrants}/{data.counts.totalGrants}</strong> đã khớp</span>
-          {soonCount > 0 && <span className={styles.soonBadge}><strong>{soonCount}</strong> sắp hết</span>}
-          {expiredCount > 0 && <span className={styles.unsavedBadge}><strong>{expiredCount}</strong> hết hạn</span>}
-        </div>
-      </div>
-
       {error && <p role="alert" className={styles.error}>{error}</p>}
       {notice && <p role="status" className={styles.notice}>{notice}</p>}
       <span role="status" aria-live="polite" className="sr-only">
         {copied ? `Đã sao chép ${copied.label}` : ""}
       </span>
 
-      {/* Spreadsheet Grid Table */}
-      <div className={styles.tableWrap} tabIndex={0} aria-label="Bảng Sheet đồng bộ từ Google Sheets">
-        <table className={styles.table} style={{ minWidth: 1320 }}>
-          <colgroup>
-            {[44, 340, 215, 180, 134, 134, 78, 165].map((width, i) => (
-              <col key={i} style={{ width }} />
-            ))}
-          </colgroup>
-          <thead>
-            <tr>
-              {["TT", "Tài Khoản", "Khách (Sheet)", "SĐT / Khách web", "Ngày bắt đầu", "Ngày hết hạn", "Đã dùng", "Còn lại · Gia hạn"].map(
-                (label, i) => (
-                  <th
-                    key={label}
-                    className={i === 0 ? styles.number : i === 1 ? styles.account : ""}
-                  >
-                    {label}
-                  </th>
-                ),
-              )}
-            </tr>
-          </thead>
+      <div className={styles.card}>
+        {/* Compact Spreadsheet Toolbar */}
+        <div className={styles.toolbar}>
+          <label className={styles.search}>
+            <Search size={15} />
+            <input
+              aria-label="Tìm trong Sheet đồng bộ"
+              placeholder="Tìm email, tên khách, SĐT…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
 
-          {shown.map((acc, index) => {
-            const rows = acc.grants;
-            const count = Math.max(1, rows.length);
-            return (
-              <tbody key={acc.email} className={!acc.existsInLive ? styles.newGroup : ""}>
-                {rows.length > 0 ? (
-                  rows.map((grant, rowIdx) => {
-                    const rowKey = `${acc.email}-${grant.sheetRow ?? rowIdx}`;
-                    const draft = drafts[rowKey];
-                    const isDirty = Boolean(draft);
-                    const displayName = draft ? draft.customerName : (grant.customerName ?? "");
-                    const displayStart = draft ? draft.startsOn : (grant.startsOn ?? "");
-                    const displayEnd = draft ? draft.endsOn : (grant.endsOn ?? "");
-                    const days = grantUsage({ startsOn: displayStart || null, endsOn: displayEnd || null }, now);
-                    const tag = matchTag(grant);
-                    const rowToneClass = isDirty
-                      ? styles.rowDirty
-                      : !days
-                        ? ""
-                        : days.remaining === 0
-                          ? styles.rowExpired
-                          : !days.upcoming && days.remaining <= 3
-                            ? styles.rowSoon
-                            : "";
-                    const needsPicker =
-                      Boolean(grant.customerName) &&
-                      (editingAliasRow === rowKey ||
-                        grant.matchStatus === "NO_PHONE" ||
-                        grant.matchStatus === "AMBIGUOUS_NAME");
+          <select
+            aria-label="Lọc bảng đồng bộ"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value as Filter)}
+          >
+            <option value="all">Tất cả ({data.counts.accounts} acc)</option>
+            <option value="matched">Có trên web ({data.counts.matchedGrants})</option>
+            <option value="unmatched">Ghi chú ngoài web ({unmatchedTotal})</option>
+            <option value="soon">Sắp hết 1–3 ngày ({soonCount})</option>
+            <option value="expired">Đã hết hạn ({expiredCount})</option>
+          </select>
 
-                    const onEnterSave = (e: React.KeyboardEvent) => {
-                      if (e.key === "Enter" && isDirty && !busy) {
-                        e.preventDefault();
-                        void saveRowEdit(acc, grant, rowIdx, rowKey);
-                      } else if (e.key === "Escape" && isDirty) {
-                        e.preventDefault();
-                        discardRowDraft(rowKey);
-                      }
-                    };
+          <button
+            type="button"
+            disabled={!!busy}
+            onClick={() => {
+              void run("refresh", async () => {
+                const result = await request();
+                setData(result.data as GoogleSheetStagingView);
+                setNow(result.data.now ?? Date.now());
+              });
+            }}
+          >
+            <RefreshCw size={13} className={busy === "refresh" ? "animate-spin" : ""} />
+            Tải lại
+          </button>
 
-                    return (
-                      <tr key={rowKey} className={rowToneClass}>
-                        {rowIdx === 0 && accountCells(acc, count, index)}
-                        <td style={{ verticalAlign: "middle", paddingInline: 6 }}>
-                          <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                            <input
-                              type="text"
-                              className={styles.inlineNameInput}
-                              aria-label={`Tên khách dòng ${rowIdx + 1} acc ${index + 1}`}
-                              value={displayName}
-                              placeholder="Tên khách…"
-                              disabled={!!busy}
-                              onChange={(e) => updateRowDraft(rowKey, grant, { customerName: e.target.value })}
-                              onKeyDown={onEnterSave}
-                              style={{ flex: 1, minWidth: 0 }}
-                            />
-                            <span
-                              style={{
-                                flexShrink: 0,
-                                borderRadius: 9999,
-                                padding: "2px 6px",
-                                fontSize: 10,
-                                fontWeight: 700,
-                                background: tag.bg,
-                                color: tag.color,
-                                whiteSpace: "nowrap",
-                              }}
-                            >
-                              {tag.text}
-                            </span>
-                          </div>
-                        </td>
+          <div className={styles.toolbarStats}>
+            <span className={styles.statChip}><strong>{data.counts.accounts}</strong> acc</span>
+            <span className={styles.statChip}><strong>{data.counts.matchedGrants}/{data.counts.totalGrants}</strong> trên web</span>
+            {soonCount > 0 && <span className={styles.soonBadge}><strong>{soonCount}</strong> sắp hết</span>}
+            {expiredCount > 0 && <span className={styles.expiredBadge}><strong>{expiredCount}</strong> hết hạn</span>}
+          </div>
+        </div>
 
-                        {/* Auto-matched SĐT OR 1-click customer picker (saved permanently!) */}
-                        <td style={{ verticalAlign: "middle", paddingInline: 6 }}>
-                          {needsPicker && grant.customerName ? (
-                            <div style={{ display: "flex", alignItems: "center", gap: 3 }}>
-                              <select
-                                aria-label={`Gán khách web cho ${grant.customerName}`}
-                                value={grant.matchedCustomerId ?? ""}
-                                disabled={!!busy}
-                                onChange={(e) => {
-                                  void mapAlias(grant.customerName!, e.target.value);
-                                }}
-                                style={{ height: 32, fontSize: 12, padding: "2px 4px" }}
-                              >
-                                <option value="">Chọn khách trên web…</option>
-                                {data.customers.map((c) => (
-                                  <option
-                                    key={c.id}
-                                    value={c.id}
-                                    disabled={c.approval_status !== "APPROVED" || !c.is_active}
-                                  >
-                                    {c.name || c.phone || "Khách"}
-                                    {c.phone && c.name !== c.phone ? ` · ${c.phone}` : ""}
-                                    {c.approval_status !== "APPROVED" ? " (chưa duyệt)" : !c.is_active ? " (khóa)" : ""}
-                                  </option>
-                                ))}
-                              </select>
-                              {editingAliasRow === rowKey && (
-                                <button
-                                  type="button"
-                                  aria-label="Hủy chọn lại"
-                                  onClick={() => setEditingAliasRow(null)}
-                                  style={{ padding: 4, border: 0, background: "transparent", color: "#64748b" }}
-                                >
-                                  <X size={13} />
-                                </button>
-                              )}
-                            </div>
-                          ) : (
-                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 4 }}>
-                              <span
-                                style={{
-                                  fontFamily: "Consolas, monospace",
-                                  fontSize: 12.5,
-                                  fontWeight: 600,
-                                  overflow: "hidden",
-                                  textOverflow: "ellipsis",
-                                  whiteSpace: "nowrap",
-                                }}
-                                title={grant.matchedCustomerName ? `${grant.matchedCustomerName} · ${grant.phone ?? ""}` : undefined}
-                              >
-                                {grant.phone || "—"}
-                              </span>
-                              {grant.customerName && (
-                                <button
-                                  type="button"
-                                  title="Đổi khách liên kết"
-                                  aria-label={`Đổi khách liên kết cho ${grant.customerName}`}
-                                  disabled={!!busy}
-                                  onClick={() => setEditingAliasRow(rowKey)}
-                                  style={{ padding: 4, border: 0, background: "transparent", color: "#94a3b8", flexShrink: 0 }}
-                                >
-                                  <Link2 size={13} />
-                                </button>
-                              )}
-                            </div>
-                          )}
-                        </td>
-
-                        <td style={{ verticalAlign: "middle", paddingInline: 4 }}>
-                          <input
-                            type="date"
-                            className={styles.inlineDateInput}
-                            aria-label={`Ngày bắt đầu ${displayName || rowIdx + 1}`}
-                            value={displayStart}
-                            disabled={!!busy}
-                            onChange={(e) => updateRowDraft(rowKey, grant, { startsOn: e.target.value })}
-                            onKeyDown={onEnterSave}
-                          />
-                        </td>
-                        <td style={{ verticalAlign: "middle", paddingInline: 4 }}>
-                          <input
-                            type="date"
-                            className={styles.inlineDateInput}
-                            aria-label={`Ngày hết hạn ${displayName || rowIdx + 1}`}
-                            value={displayEnd}
-                            disabled={!!busy}
-                            onChange={(e) => updateRowDraft(rowKey, grant, { endsOn: e.target.value })}
-                            onKeyDown={onEnterSave}
-                            style={{ fontWeight: 700 }}
-                          />
-                        </td>
-                        <td className={styles.days} style={{ verticalAlign: "middle", paddingTop: 5 }}>
-                          {days ? `${days.used} ngày` : "—"}
-                        </td>
-                        <td className={styles.days} style={{ verticalAlign: "middle", paddingTop: 5 }}>
-                          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }}>
-                            {isDirty ? (
-                              <>
-                                <button
-                                  type="button"
-                                  className={styles.rowSaveBtn}
-                                  disabled={!!busy}
-                                  title="Lưu & đồng bộ ngay sang Google Sheet"
-                                  onClick={() => void saveRowEdit(acc, grant, rowIdx, rowKey)}
-                                >
-                                  {busy === `edit-${rowKey}` ? (
-                                    <Loader2 size={12} className="animate-spin" />
-                                  ) : (
-                                    <Check size={12} />
-                                  )}
-                                  Lưu
-                                </button>
-                                <button
-                                  type="button"
-                                  className={styles.rowCancelBtn}
-                                  disabled={!!busy}
-                                  title="Hủy sửa"
-                                  aria-label="Hủy sửa"
-                                  onClick={() => discardRowDraft(rowKey)}
-                                >
-                                  <X size={12} />
-                                </button>
-                              </>
-                            ) : (
-                              <>
-                                <span
-                                  className={
-                                    !days
-                                      ? ""
-                                      : days.upcoming
-                                        ? styles.upcoming
-                                        : days.remaining === 0
-                                          ? styles.expired
-                                          : days.remaining <= 3
-                                            ? styles.soon
-                                            : styles.active
-                                  }
-                                >
-                                  {!days
-                                    ? "—"
-                                    : days.upcoming
-                                      ? "Chưa chạy"
-                                      : days.remaining === 0
-                                        ? "Hết hạn"
-                                        : `${days.remaining} ngày`}
-                                </span>
-                                <button
-                                  type="button"
-                                  className={styles.quickRenewBtn}
-                                  disabled={!!busy}
-                                  title="Gia hạn nhanh +1 tháng & đồng bộ ngay Google Sheet"
-                                  onClick={() => void quickRenewRow(acc, grant, rowIdx, rowKey)}
-                                >
-                                  {busy === `edit-${rowKey}` ? (
-                                    <Loader2 size={11} className="animate-spin" />
-                                  ) : (
-                                    "+1T"
-                                  )}
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                ) : (
-                  <tr>
-                    {accountCells(acc, 1, index)}
-                    <td colSpan={6} className={styles.emptyCustomer}>
-                      Chưa có dòng khách nào trên Google Sheet cho acc này.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            );
-          })}
-
-          {!shown.length && (
-            <tbody>
+        {/* Spreadsheet Grid Table */}
+        <div className={styles.tableWrap} tabIndex={0} aria-label="Bảng Sheet đồng bộ từ Google Sheets">
+          <table className={styles.table}>
+            <colgroup>
+              {[48, 332, 215, 178, 134, 134, 78, 170].map((width, i) => (
+                <col key={i} style={{ width }} />
+              ))}
+            </colgroup>
+            <thead>
               <tr>
-                <td colSpan={8} className={styles.empty}>
-                  {data.hasData
-                    ? "Không có tài khoản nào khớp bộ lọc."
-                    : "Chưa có dữ liệu đồng bộ từ Google Sheets."}
-                </td>
+                {["TT", "Tài Khoản", "Khách (Sheet)", "SĐT / Khách web", "Ngày bắt đầu", "Ngày hết hạn", "Đã dùng", "Còn lại · Gia hạn"].map(
+                  (label, i) => (
+                    <th
+                      key={label}
+                      className={
+                        i === 0
+                          ? styles.number
+                          : i === 1
+                            ? styles.account
+                            : i >= 4
+                              ? styles.centerHeader
+                              : ""
+                      }
+                    >
+                      {label}
+                    </th>
+                  ),
+                )}
               </tr>
-            </tbody>
-          )}
-        </table>
-      </div>
+            </thead>
 
-      {/* Compact Footer Status Line */}
-      <div className={styles.bottom}>
-        <span>
-          {data.hasData ? (
-            <>
-              Tab <strong>{data.sheetName}</strong> · Đồng bộ lúc{" "}
-              <strong>{portalDate(data.syncedAt)}</strong>
-              {data.realtimeWebhookConfigured && (
-                <> · <strong>Realtime 2 chiều</strong></>
-              )}
-              {data.pendingEditsCount > 0 && (
-                <> · <strong>{data.pendingEditsCount}</strong> sửa đang đẩy về Sheet</>
-              )}
-              {data.lastAppliedAt ? (
-                <> · Áp dụng gần nhất: <strong>{portalDate(data.lastAppliedAt)}</strong></>
-              ) : (
-                <> · Chưa áp dụng sang bảng chính (bảng cũ đang an toàn)</>
-              )}
-            </>
-          ) : (
-            "Đang chờ lần đồng bộ đầu tiên từ Google Sheets."
+            {shown.map((acc, index) => {
+              const rows = acc.grants;
+              const count = Math.max(1, rows.length);
+              return (
+                <tbody key={acc.email}>
+                  {rows.length > 0 ? (
+                    rows.map((grant, rowIdx) => {
+                      const rowKey = `${acc.email}-${grant.sheetRow ?? rowIdx}`;
+                      const draft = drafts[rowKey];
+                      const isDirty = Boolean(draft);
+                      const displayName = draft ? draft.customerName : (grant.customerName ?? "");
+                      const displayStart = draft ? draft.startsOn : (grant.startsOn ?? "");
+                      const displayEnd = draft ? draft.endsOn : (grant.endsOn ?? "");
+                      const days = grantUsage({ startsOn: displayStart || null, endsOn: displayEnd || null }, now);
+                      const tag = matchTag(grant);
+                      const rowToneClass = isDirty
+                        ? styles.rowDirty
+                        : !days
+                          ? ""
+                          : days.remaining === 0
+                            ? styles.rowExpired
+                            : !days.upcoming && days.remaining <= 3
+                              ? styles.rowSoon
+                              : "";
+                      const showPicker =
+                        Boolean(grant.customerName) &&
+                        (editingAliasRow === rowKey || grant.matchStatus === "AMBIGUOUS_NAME");
+
+                      const onEnterSave = (e: React.KeyboardEvent) => {
+                        if (e.key === "Enter" && isDirty && !busy) {
+                          e.preventDefault();
+                          void saveRowEdit(acc, grant, rowIdx, rowKey);
+                        } else if (e.key === "Escape" && isDirty) {
+                          e.preventDefault();
+                          discardRowDraft(rowKey);
+                        }
+                      };
+
+                      return (
+                        <tr key={rowKey} className={rowToneClass}>
+                          {rowIdx === 0 && accountCells(acc, count, index)}
+                          <td className={styles.customerFirstCell} style={{ paddingInline: 6 }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                              <input
+                                type="text"
+                                className={styles.inlineNameInput}
+                                aria-label={`Tên khách dòng ${rowIdx + 1} acc ${index + 1}`}
+                                value={displayName}
+                                placeholder="Tên khách…"
+                                disabled={!!busy}
+                                onChange={(e) => updateRowDraft(rowKey, grant, { customerName: e.target.value })}
+                                onKeyDown={onEnterSave}
+                                style={{ flex: 1, minWidth: 0 }}
+                              />
+                              <span className={`${styles.tagPill} ${tag.cls}`}>
+                                {tag.text}
+                              </span>
+                            </div>
+                          </td>
+
+                          {/* Phone or clean "Ngoài web" note state with on-demand link button */}
+                          <td style={{ paddingInline: 8 }}>
+                            {showPicker && grant.customerName ? (
+                              <div className={styles.pickerRow}>
+                                <select
+                                  aria-label={`Gán khách web cho ${grant.customerName}`}
+                                  value={grant.matchedCustomerId ?? ""}
+                                  disabled={!!busy}
+                                  onChange={(e) => {
+                                    void mapAlias(grant.customerName!, e.target.value);
+                                  }}
+                                >
+                                  <option value="">Chọn khách trên web…</option>
+                                  {data.customers.map((c) => (
+                                    <option
+                                      key={c.id}
+                                      value={c.id}
+                                      disabled={c.approval_status !== "APPROVED" || !c.is_active}
+                                    >
+                                      {c.name || c.phone || "Khách"}
+                                      {c.phone && c.name !== c.phone ? ` · ${c.phone}` : ""}
+                                      {c.approval_status !== "APPROVED" ? " (chưa duyệt)" : !c.is_active ? " (khóa)" : ""}
+                                    </option>
+                                  ))}
+                                </select>
+                                {editingAliasRow === rowKey && (
+                                  <button
+                                    type="button"
+                                    className={styles.rowCancelBtn}
+                                    aria-label="Hủy chọn lại"
+                                    onClick={() => setEditingAliasRow(null)}
+                                  >
+                                    <X size={12} />
+                                  </button>
+                                )}
+                              </div>
+                            ) : grant.phone ? (
+                              <div className={styles.phoneCell}>
+                                <span
+                                  className={styles.phoneMono}
+                                  title={grant.matchedCustomerName ? `${grant.matchedCustomerName} · ${grant.phone}` : undefined}
+                                >
+                                  {grant.phone}
+                                </span>
+                                {grant.customerName && (
+                                  <button
+                                    type="button"
+                                    className={styles.linkGhostBtn}
+                                    title="Đổi khách liên kết trên web"
+                                    aria-label={`Đổi khách liên kết cho ${grant.customerName}`}
+                                    disabled={!!busy}
+                                    onClick={() => setEditingAliasRow(rowKey)}
+                                  >
+                                    <Link2 size={13} />
+                                  </button>
+                                )}
+                              </div>
+                            ) : (
+                              <div className={styles.phoneCell}>
+                                <span className={styles.noteOnlyLabel}>Chỉ lưu nhắc hạn</span>
+                                {grant.customerName && (
+                                  <button
+                                    type="button"
+                                    className={styles.linkGhostBtn}
+                                    title="Gắn với tài khoản khách trên web (nếu có)"
+                                    disabled={!!busy}
+                                    onClick={() => setEditingAliasRow(rowKey)}
+                                  >
+                                    <Link2 size={12} />
+                                    Gắn web
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </td>
+
+                          <td style={{ paddingInline: 4 }}>
+                            <input
+                              type="date"
+                              className={styles.inlineDateInput}
+                              aria-label={`Ngày bắt đầu ${displayName || rowIdx + 1}`}
+                              value={displayStart}
+                              disabled={!!busy}
+                              onChange={(e) => updateRowDraft(rowKey, grant, { startsOn: e.target.value })}
+                              onKeyDown={onEnterSave}
+                            />
+                          </td>
+                          <td style={{ paddingInline: 4 }}>
+                            <input
+                              type="date"
+                              className={`${styles.inlineDateInput} ${styles.inlineDateEnd}`}
+                              aria-label={`Ngày hết hạn ${displayName || rowIdx + 1}`}
+                              value={displayEnd}
+                              disabled={!!busy}
+                              onChange={(e) => updateRowDraft(rowKey, grant, { endsOn: e.target.value })}
+                              onKeyDown={onEnterSave}
+                            />
+                          </td>
+                          <td className={styles.days}>
+                            {days ? `${days.used} ngày` : "—"}
+                          </td>
+                          <td className={styles.days}>
+                            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
+                              {isDirty ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    className={styles.rowSaveBtn}
+                                    disabled={!!busy}
+                                    title="Lưu & đồng bộ ngay sang Google Sheet"
+                                    onClick={() => void saveRowEdit(acc, grant, rowIdx, rowKey)}
+                                  >
+                                    {busy === `edit-${rowKey}` ? (
+                                      <Loader2 size={12} className="animate-spin" />
+                                    ) : (
+                                      <Check size={12} />
+                                    )}
+                                    Lưu
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={styles.rowCancelBtn}
+                                    disabled={!!busy}
+                                    title="Hủy sửa"
+                                    aria-label="Hủy sửa"
+                                    onClick={() => discardRowDraft(rowKey)}
+                                  >
+                                    <X size={12} />
+                                  </button>
+                                </>
+                              ) : (
+                                <>
+                                  <span
+                                    className={`${styles.daysBadge} ${
+                                      !days
+                                        ? ""
+                                        : days.upcoming
+                                          ? styles.upcoming
+                                          : days.remaining === 0
+                                            ? styles.expired
+                                            : days.remaining <= 3
+                                              ? styles.soon
+                                              : styles.active
+                                    }`}
+                                  >
+                                    {!days
+                                      ? "—"
+                                      : days.upcoming
+                                        ? "Chưa chạy"
+                                        : days.remaining === 0
+                                          ? "Hết hạn"
+                                          : `${days.remaining} ngày`}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    className={styles.quickRenewBtn}
+                                    disabled={!!busy}
+                                    title="Gia hạn nhanh +1 tháng & đồng bộ ngay Google Sheet"
+                                    onClick={() => void quickRenewRow(acc, grant, rowIdx, rowKey)}
+                                  >
+                                    {busy === `edit-${rowKey}` ? (
+                                      <Loader2 size={11} className="animate-spin" />
+                                    ) : (
+                                      "+1T"
+                                    )}
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  ) : (
+                    <tr>
+                      {accountCells(acc, 1, index)}
+                      <td colSpan={6} className={styles.emptyCustomer}>
+                        Chưa có dòng khách nào trên Google Sheet cho acc này.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              );
+            })}
+
+            {!shown.length && (
+              <tbody>
+                <tr>
+                  <td colSpan={8} className={styles.empty}>
+                    {data.hasData
+                      ? "Không có tài khoản nào khớp bộ lọc."
+                      : "Chưa có dữ liệu đồng bộ từ Google Sheets."}
+                  </td>
+                </tr>
+              </tbody>
+            )}
+          </table>
+        </div>
+
+        {/* Compact Footer Status Line */}
+        <div className={styles.bottom}>
+          <span>
+            {data.hasData ? (
+              <>
+                {data.realtimeWebhookConfigured && <span className={styles.liveDot} aria-hidden="true" />}
+                Tab <strong>{data.sheetName}</strong> · Đồng bộ lúc{" "}
+                <strong>{portalDate(data.syncedAt)}</strong>
+                {data.realtimeWebhookConfigured && (
+                  <> · <strong>Realtime 2 chiều</strong></>
+                )}
+                {data.pendingEditsCount > 0 && (
+                  <> · <strong>{data.pendingEditsCount}</strong> sửa đang đẩy về Sheet</>
+                )}
+                {data.lastAppliedAt ? (
+                  <> · Áp dụng gần nhất: <strong>{portalDate(data.lastAppliedAt)}</strong></>
+                ) : (
+                  <> · Chưa áp dụng sang bảng chính (bảng cũ đang an toàn)</>
+                )}
+              </>
+            ) : (
+              "Đang chờ lần đồng bộ đầu tiên từ Google Sheets."
+            )}
+          </span>
+          {data.accountsIgnoredNonShare > 0 && (
+            <span>Đã tự bỏ qua {data.accountsIgnoredNonShare} acc dùng riêng</span>
           )}
-        </span>
-        {data.accountsIgnoredNonShare > 0 && (
-          <span>Đã tự bỏ qua {data.accountsIgnoredNonShare} acc dùng riêng</span>
-        )}
+        </div>
       </div>
 
       {authIssue && (
