@@ -525,7 +525,7 @@ export function AdminGoogleSheetSync({
               title={acc.existsInLive ? "Acc đã có trên bảng chính" : "Acc mới từ Google Sheet"}
             >
               <span className={styles.statusDot} aria-hidden="true" />
-              {statusLabel} · {acc.existsInLive ? "Đã có" : "Mới"}
+              {statusLabel}
             </span>
             <button
               type="button"
