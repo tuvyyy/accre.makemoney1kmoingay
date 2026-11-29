@@ -696,6 +696,14 @@ export function AdminGoogleSheetSync({
                 <span className={styles.expiredStat}><strong>{expiredCount}</strong> hết hạn</span>
               </>
             )}
+            {data.hasData && data.syncedAt && (
+              <>
+                <span>·</span>
+                <span>
+                  Đồng bộ lúc <strong>{portalDate(data.syncedAt)}</strong>
+                </span>
+              </>
+            )}
           </div>
         </div>
 
@@ -1036,35 +1044,6 @@ export function AdminGoogleSheetSync({
               </tbody>
             )}
           </table>
-        </div>
-
-        {/* Compact Footer Status Line */}
-        <div className={styles.bottom}>
-          <span>
-            {data.hasData ? (
-              <>
-                {data.realtimeWebhookConfigured && <span className={styles.liveDot} aria-hidden="true" />}
-                Tab <strong>{data.sheetName}</strong> · Đồng bộ lúc{" "}
-                <strong>{portalDate(data.syncedAt)}</strong>
-                {data.realtimeWebhookConfigured && (
-                  <> · <strong>Realtime 2 chiều</strong></>
-                )}
-                {data.pendingEditsCount > 0 && (
-                  <> · <strong>{data.pendingEditsCount}</strong> sửa đang đẩy về Sheet</>
-                )}
-                {data.lastAppliedAt ? (
-                  <> · Áp dụng gần nhất: <strong>{portalDate(data.lastAppliedAt)}</strong></>
-                ) : (
-                  <> · Chưa áp dụng sang bảng chính (bảng cũ đang an toàn)</>
-                )}
-              </>
-            ) : (
-              "Đang chờ lần đồng bộ đầu tiên từ Google Sheets."
-            )}
-          </span>
-          {data.accountsIgnoredNonShare > 0 && (
-            <span>Đã tự bỏ qua {data.accountsIgnoredNonShare} acc dùng riêng</span>
-          )}
         </div>
       </div>
 
@@ -1425,17 +1404,11 @@ export function AdminGoogleSheetSync({
           )}
         </div>
 
-        <div className={styles.mobileFooterNote}>
-          {data.hasData ? (
-            <>
-              {data.realtimeWebhookConfigured && <span className={styles.liveDot} aria-hidden="true" />}
-              Tab <strong>{data.sheetName}</strong> · Đồng bộ lúc <strong>{portalDate(data.syncedAt)}</strong>
-              {data.realtimeWebhookConfigured ? " · Realtime 2 chiều" : ""}
-            </>
-          ) : (
-            "Đang chờ lần đồng bộ đầu tiên từ Google Sheets."
-          )}
-        </div>
+        {data.hasData && data.syncedAt && (
+          <div className={styles.mobileFooterNote}>
+            Đồng bộ lúc <strong>{portalDate(data.syncedAt)}</strong>
+          </div>
+        )}
       </div>
 
       {/* Mobile Bottom-Sheet Customer Editor */}
