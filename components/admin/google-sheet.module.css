@@ -319,6 +319,22 @@
   color: #0f172a;
 }
 
+.accountDates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 7px 0;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: #64748b;
+}
+
+.accountDates strong {
+  color: #334155;
+  font-weight: 600;
+}
+
 .accountTools {
   display: flex;
   align-items: center;
@@ -1208,6 +1224,14 @@
   background: #1e293b;
   border-color: #334155;
   color: #f8fafc;
+}
+
+:global(.admin-theme[data-admin-theme="dark"]) .accountDates {
+  color: #94a3b8;
+}
+
+:global(.admin-theme[data-admin-theme="dark"]) .accountDates strong {
+  color: #cbd5e1;
 }
 
 :global(.admin-theme[data-admin-theme="dark"]) .accountTools {

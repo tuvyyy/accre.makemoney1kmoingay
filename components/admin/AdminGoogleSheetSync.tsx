@@ -512,6 +512,13 @@ export function AdminGoogleSheetSync({
             {copyLine("password", "Pass")}
             {copyLine("totp", "2FA")}
           </div>
+          {(acc.recordedOn || acc.purchasedOn) && (
+            <div className={styles.accountDates}>
+              <span>Date: <strong>{acc.recordedOn || "—"}</strong></span>
+              <span>·</span>
+              <span>Mua: <strong>{acc.purchasedOn || "—"}</strong></span>
+            </div>
+          )}
           <div className={styles.accountTools}>
             <span
               className={`${styles.statusText} ${statusTextClass}`}
@@ -1120,6 +1127,14 @@ export function AdminGoogleSheetSync({
                       )}
                     </button>
                   </div>
+
+                  {(acc.recordedOn || acc.purchasedOn) && (
+                    <div className={styles.accountDates} style={{ padding: "0 2px" }}>
+                      <span>Date: <strong>{acc.recordedOn || "—"}</strong></span>
+                      <span>·</span>
+                      <span>Mua: <strong>{acc.purchasedOn || "—"}</strong></span>
+                    </div>
+                  )}
 
                   <div className={styles.mobileAccMetaRow}>
                     <span className={`${styles.statusText} ${statusTextClass}`}>
