@@ -548,8 +548,16 @@
   border-left: 1px solid #e2e8f0;
 }
 
+.renewActions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
 .quickRenewBtn {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   height: 28px;
   padding: 0 6px;
   border: 1px solid #cbd5e1;
@@ -565,6 +573,47 @@
   background: #059669;
   border-color: #059669;
   color: #ffffff;
+}
+
+.stopRowBtn {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #94a3b8;
+}
+
+.stopRowBtn:hover:not(:disabled) {
+  border-color: #fecdd3;
+  background: #fff1f2;
+  color: #be123c;
+}
+
+.restoreRowBtn {
+  width: 100%;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.restoreRowBtn:hover:not(:disabled) {
+  border-color: #94a3b8;
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.stoppedText {
+  color: #94a3b8;
+  font-weight: 500;
 }
 
 .rowSaveBtn {
@@ -638,6 +687,25 @@
 
 .table tr.rowDirty td.customerFirstCell {
   box-shadow: inset 3px 0 0 #10b981;
+}
+
+.table tr.rowStopped td:not(.number):not(.account) {
+  background: #f8fafc;
+  color: #94a3b8;
+  opacity: 0.55;
+}
+
+.table tr.rowStopped td.renewColCell {
+  opacity: 1;
+}
+
+.table tr.rowStopped input,
+.table tr.rowStopped .phoneMono {
+  color: #94a3b8;
+}
+
+.table tr.rowStopped .inlineNameInput {
+  text-decoration: line-through;
 }
 
 .emptyCustomer {
@@ -933,6 +1001,26 @@
 .mobileGrantSoon {
   background: #fffbeb;
   box-shadow: inset 3px 0 0 #d97706;
+}
+
+.mobileGrantStopped {
+  background: #f8fafc;
+  opacity: 0.58;
+}
+
+.mobileGrantStopped .mobileGrantName {
+  text-decoration: line-through;
+  color: #64748b;
+}
+
+.mobileStopBtn {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #94a3b8;
 }
 
 .mobileGrantTop {
@@ -1353,6 +1441,40 @@
 :global(.admin-theme[data-admin-theme="dark"]) .table tr.rowDirty td:not(.number):not(.account) {
   background: rgba(6, 78, 59, 0.28);
   border-bottom-color: rgba(52, 211, 153, 0.35);
+}
+
+:global(.admin-theme[data-admin-theme="dark"]) .table tr.rowStopped td:not(.number):not(.account) {
+  background: #0b1120;
+  color: #64748b;
+  opacity: 0.52;
+}
+
+:global(.admin-theme[data-admin-theme="dark"]) .table tr.rowStopped td.renewColCell {
+  opacity: 1;
+}
+
+:global(.admin-theme[data-admin-theme="dark"]) .table tr.rowStopped input,
+:global(.admin-theme[data-admin-theme="dark"]) .table tr.rowStopped .phoneMono {
+  color: #64748b !important;
+}
+
+:global(.admin-theme[data-admin-theme="dark"]) .stopRowBtn,
+:global(.admin-theme[data-admin-theme="dark"]) .restoreRowBtn,
+:global(.admin-theme[data-admin-theme="dark"]) .mobileStopBtn {
+  background: #1e293b;
+  border-color: #334155;
+  color: #94a3b8;
+}
+
+:global(.admin-theme[data-admin-theme="dark"]) .stopRowBtn:hover:not(:disabled) {
+  background: rgba(159, 18, 57, 0.32);
+  border-color: rgba(251, 113, 133, 0.4);
+  color: #fda4af;
+}
+
+:global(.admin-theme[data-admin-theme="dark"]) .mobileGrantStopped {
+  background: #0b1120;
+  opacity: 0.55;
 }
 
 :global(.admin-theme[data-admin-theme="dark"]) .bottom {

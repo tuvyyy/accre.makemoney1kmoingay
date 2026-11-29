@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Ban,
   Check,
   ChevronDown,
   ChevronUp,
@@ -13,6 +14,7 @@ import {
   Loader2,
   Pencil,
   RefreshCw,
+  RotateCcw,
   Search,
   UploadCloud,
   X,
@@ -373,6 +375,29 @@ export function AdminGoogleSheetSync({
     });
   }
 
+  async function toggleStopped(
+    acc: StagedAccountView,
+    grant: StagedGrantView,
+    rowKey: string,
+    stopped: boolean,
+  ) {
+    await run(`stop-${rowKey}`, async () => {
+      const result = await request({
+        action: "TOGGLE_STOPPED",
+        accountEmail: acc.email,
+        sheetRow: grant.sheetRow,
+        customerName: grant.customerName,
+        endsOn: grant.endsOn,
+        stopped,
+      });
+      if (result.data) {
+        setData(result.data as GoogleSheetStagingView);
+        setNow(result.data.now ?? Date.now());
+      }
+      setNotice(result.message || (stopped ? "Đã đánh dấu không gia hạn." : "Đã khôi phục theo dõi."));
+    });
+  }
+
   async function executeApply(mode: "ALL" | "ONE", email?: string) {
     await run(mode === "ALL" ? "apply-all" : `apply-${email}`, async () => {
       const result = await request(
@@ -422,6 +447,7 @@ export function AdminGoogleSheetSync({
         );
       }
       return acc.grants.some((g) => {
+        if (g.stopped) return false;
         const d = grantUsage(g, now);
         return d && (filter === "expired" ? d.remaining === 0 : !d.upcoming && d.remaining > 0 && d.remaining <= 3);
       });
@@ -432,6 +458,7 @@ export function AdminGoogleSheetSync({
     let total = 0;
     for (const acc of data.accounts) {
       for (const g of acc.grants) {
+        if (g.stopped) continue;
         const d = grantUsage(g, now);
         if (d && !d.upcoming && d.remaining > 0 && d.remaining <= 3) total += 1;
       }
@@ -443,6 +470,7 @@ export function AdminGoogleSheetSync({
     let total = 0;
     for (const acc of data.accounts) {
       for (const g of acc.grants) {
+        if (g.stopped) continue;
         const d = grantUsage(g, now);
         if (d && d.remaining === 0) total += 1;
       }
@@ -675,7 +703,7 @@ export function AdminGoogleSheetSync({
         <div className={styles.tableWrap} tabIndex={0} aria-label="Bảng Sheet đồng bộ từ Google Sheets">
           <table className={styles.table}>
             <colgroup>
-              {[44, 330, 195, 174, 132, 132, 76, 94, 96].map((width, i) => (
+              {[44, 330, 192, 172, 132, 132, 74, 92, 114].map((width, i) => (
                 <col key={i} style={{ width }} />
               ))}
             </colgroup>
@@ -719,13 +747,15 @@ export function AdminGoogleSheetSync({
                       const issueLabel = rowIssueLabel(grant);
                       const rowToneClass = isDirty
                         ? styles.rowDirty
-                        : !days
-                          ? ""
-                          : days.remaining === 0
-                            ? styles.rowExpired
-                            : !days.upcoming && days.remaining <= 3
-                              ? styles.rowSoon
-                              : "";
+                        : grant.stopped
+                          ? styles.rowStopped
+                          : !days
+                            ? ""
+                            : days.remaining === 0
+                              ? styles.rowExpired
+                              : !days.upcoming && days.remaining <= 3
+                                ? styles.rowSoon
+                                : "";
                       const showPicker =
                         Boolean(grant.customerName) &&
                         (editingAliasRow === rowKey || grant.matchStatus === "AMBIGUOUS_NAME");
@@ -878,29 +908,33 @@ export function AdminGoogleSheetSync({
                           <td className={styles.days}>
                             <span
                               className={`${styles.daysLabel} ${
-                                !days
-                                  ? ""
-                                  : days.upcoming
-                                    ? styles.upcomingText
-                                    : days.remaining === 0
-                                      ? styles.expiredText
-                                      : days.remaining <= 3
-                                        ? styles.soonText
-                                        : styles.activeText
+                                grant.stopped
+                                  ? styles.stoppedText
+                                  : !days
+                                    ? ""
+                                    : days.upcoming
+                                      ? styles.upcomingText
+                                      : days.remaining === 0
+                                        ? styles.expiredText
+                                        : days.remaining <= 3
+                                          ? styles.soonText
+                                          : styles.activeText
                               }`}
                             >
-                              {!days
-                                ? "—"
-                                : days.upcoming
-                                  ? "Chưa chạy"
-                                  : days.remaining === 0
-                                    ? "Hết hạn"
-                                    : `${days.remaining} ngày`}
+                              {grant.stopped
+                                ? "Đã ngưng"
+                                : !days
+                                  ? "—"
+                                  : days.upcoming
+                                    ? "Chưa chạy"
+                                    : days.remaining === 0
+                                      ? "Hết hạn"
+                                      : `${days.remaining} ngày`}
                             </span>
                           </td>
                           <td className={styles.renewColCell}>
                             {isDirty ? (
-                              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 4 }}>
+                              <div className={styles.renewActions}>
                                 <button
                                   type="button"
                                   className={styles.rowSaveBtn}
@@ -926,20 +960,53 @@ export function AdminGoogleSheetSync({
                                   <X size={12} />
                                 </button>
                               </div>
-                            ) : (
+                            ) : grant.stopped ? (
                               <button
                                 type="button"
-                                className={styles.quickRenewBtn}
+                                className={styles.restoreRowBtn}
                                 disabled={!!busy}
-                                title="Gia hạn nhanh +1 tháng & đồng bộ ngay Google Sheet"
-                                onClick={() => void quickRenewRow(acc, grant, rowIdx, rowKey)}
+                                title="Khôi phục theo dõi dòng khách này"
+                                onClick={() => void toggleStopped(acc, grant, rowKey, false)}
                               >
-                                {busy === `edit-${rowKey}` ? (
+                                {busy === `stop-${rowKey}` ? (
                                   <Loader2 size={12} className="animate-spin" />
                                 ) : (
-                                  "+1 tháng"
+                                  <>
+                                    <RotateCcw size={12} />
+                                    Bỏ ngưng
+                                  </>
                                 )}
                               </button>
+                            ) : (
+                              <div className={styles.renewActions}>
+                                <button
+                                  type="button"
+                                  className={styles.quickRenewBtn}
+                                  disabled={!!busy}
+                                  title="Gia hạn nhanh +1 tháng & đồng bộ ngay Google Sheet"
+                                  onClick={() => void quickRenewRow(acc, grant, rowIdx, rowKey)}
+                                >
+                                  {busy === `edit-${rowKey}` ? (
+                                    <Loader2 size={12} className="animate-spin" />
+                                  ) : (
+                                    "+1T"
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  className={styles.stopRowBtn}
+                                  disabled={!!busy}
+                                  title="Khách không gia hạn (làm mờ dòng này)"
+                                  aria-label={`Đánh dấu ${displayName || "khách"} không gia hạn`}
+                                  onClick={() => void toggleStopped(acc, grant, rowKey, true)}
+                                >
+                                  {busy === `stop-${rowKey}` ? (
+                                    <Loader2 size={12} className="animate-spin" />
+                                  ) : (
+                                    <Ban size={13} />
+                                  )}
+                                </button>
+                              </div>
                             )}
                           </td>
                         </tr>
@@ -1095,6 +1162,7 @@ export function AdminGoogleSheetSync({
                     grant.matchStatus === "AMBIGUOUS_NAME"
                   );
                 }
+                if (grant.stopped) return false;
                 const d = grantUsage(grant, now);
                 if (!d) return false;
                 return filter === "expired" ? d.remaining === 0 : !d.upcoming && d.remaining > 0 && d.remaining <= 3;
@@ -1217,7 +1285,13 @@ export function AdminGoogleSheetSync({
                         <div
                           key={rowKey}
                           className={`${styles.mobileGrantRow} ${
-                            isExpired ? styles.mobileGrantExpired : isSoon ? styles.mobileGrantSoon : ""
+                            grant.stopped
+                              ? styles.mobileGrantStopped
+                              : isExpired
+                                ? styles.mobileGrantExpired
+                                : isSoon
+                                  ? styles.mobileGrantSoon
+                                  : ""
                           }`}
                         >
                           <div className={styles.mobileGrantTop}>
@@ -1228,24 +1302,28 @@ export function AdminGoogleSheetSync({
                             </div>
                             <span
                               className={`${styles.daysLabel} ${
-                                !days
-                                  ? ""
-                                  : days.upcoming
-                                    ? styles.upcomingText
-                                    : isExpired
-                                      ? styles.expiredText
-                                      : isSoon
-                                        ? styles.soonText
-                                        : styles.activeText
+                                grant.stopped
+                                  ? styles.stoppedText
+                                  : !days
+                                    ? ""
+                                    : days.upcoming
+                                      ? styles.upcomingText
+                                      : isExpired
+                                        ? styles.expiredText
+                                        : isSoon
+                                          ? styles.soonText
+                                          : styles.activeText
                               }`}
                             >
-                              {!days
-                                ? "—"
-                                : days.upcoming
-                                  ? "Chưa chạy"
-                                  : isExpired
-                                    ? "Hết hạn"
-                                    : `${days.remaining} ngày`}
+                              {grant.stopped
+                                ? "Đã ngưng"
+                                : !days
+                                  ? "—"
+                                  : days.upcoming
+                                    ? "Chưa chạy"
+                                    : isExpired
+                                      ? "Hết hạn"
+                                      : `${days.remaining} ngày`}
                             </span>
                           </div>
 
@@ -1260,39 +1338,71 @@ export function AdminGoogleSheetSync({
                             </div>
 
                             <div className={styles.mobileGrantActions}>
-                              <button
-                                type="button"
-                                className={styles.mobileEditBtn}
-                                disabled={!!busy}
-                                onClick={() =>
-                                  setMobileEditTarget({
-                                    acc,
-                                    grant,
-                                    rowIdx,
-                                    rowKey,
-                                    customerName: grant.customerName ?? "",
-                                    startsOn: grant.startsOn ?? "",
-                                    endsOn: grant.endsOn ?? "",
-                                    endsOnExplicit: false,
-                                    customerId: grant.matchedCustomerId ?? "",
-                                  })
-                                }
-                              >
-                                <Pencil size={13} />
-                                Sửa
-                              </button>
-                              <button
-                                type="button"
-                                className={styles.mobileRenewBtn}
-                                disabled={!!busy}
-                                onClick={() => void quickRenewRow(acc, grant, rowIdx, rowKey)}
-                              >
-                                {busy === `edit-${rowKey}` ? (
-                                  <Loader2 size={14} className="animate-spin" />
-                                ) : (
-                                  "+1T"
-                                )}
-                              </button>
+                              {grant.stopped ? (
+                                <button
+                                  type="button"
+                                  className={styles.mobileEditBtn}
+                                  disabled={!!busy}
+                                  onClick={() => void toggleStopped(acc, grant, rowKey, false)}
+                                >
+                                  {busy === `stop-${rowKey}` ? (
+                                    <Loader2 size={13} className="animate-spin" />
+                                  ) : (
+                                    <RotateCcw size={13} />
+                                  )}
+                                  Bỏ ngưng
+                                </button>
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    className={styles.mobileEditBtn}
+                                    disabled={!!busy}
+                                    onClick={() =>
+                                      setMobileEditTarget({
+                                        acc,
+                                        grant,
+                                        rowIdx,
+                                        rowKey,
+                                        customerName: grant.customerName ?? "",
+                                        startsOn: grant.startsOn ?? "",
+                                        endsOn: grant.endsOn ?? "",
+                                        endsOnExplicit: false,
+                                        customerId: grant.matchedCustomerId ?? "",
+                                      })
+                                    }
+                                  >
+                                    <Pencil size={13} />
+                                    Sửa
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={styles.mobileRenewBtn}
+                                    disabled={!!busy}
+                                    onClick={() => void quickRenewRow(acc, grant, rowIdx, rowKey)}
+                                  >
+                                    {busy === `edit-${rowKey}` ? (
+                                      <Loader2 size={14} className="animate-spin" />
+                                    ) : (
+                                      "+1T"
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={styles.mobileStopBtn}
+                                    disabled={!!busy}
+                                    aria-label="Không gia hạn"
+                                    title="Không gia hạn (làm mờ)"
+                                    onClick={() => void toggleStopped(acc, grant, rowKey, true)}
+                                  >
+                                    {busy === `stop-${rowKey}` ? (
+                                      <Loader2 size={14} className="animate-spin" />
+                                    ) : (
+                                      <Ban size={15} />
+                                    )}
+                                  </button>
+                                </>
+                              )}
                             </div>
                           </div>
                         </div>

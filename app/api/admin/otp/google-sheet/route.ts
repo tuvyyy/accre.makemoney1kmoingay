@@ -10,6 +10,7 @@ import {
   GoogleSheetSyncInputError,
   revealGoogleSheetStagingSecret,
   saveGoogleSheetCustomerAlias,
+  setGoogleSheetGrantStopped,
   updateStagedGrantRow,
 } from "@/lib/otp/google-sheet-sync";
 
@@ -45,8 +46,48 @@ export async function POST(request: Request) {
     startsOn?: unknown;
     endsOn?: unknown;
     endsOnExplicit?: unknown;
+    stopped?: unknown;
   } | null;
   const action = typeof body?.action === "string" ? body.action : "";
+
+  if (action === "TOGGLE_STOPPED") {
+    const blocked = await requireAdminApi(request, { permission: "customers.write", mutation: true });
+    if (blocked) return blocked;
+    const accountEmail = typeof body?.accountEmail === "string" ? body.accountEmail.trim() : "";
+    const sheetRow =
+      typeof body?.sheetRow === "number" && Number.isInteger(body.sheetRow) ? body.sheetRow : null;
+    const customerName = typeof body?.customerName === "string" ? body.customerName.trim() : null;
+    const endsOn = typeof body?.endsOn === "string" ? body.endsOn.trim() : null;
+    const stopped = body?.stopped === true;
+    try {
+      await setGoogleSheetGrantStopped({
+        accountEmail,
+        sheetRow,
+        customerName,
+        endsOn,
+        stopped,
+      });
+      const data = await getGoogleSheetStagingView();
+      return NextResponse.json(
+        {
+          ok: true,
+          data,
+          message: stopped
+            ? `Đã đánh dấu "${customerName || "khách"}" không gia hạn.`
+            : `Đã khôi phục theo dõi cho "${customerName || "khách"}".`,
+        },
+        { headers: NO_STORE_HEADERS },
+      );
+    } catch (error) {
+      if (error instanceof GoogleSheetSyncInputError) {
+        return NextResponse.json({ ok: false, message: error.message }, { status: 400, headers: NO_STORE_HEADERS });
+      }
+      return NextResponse.json(
+        { ok: false, message: "Không thể cập nhật trạng thái gia hạn." },
+        { status: 500, headers: NO_STORE_HEADERS },
+      );
+    }
+  }
 
   if (action === "UPDATE_GRANT") {
     const blocked = await requireAdminApi(request, { permission: "customers.write", mutation: true });

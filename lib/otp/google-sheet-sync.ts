@@ -16,6 +16,7 @@ import { parseTotpInput } from "@/lib/otp/totp-service";
 export const GOOGLE_SHEET_STAGING_KEY = "otp_google_sheet_staging_v1";
 export const GOOGLE_SHEET_ALIASES_KEY = "otp_google_sheet_aliases_v1";
 export const GOOGLE_SHEET_PENDING_EDITS_KEY = "otp_google_sheet_pending_edits_v1";
+export const GOOGLE_SHEET_STOPPED_KEY = "otp_google_sheet_stopped_v1";
 
 export type PendingGoogleSheetEdit = {
   id: string;
@@ -135,6 +136,7 @@ export type StagedGrantView = {
   phone: string | null;
   startsOn: string | null;
   endsOn: string | null;
+  stopped: boolean;
   matchStatus: StagedGrantMatchStatus;
   matchSource: StagedGrantMatchSource;
   ambiguousCount: number;
@@ -490,9 +492,87 @@ export async function getGoogleSheetSyncStamp(): Promise<string> {
   const [row] = await withDatabaseReadRetry((sql) => sql<{ stamp: string | null }[]>`
     select max(updated_at)::text as stamp
     from private.settings
-    where key in (${GOOGLE_SHEET_STAGING_KEY}, ${GOOGLE_SHEET_ALIASES_KEY}, ${GOOGLE_SHEET_PENDING_EDITS_KEY})
+    where key in (${GOOGLE_SHEET_STAGING_KEY}, ${GOOGLE_SHEET_ALIASES_KEY}, ${GOOGLE_SHEET_PENDING_EDITS_KEY}, ${GOOGLE_SHEET_STOPPED_KEY})
   `).catch(() => []);
   return row?.stamp ?? "";
+}
+
+function buildStoppedKeys(input: {
+  email: string;
+  sheetRow?: number | null;
+  customerName?: string | null;
+  endsOn?: string | null;
+}): string[] {
+  const email = input.email.trim().toLowerCase();
+  const ends = (input.endsOn ?? "").trim();
+  const keys: string[] = [];
+  if (typeof input.sheetRow === "number" && Number.isInteger(input.sheetRow)) {
+    keys.push(`${email}|row:${input.sheetRow}|end:${ends}`);
+  }
+  const normName = normalizeNameExact(input.customerName);
+  if (normName) {
+    keys.push(`${email}|name:${normName}|end:${ends}`);
+  }
+  return keys;
+}
+
+async function loadStoppedGrantSet(): Promise<Set<string>> {
+  const [row] = await withDatabaseReadRetry((sql) => sql<{ value: unknown }[]>`
+    select value from private.settings
+    where key = ${GOOGLE_SHEET_STOPPED_KEY}
+    limit 1
+  `).catch(() => []);
+  const val = row?.value;
+  if (!val || typeof val !== "object" || Array.isArray(val)) return new Set();
+  const result = new Set<string>();
+  for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+    if (v === true) result.add(k);
+  }
+  return result;
+}
+
+export async function setGoogleSheetGrantStopped(input: {
+  accountEmail: string;
+  sheetRow?: number | null;
+  customerName?: string | null;
+  endsOn?: string | null;
+  stopped: boolean;
+}): Promise<void> {
+  const keys = buildStoppedKeys({
+    email: input.accountEmail,
+    sheetRow: input.sheetRow,
+    customerName: input.customerName,
+    endsOn: input.endsOn,
+  });
+  if (keys.length === 0) {
+    throw new GoogleSheetSyncInputError("Không xác định được dòng khách cần đánh dấu.");
+  }
+
+  await withTransaction(async (tx) => {
+    const [row] = await tx<{ value: unknown }[]>`
+      select value from private.settings
+      where key = ${GOOGLE_SHEET_STOPPED_KEY}
+      for update
+    `;
+    const current: Record<string, boolean> =
+      row?.value && typeof row.value === "object" && !Array.isArray(row.value)
+        ? { ...(row.value as Record<string, boolean>) }
+        : {};
+
+    for (const k of keys) {
+      if (input.stopped) {
+        current[k] = true;
+      } else {
+        delete current[k];
+      }
+    }
+
+    await tx`
+      insert into private.settings (key, value, description)
+      values (${GOOGLE_SHEET_STOPPED_KEY}, ${tx.json(current as never)}, 'Google Sheet customer rows marked as not renewing (dimmed)')
+      on conflict (key) do update set value = excluded.value, updated_at = now()
+    `;
+  });
 }
 
 async function loadRawSnapshot(): Promise<StagedSnapshot | null> {
@@ -1111,7 +1191,7 @@ export async function getGoogleSheetStagingView(): Promise<GoogleSheetStagingVie
     };
   }
 
-  const [liveAccounts, liveCustomers, liveGrants, aliases] = await Promise.all([
+  const [liveAccounts, liveCustomers, liveGrants, aliases, stoppedSet] = await Promise.all([
     withDatabaseReadRetry((sql) => sql<{ id: string; normalized_email: string }[]>`
       select id, normalized_email from otp.accounts
     `),
@@ -1122,6 +1202,7 @@ export async function getGoogleSheetStagingView(): Promise<GoogleSheetStagingVie
       where status = 'ACTIVE'
     `).catch(() => []),
     loadAliases(),
+    loadStoppedGrantSet(),
   ]);
 
   const liveAccountIdByEmail = new Map(liveAccounts.map((a) => [a.normalized_email, a.id]));
@@ -1142,6 +1223,13 @@ export async function getGoogleSheetStagingView(): Promise<GoogleSheetStagingVie
 
     const grantsView: StagedGrantView[] = acc.grants.map((grant) => {
       totalGrants += 1;
+      const stopped = buildStoppedKeys({
+        email: acc.email,
+        sheetRow: grant.sheetRow,
+        customerName: grant.customerName,
+        endsOn: grant.endsOn,
+      }).some((k) => stoppedSet.has(k));
+
       const resolved = resolveSheetCustomerMatch(
         { phone: grant.normalizedPhone, customerName: grant.customerName },
         lookup,
@@ -1157,6 +1245,7 @@ export async function getGoogleSheetStagingView(): Promise<GoogleSheetStagingVie
             phone: grant.normalizedPhone,
             startsOn: grant.startsOn,
             endsOn: grant.endsOn,
+            stopped,
             matchStatus: "AMBIGUOUS_NAME",
             matchSource: null,
             ambiguousCount: resolved.ambiguousCount,
@@ -1173,6 +1262,7 @@ export async function getGoogleSheetStagingView(): Promise<GoogleSheetStagingVie
             phone: grant.normalizedPhone,
             startsOn: grant.startsOn,
             endsOn: grant.endsOn,
+            stopped,
             matchStatus: "NOT_REGISTERED",
             matchSource: null,
             ambiguousCount: 0,
@@ -1188,6 +1278,7 @@ export async function getGoogleSheetStagingView(): Promise<GoogleSheetStagingVie
           phone: null,
           startsOn: grant.startsOn,
           endsOn: grant.endsOn,
+          stopped,
           matchStatus: "NO_PHONE",
           matchSource: null,
           ambiguousCount: 0,
@@ -1208,6 +1299,7 @@ export async function getGoogleSheetStagingView(): Promise<GoogleSheetStagingVie
           phone: customerPhone,
           startsOn: grant.startsOn,
           endsOn: grant.endsOn,
+          stopped,
           matchStatus: "UNAPPROVED",
           matchSource: resolved.source,
           ambiguousCount: 0,
@@ -1227,6 +1319,7 @@ export async function getGoogleSheetStagingView(): Promise<GoogleSheetStagingVie
           phone: customerPhone,
           startsOn: grant.startsOn,
           endsOn: grant.endsOn,
+          stopped,
           matchStatus: "INVALID_DATE",
           matchSource: resolved.source,
           ambiguousCount: 0,
@@ -1243,6 +1336,7 @@ export async function getGoogleSheetStagingView(): Promise<GoogleSheetStagingVie
         phone: customerPhone,
         startsOn: grant.startsOn,
         endsOn: grant.endsOn,
+        stopped,
         matchStatus: "MATCHED",
         matchSource: resolved.source,
         ambiguousCount: 0,
@@ -1339,7 +1433,11 @@ export async function applyGoogleSheetStagingToLive(options: {
   }
 
   // Resolve customers via Phone -> Alias -> Unique Name Match before applying
-  const [liveCustomers, aliases] = await Promise.all([loadLiveCustomers(), loadAliases()]);
+  const [liveCustomers, aliases, stoppedSet] = await Promise.all([
+    loadLiveCustomers(),
+    loadAliases(),
+    loadStoppedGrantSet(),
+  ]);
   const lookup = buildCustomerLookup(liveCustomers);
 
   const accountsInput: GoogleSheetAccountInput[] = selected.map((acc) => {
@@ -1367,20 +1465,30 @@ export async function applyGoogleSheetStagingToLive(options: {
       status: acc.status,
       recordedOn: acc.recordedOn,
       purchasedOn: acc.purchasedOn,
-      grants: acc.grants.map((g) => {
-        const resolved = resolveSheetCustomerMatch(
-          { phone: g.normalizedPhone, customerName: g.customerName },
-          lookup,
-          aliases,
-        );
-        return {
-          customerName: g.customerName,
-          phone: resolved.customer?.phone || resolved.customer?.contact || g.normalizedPhone || g.rawPhone,
-          customerId: resolved.customer?.id ?? null,
-          startsOn: g.startsOn,
-          endsOn: g.endsOn,
-        };
-      }),
+      grants: acc.grants
+        .filter(
+          (g) =>
+            !buildStoppedKeys({
+              email: acc.email,
+              sheetRow: g.sheetRow,
+              customerName: g.customerName,
+              endsOn: g.endsOn,
+            }).some((k) => stoppedSet.has(k)),
+        )
+        .map((g) => {
+          const resolved = resolveSheetCustomerMatch(
+            { phone: g.normalizedPhone, customerName: g.customerName },
+            lookup,
+            aliases,
+          );
+          return {
+            customerName: g.customerName,
+            phone: resolved.customer?.phone || resolved.customer?.contact || g.normalizedPhone || g.rawPhone,
+            customerId: resolved.customer?.id ?? null,
+            startsOn: g.startsOn,
+            endsOn: g.endsOn,
+          };
+        }),
     };
   });
 
