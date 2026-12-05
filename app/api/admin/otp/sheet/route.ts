@@ -26,7 +26,11 @@ export async function POST(request: Request) {
       : body.action === "SAVE_ACCOUNT" ? await saveSheetAccount(body) : await saveSheetGrant(body);
     return NextResponse.json({ ok: true, id, data: await getOtpSheet() }, { headers });
   } catch (error) {
-    const duplicate = (error as { code?: string }).code === "23505";
+    const pgCode = (error as { code?: string })?.code;
+    const duplicate = pgCode === "23505";
+    if (!(error instanceof SheetInputError) && !duplicate) {
+      console.error("OTP sheet action failed:", body.action, pgCode ?? "", error instanceof Error ? error.message : "Unknown error");
+    }
     return NextResponse.json({ ok: false, message: error instanceof SheetInputError ? error.message : duplicate ? "Email đã tồn tại hoặc khách này đã được gắn với acc. Sửa dòng đang có thay vì thêm trùng." : "Chưa lưu được thay đổi. Thử tải lại bảng." }, { status: error instanceof SheetInputError || duplicate ? 400 : 503, headers });
   }
 }

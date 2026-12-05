@@ -53,13 +53,24 @@ export async function saveSheetAccount(body: Record<string, unknown>) {
     if (accountId) {
       const rows = await tx`update otp.accounts set email=${email},normalized_email=${email.toLowerCase()},updated_at=now() where id=${accountId} returning id`;
       if (!rows.length) throw new SheetInputError("Acc không còn tồn tại. Tải lại bảng để kiểm tra.");
+      if (encrypted && parsed) {
+        await tx`update otp.accounts set
+          totp_secret_ciphertext=${encrypted.ciphertext},totp_secret_iv=${encrypted.iv},totp_secret_auth_tag=${encrypted.authTag},totp_key_version=${encrypted.keyVersion},
+          totp_algorithm=${parsed.algorithm},totp_digits=${parsed.digits},totp_period=${parsed.period},updated_at=now() where id=${accountId}`;
+      }
     } else {
-      const [row] = await tx<{ id: string }[]>`insert into otp.accounts(email,normalized_email,status,max_users) values(${email},${email.toLowerCase()},'ACTIVE',6) returning id`;
+      if (!encrypted || !parsed) throw new SheetInputError("Nhập 2FA cho tài khoản mới.");
+      const [row] = await tx<{ id: string }[]>`insert into otp.accounts(
+        email,normalized_email,status,max_users,
+        totp_secret_ciphertext,totp_secret_iv,totp_secret_auth_tag,totp_key_version,
+        totp_algorithm,totp_digits,totp_period
+      ) values(
+        ${email},${email.toLowerCase()},'ACTIVE',6,
+        ${encrypted.ciphertext},${encrypted.iv},${encrypted.authTag},${encrypted.keyVersion},
+        ${parsed.algorithm},${parsed.digits},${parsed.period}
+      ) returning id`;
       accountId = row.id;
     }
-    if (encrypted && parsed) await tx`update otp.accounts set
-      totp_secret_ciphertext=${encrypted.ciphertext},totp_secret_iv=${encrypted.iv},totp_secret_auth_tag=${encrypted.authTag},totp_key_version=${encrypted.keyVersion},
-      totp_algorithm=${parsed.algorithm},totp_digits=${parsed.digits},totp_period=${parsed.period} where id=${accountId}`;
     await tx`insert into private.otp_sheet_accounts(account_id,account_type,recorded_on,purchased_on)
       values(${accountId},${accountType},${recordedOn}::date,${purchasedOn}::date)
       on conflict(account_id) do update set account_type=excluded.account_type,recorded_on=excluded.recorded_on,purchased_on=excluded.purchased_on`;
