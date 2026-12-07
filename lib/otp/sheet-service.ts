@@ -22,7 +22,9 @@ export async function getOtpSheet(): Promise<OtpSheetData> {
       coalesce(m.recorded_on,(a.created_at at time zone 'Asia/Ho_Chi_Minh')::date)::text as recorded_on,
       m.purchased_on::text,(m.password_ciphertext is not null) as password_configured,
       (a.totp_secret_ciphertext is not null) as totp_configured
-      from otp.accounts a left join private.otp_sheet_accounts m on m.account_id=a.id order by a.created_at,a.email`,
+      from otp.accounts a left join private.otp_sheet_accounts m on m.account_id=a.id
+      where a.normalized_email not like '__deleted__%'
+      order by a.created_at,a.email`,
     sql<OtpSheetCustomer[]>`select id,name,phone,email,approval_status,is_active from private.customers
       where password_hash is not null order by coalesce(name,phone,email),id`,
     sql<OtpSheetGrant[]>`select id,account_id,customer_id,assigned_at::text,expires_at::text,status

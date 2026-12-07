@@ -35,6 +35,7 @@ export async function getDashboardMetrics(): Promise<DashboardMetrics> {
         count(*) filter (where status = 'DISABLED')::text as disabled,
         count(*) filter (where status = 'DEAD')::text as dead
       from otp.accounts
+      where normalized_email not like '__deleted__%'
     `;
 
     // 2. Today's request counts (since midnight UTC or local day)

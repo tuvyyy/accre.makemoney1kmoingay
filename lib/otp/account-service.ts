@@ -65,10 +65,93 @@ export async function createAccount(input: {
   return { id: created.id };
 }
 
+export const DELETED_ACCOUNT_EMAIL_PREFIX = "__deleted__";
+
 export async function deleteAccount(accountId: string): Promise<boolean> {
-  const sql = database();
-  const res = await sql`delete from otp.accounts where id = ${accountId} returning id`;
-  return res.length > 0;
+  return withTransaction(async (tx) => {
+    const [existing] = await tx<{ id: string; email: string; normalized_email: string }[]>`
+      select id, email, normalized_email
+      from otp.accounts
+      where id = ${accountId}
+        and normalized_email not like ${`${DELETED_ACCOUNT_EMAIL_PREFIX}%`}
+      for update
+    `;
+    if (!existing) return false;
+
+    // 1. Revoke any active portal grants immediately so customers can no longer request OTP
+    try {
+      await tx.savepoint(async (sp) => {
+        await sp`
+          update private.otp_access_grants
+          set status = 'REVOKED', revoked_at = now()
+          where account_id = ${accountId}
+            and status = 'ACTIVE'
+        `;
+      });
+    } catch {
+      // Ignore if portal table is absent in a minimal local environment
+    }
+
+    // 2. Clean up monitor config and legacy grants in savepoints
+    try {
+      await tx.savepoint(async (sp) => {
+        await sp`delete from otp.chatgpt_monitors where account_id = ${accountId}`;
+      });
+    } catch {
+      // Ignore if monitor table is absent
+    }
+    try {
+      await tx.savepoint(async (sp) => {
+        await sp`delete from otp.account_grants where account_id = ${accountId}`;
+      });
+    } catch {
+      // Ignore if legacy grants table is absent
+    }
+
+    // 3. Attempt hard delete first. If historical grants or append-only OTP audit events
+    //    reference this account (FK violation 23503), cleanly archive the row and release
+    //    its email so it vanishes from all active tables while preserving audit history.
+    try {
+      await tx.savepoint(async (sp) => {
+        await sp`delete from otp.accounts where id = ${accountId}`;
+      });
+      return true;
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      if (code !== "23503" && code !== "42501") {
+        throw err;
+      }
+
+      const archivedNormalizedEmail = `${DELETED_ACCOUNT_EMAIL_PREFIX}${accountId}__${existing.normalized_email}`;
+      const archivedEmail = existing.email.startsWith("[Đã xóa] ")
+        ? existing.email
+        : `[Đã xóa] ${existing.email}`;
+
+      try {
+        await tx.savepoint(async (sp) => {
+          await sp`
+            update private.otp_sheet_accounts
+            set password_ciphertext = null,
+                password_iv = null,
+                password_auth_tag = null
+            where account_id = ${accountId}
+          `;
+        });
+      } catch {
+        // Non-fatal
+      }
+
+      await tx`
+        update otp.accounts
+        set email = ${archivedEmail},
+            normalized_email = ${archivedNormalizedEmail},
+            status = 'DEAD',
+            updated_at = now()
+        where id = ${accountId}
+      `;
+      return true;
+    }
+  });
 }
 
 export async function updateAccount(
@@ -158,6 +241,7 @@ export async function getAccountById(accountId: string): Promise<AccountDetail |
       ) as total_otp_requests
     from otp.accounts a
     where a.id = ${accountId}
+      and a.normalized_email not like ${`${DELETED_ACCOUNT_EMAIL_PREFIX}%`}
     limit 1
   `;
 
@@ -207,7 +291,8 @@ export async function listAccounts(params: {
     with filtered as (
       select a.*
       from otp.accounts a
-      where (${status} = 'ALL' or a.status = ${status})
+      where a.normalized_email not like ${`${DELETED_ACCOUNT_EMAIL_PREFIX}%`}
+        and (${status} = 'ALL' or a.status = ${status})
         and (
           ${search} = ''
           or a.normalized_email ilike ${searchPattern} escape '\\'

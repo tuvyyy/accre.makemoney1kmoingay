@@ -175,6 +175,8 @@ function AdminOtpAccountsPage() {
   const [editingAccount, setEditingAccount] = useState<AccountItem | null>(null);
   const [updatingTotpAccount, setUpdatingTotpAccount] = useState<AccountItem | null>(null);
   const [deletingAccount, setDeletingAccount] = useState<AccountItem | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   // Add form fields
   const [addEmail, setAddEmail] = useState("");
@@ -414,19 +416,26 @@ function AdminOtpAccountsPage() {
 
   // Handle Delete Account
   const handleDeleteAccount = async () => {
-    if (!deletingAccount) return;
+    if (!deletingAccount || deleteLoading) return;
+    setDeleteLoading(true);
+    setDeleteError(null);
     try {
       const csrfToken = getAdminCsrfToken();
       const res = await fetch(`/api/admin/otp/accounts/${deletingAccount.id}`, {
         method: "DELETE",
         headers: { "x-csrf-token": csrfToken },
       });
-      if (res.ok) {
-        setDeletingAccount(null);
-        fetchAccounts();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message || "Không thể xóa tài khoản. Vui lòng thử lại.");
       }
+      setDeletingAccount(null);
+      setEditNotice(`Đã xóa tài khoản ${deletingAccount.email}.`);
+      fetchAccounts();
     } catch (err) {
-      console.error("Delete account error:", err);
+      setDeleteError(err instanceof Error ? err.message : "Đã có lỗi xảy ra khi xóa tài khoản.");
+    } finally {
+      setDeleteLoading(false);
     }
   };
 
@@ -774,6 +783,7 @@ function AdminOtpAccountsPage() {
                               <button
                                 onClick={() => {
                                   setActiveMenuId(null);
+                                  setDeleteError(null);
                                   setDeletingAccount(acc);
                                 }}
                                 className="w-full px-3 py-1.5 flex items-center gap-2 text-rose-600 hover:bg-rose-50 transition cursor-pointer"
@@ -1082,20 +1092,31 @@ function AdminOtpAccountsPage() {
                 </p>
               </div>
 
+              {deleteError && (
+                <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg text-xs text-left">
+                  {deleteError}
+                </div>
+              )}
+
               <div className="flex items-center justify-center gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setDeletingAccount(null)}
-                  className="px-3 py-1.5 text-xs text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50 transition cursor-pointer"
+                  disabled={deleteLoading}
+                  onClick={() => {
+                    setDeleteError(null);
+                    setDeletingAccount(null);
+                  }}
+                  className="px-3 py-1.5 text-xs text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-50 transition cursor-pointer"
                 >
                   Hủy bỏ
                 </button>
                 <button
                   type="button"
+                  disabled={deleteLoading}
                   onClick={handleDeleteAccount}
-                  className="px-4 py-1.5 text-xs bg-rose-600 text-white font-semibold rounded-lg hover:bg-rose-700 transition cursor-pointer"
+                  className="px-4 py-1.5 text-xs bg-rose-600 text-white font-semibold rounded-lg hover:bg-rose-700 disabled:opacity-50 transition cursor-pointer"
                 >
-                  Xác nhận xóa
+                  {deleteLoading ? "Đang xóa..." : "Xác nhận xóa"}
                 </button>
               </div>
             </div>
