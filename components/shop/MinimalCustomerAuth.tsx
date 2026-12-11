@@ -65,7 +65,6 @@ export function MinimalCustomerAuth(config: AuthConfig) {
       ? "Tạo tài khoản để bắt đầu khám phá những sản phẩm số được chọn lọc tại AccRe."
       : "Tiếp tục khám phá và sử dụng những sản phẩm số được chọn lọc tại AccRe.";
   const cardLabel = forgot ? "Quên mật khẩu" : register ? "Tạo tài khoản" : "Đăng nhập";
-  const cardTopline = forgot ? "KHÔI PHỤC MẬT KHẨU" : register ? "ACCRE" : "ĐĂNG NHẬP ACCRE";
 
   return (
     <main className={styles.viewport} data-page={mode}
@@ -96,7 +95,6 @@ export function MinimalCustomerAuth(config: AuthConfig) {
         <div className={styles.cardEntrance}>
           <section className={styles.card} aria-label={cardLabel}>
           <DocumentCorners />
-          <div className={styles.cardTopline} data-mode={mode}><span aria-hidden="true">✦</span> {cardTopline} <span aria-hidden="true">✦</span></div>
           {forgot
             ? <ForgotPasswordForm key="forgot" {...config} />
             : <CustomerAuthForm key={mode} register={register} {...config} />}
@@ -277,22 +275,16 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
   const title = success ? "Đăng ký thành công" : pending ? "Xác thực email" : register
     ? stage === "password" ? "Đặt mật khẩu" : "Tạo tài khoản"
     : "Đăng nhập";
-  const description = success ? (awaitingApproval ? "Tài khoản đang chờ duyệt." : "")
-    : pending ? `Mã xác thực gửi đến ${draft.email}`
-    : register ? stage === "password" ? "Chọn mật khẩu riêng cho không gian của bạn." : "Thông tin của bạn, khởi đầu cùng AccRe." : "";
+  const description = pending ? `Mã xác thực đã gửi đến ${draft.email}` : "";
   const totalSteps = otpPortal ? 3 : 2;
   const requiredMark = <span className={styles.required} aria-hidden="true">{"\u00a0*"}</span>;
 
   return (
     <div className={styles.formSurface}>
       <div className={styles.flow} data-stage={register ? stage : "login"}>
-        {register ? (
-          <header key={`heading-${stage}`} className={styles.header} data-register-stage={stage}>
-            <p className={styles.formEyebrow}>CÙNG BẮT ĐẦU</p>
-            <h1 className={styles.heading}>{title}</h1>
-            <p className={styles.description}>{description || "Tạo không gian riêng của bạn cùng AccRe."}</p>
-          </header>
-        ) : <h1 className={styles.srOnly}>{title}</h1>}
+        <CardTopline title={register ? title : "Đăng nhập AccRe"} />
+        <h1 className={styles.srOnly}>{title}</h1>
+        {register && pending && <p className={styles.description}>{description}</p>}
         {register && (
           <ol className={styles.steps} aria-label="Tiến trình đăng ký"
             style={{ "--step-progress": success ? 1 : Math.min(activeStep, totalSteps - 1) / (totalSteps - 1) } as React.CSSProperties}>
@@ -496,13 +488,38 @@ function ForgotPasswordForm({
       if (stage === "request") {
         await requestCode();
       } else if (stage === "code") {
-        await post("/api/auth/reset-password/verify", { code: code.trim() });
-        setNotice("");
-        setStage("reset");
+        await verifyCode(code.trim());
       } else if (stage === "reset") {
         await post("/api/auth/reset-password", { code: code.trim(), password });
         setStage("done");
       }
+    } catch (err) {
+      showError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function verifyCode(value: string) {
+    try {
+      await post("/api/auth/reset-password/verify", { code: value });
+    } catch (err) {
+      // Wrong code: clear it so the customer can type the next try straight away.
+      setCode("");
+      firstField.current?.focus({ preventScroll: true });
+      throw err;
+    }
+    setNotice("");
+    setStage("reset");
+  }
+
+  // Checks the code as soon as the 6th digit is typed or pasted.
+  async function autoVerify(value: string) {
+    if (busy) return;
+    setError("");
+    setBusy(true);
+    try {
+      await verifyCode(value);
     } catch (err) {
       showError(err);
     } finally {
@@ -526,26 +543,14 @@ function ForgotPasswordForm({
   const done = stage === "done";
   const activeStep = stage === "reset" ? 1 : 0;
   const requiredMark = <span className={styles.required} aria-hidden="true">{"\u00a0*"}</span>;
-  const title = done ? "Đặt lại mật khẩu thành công" : stage === "reset" ? "Đặt mật khẩu mới" : stage === "code" ? "Nhập mã xác thực" : "Quên mật khẩu";
-  const description = done
-    ? "Mật khẩu mới đã sẵn sàng."
-    : stage === "reset"
-      ? "Mã đã đúng. Chọn mật khẩu mới cho tài khoản của bạn."
-      : stage === "code"
-        ? "Nhập mã 6 số vừa gửi qua email để tiếp tục."
-      : otpPortal
-        ? "Mã xác thực 6 số sẽ gửi về email đã gắn với tài khoản (không gửi qua SMS)."
-        : "Nhập email đã đăng ký để nhận mã xác thực 6 số.";
+  const title = done ? "Đặt lại thành công" : stage === "reset" ? "Đặt mật khẩu mới" : stage === "code" ? "Nhập mã xác thực" : "Khôi phục mật khẩu";
   const zaloHref = supportZaloUrl.trim() || (supportZaloPhone.trim() ? `https://zalo.me/${supportZaloPhone.replace(/\D/g, "")}` : "");
 
   return (
     <div className={styles.formSurface}>
       <div className={styles.flow} data-stage={stage}>
-        <header key={`forgot-${stage}`} className={styles.header}>
-          <p className={styles.formEyebrow}>KHÔI PHỤC TÀI KHOẢN</p>
-          <h1 className={styles.heading}>{title}</h1>
-          <p className={styles.description}>{description}</p>
-        </header>
+        <CardTopline title={title} />
+        <h1 className={styles.srOnly}>{title}</h1>
         <ol className={styles.steps} aria-label="Tiến trình đặt lại mật khẩu"
           style={{ "--step-progress": done ? 1 : activeStep } as React.CSSProperties}>
           {["Xác minh", "Mật khẩu mới"].map((label, index) => (
@@ -581,7 +586,11 @@ function ForgotPasswordForm({
                   <input ref={firstField} name="code" type="text" inputMode="numeric" pattern="[0-9]{6}"
                     minLength={6} maxLength={6} autoComplete="one-time-code" required
                     className={`${styles.input} ${styles.codeInput}`} placeholder="000000"
-                    value={code} onChange={event => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))} />
+                    value={code} onChange={event => {
+                      const next = event.target.value.replace(/\D/g, "").slice(0, 6);
+                      setCode(next);
+                      if (next.length === 6 && code.length < 6) void autoVerify(next);
+                    }} />
                 </label>
               ) : (
                 <>
@@ -653,6 +662,14 @@ function AvailabilityFeedback({ id, status, label }: { id: string; status: Field
       : status === "available" ? `${label} hợp lệ.`
       : status === "error" ? "Chưa kiểm tra được thông tin." : null}
   </span>;
+}
+
+function CardTopline({ title }: { title: string }) {
+  return (
+    <div className={styles.cardTopline} aria-hidden="true">
+      <span>✦</span> {title.toLocaleUpperCase("vi")} <span>✦</span>
+    </div>
+  );
 }
 
 function PasswordField({ value, onChange, show, onShow, register = false, inputRef, error = "", rejected = false, onInvalid }: {

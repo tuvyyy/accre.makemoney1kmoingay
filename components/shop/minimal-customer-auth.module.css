@@ -52,9 +52,9 @@
 .documentCorners img:nth-child(4) { left:0; bottom:0; }
 .cardTopline { display:flex; align-items:center; justify-content:center; gap:16px; padding-bottom:21px; border-bottom:1px solid var(--auth-line); color:var(--accent-main); font-size:11px; font-weight:500; letter-spacing:.13em; }
 .cardTopline > span { font-size:11px; }
-/* Login: the topline is the only title, so it reads larger and the form starts right below. */
-.cardTopline[data-mode="login"] { font-size:15px; font-weight:600; letter-spacing:.16em; padding-bottom:24px; margin-bottom:10px; }
-.cardTopline[data-mode="login"] > span { font-size:13px; }
+/* The topline is the card's only visible title, so it reads larger and the form starts right below. */
+.cardTopline { font-size:15px; font-weight:600; letter-spacing:.16em; padding-bottom:24px; margin-bottom:10px; text-align:center; }
+.cardTopline > span { flex:none; font-size:13px; }
 .formEyebrow { display:none; }
 .cardFootnote { border-top:1px solid var(--auth-line); }
 .pageNote { display:flex; align-items:center; justify-content:space-between; gap:16px; color:#9c8a70; font-size:9px; line-height:1.7; }
@@ -235,10 +235,9 @@
  .eyebrow > span { width:22px; }
  .headline { margin-top:12px; font-size:30px; line-height:1.3; }
  .headline em { font-size:1em; white-space:normal; }
- .cardTopline[data-mode="login"] { font-size:13px; padding-bottom:18px; margin-bottom:8px; }
  .storyDescription { display:none; }
  .card { padding:24px 25px; }
- .cardTopline { font-size:9px; padding-bottom:16px; gap:12px; }
+ .cardTopline { font-size:13px; padding-bottom:18px; margin-bottom:8px; gap:12px; }
  .flow { padding-block:20px; }
  .heading { font-size:33px; }
  .description { font-size:12px; }
