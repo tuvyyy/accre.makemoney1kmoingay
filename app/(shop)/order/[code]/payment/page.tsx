@@ -1,17 +1,21 @@
-import { ArrowLeft, FileText, QrCode, SearchX, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Check, Hourglass, QrCode, SearchX, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import QRCode from "qrcode";
+import { CheckoutHelpLine } from "@/components/shop/CheckoutHelpLine";
+import { CheckoutFlowBar, CheckoutSteps } from "@/components/shop/CheckoutSteps";
 import { CopyButton } from "@/components/shop/CopyButton";
-import { FormattedProductDescription } from "@/components/shop/FormattedProductDescription";
+import { OrderAutoRefresh } from "@/components/shop/OrderAutoRefresh";
+import { OrderSheet } from "@/components/shop/OrderSummary";
 import { PayOSCreatePaymentButton } from "@/components/shop/PayOSCreatePaymentButton";
 import { PayOSPaymentWatcher } from "@/components/shop/PayOSPaymentWatcher";
-import { VintageOrderTimeline } from "@/components/shop/VintageOrderTimeline";
-import { ShopContactFooter } from "@/components/shop/ShopContactFooter";
-import styles from "@/components/shop/payment.module.css";
+import { supportZaloHref } from "@/components/shop/ShopContactFooter";
+import styles from "@/components/shop/checkout.module.css";
 import { VintageFrame } from "@/components/vintage/VintageFrame";
 import { getOrderAuthorization } from "@/lib/auth/order-access";
 import { getPaymentSettings, getPublicOrderByCode } from "@/lib/db";
 import { formatCurrency, getOrderStatusLabel } from "@/lib/utils";
+
+const SERIF = "var(--font-vintage-heading)";
 
 async function qrImageSrc(qrCode: string | null) {
   if (!qrCode) return "";
@@ -25,6 +29,10 @@ async function qrImageSrc(qrCode: string | null) {
   });
 }
 
+/*
+ * Steps III (Thanh toán) and IV (Hoàn tất) of checkout. Same sheets as
+ * /checkout/[slug]: the order envelope on the left, the current step on the right.
+ */
 export default async function PaymentPage({
   params,
   searchParams,
@@ -38,25 +46,26 @@ export default async function PaymentPage({
     getPublicOrderByCode(code, await getOrderAuthorization(undefined, accessToken, code)),
     getPaymentSettings(),
   ]);
+  const zaloHref = supportZaloHref(support);
 
   if (!order) {
     return (
-      <main className={styles.page}>
+      <div className={styles.page}>
         <VintageFrame />
-        <div className={styles.notFoundWrap}>
-          <section className={`${styles.paper} ${styles.notFound}`}>
+        <div className={styles.viewport}>
+          <section className={`${styles.paper} ${styles.lonePaper}`}>
             <div className={styles.paperContent}>
-              <SearchX className={styles.emptyIcon} size={44} />
-              <h1 className={styles.notFoundTitle}>Không tìm thấy đơn hàng</h1>
-              <p className={styles.emptyText}>Mã đơn không tồn tại hoặc bạn không có quyền truy cập đơn này.</p>
-              <Link className={styles.backLink} href="/">
-                <ArrowLeft size={16} />
-                Về trang chủ
-              </Link>
+              <div className={styles.statusBlock}>
+                <SearchX className={styles.statusIcon} size={40} />
+                <h1 className={styles.title} style={{ fontFamily: SERIF }}>Không tìm thấy đơn hàng</h1>
+                <p className={styles.subtitle}>Mã đơn không tồn tại hoặc bạn không có quyền truy cập đơn này.</p>
+                <Link className={styles.ghostLink} href="/"><ArrowLeft size={16} /> Về trang chủ</Link>
+              </div>
             </div>
           </section>
+          <CheckoutHelpLine zaloHref={zaloHref} />
         </div>
-      </main>
+      </div>
     );
   }
 
@@ -66,271 +75,139 @@ export default async function PaymentPage({
   const isAwaitingPayment = order.status === "CHO_THANH_TOAN";
   const isCancelled = order.status === "DA_HUY";
   const isDelivered = order.status === "DA_GIAO_HANG";
-  const isPaid =
-    order.payment_status === "PAID" ||
-    Boolean(order.paid_at) ||
-    order.status === "CHO_XU_LY_THU_CONG" ||
-    order.status === "DA_THANH_TOAN" ||
-    order.status === "DANG_XU_LY";
+  const step = isAwaitingPayment || isCancelled ? 3 : 4;
 
-  const paymentSummaryRows = [
-    ["Mã đơn", order.order_code],
-    ["Sản phẩm", order.product_name],
-    ...(order.customer_note
-      ? [["Ghi chú của bạn", order.customer_note]]
-      : []),
-    ...(order.warranty_policy_snapshot
-      ? [["Bảo hành", order.warranty_policy_snapshot]]
-      : []),
-    ...(order.discount_amount > 0
-      ? [
-          ["Giá sản phẩm", formatCurrency(order.list_price)],
-          [`Voucher ${order.voucher_code ?? ""}`.trim(), `-${formatCurrency(order.discount_amount)}`],
-        ]
-      : []),
-    ["Tổng thanh toán", formatCurrency(order.final_amount)],
-    ["Nội dung chuyển khoản", order.payment_content],
-    ["Trạng thái", getOrderStatusLabel(order.status)],
-  ];
+  const recipient = (
+    <p className={styles.recipientLine}>
+      Gửi tới <b>{order.customer_name}</b> · <b>{order.customer_contact}</b>
+    </p>
+  );
 
   return (
-    <main className={styles.page}>
+    <div className={styles.page}>
       <VintageFrame />
-      <div className={styles.container}>
-        <Link className={styles.backLink} href="/">
-          <ArrowLeft size={16} />
-          Về trang chủ
-        </Link>
+      <div className={styles.viewport}>
+        <CheckoutFlowBar backHref="/" backLabel="Về trang chủ" />
+        <section className={`${styles.layout} ${styles.layoutStepFirst}`}>
+          <OrderSheet
+            adjustment={order.discount_amount > 0
+              ? { label: `Voucher ${order.voucher_code ?? ""}`.trim(), value: `-${formatCurrency(order.discount_amount)}` }
+              : null}
+            artwork={{ name: order.product_name, category: null, image_url: null }}
+            description={order.product_description}
+            handling={getOrderStatusLabel(order.status)}
+            name={order.product_name}
+            orderCode={order.order_code}
+            total={order.final_amount}
+            warranty={order.warranty_policy_snapshot}
+            wasPrice={order.discount_amount > 0 ? order.list_price : null}
+          />
 
-        <div className={styles.layout}>
-          <section className={`${styles.paper} ${styles.summary}`}>
-            <div className={styles.paperContent}>
-              <p className={styles.eyebrow}>
-                {isAwaitingPayment
-                  ? "Phiếu thanh toán"
-                  : isCancelled
-                    ? "Đơn hàng đã hủy"
-                    : isDelivered
-                      ? "Đơn hoàn tất"
-                      : "Đã thanh toán"}
-              </p>
-              <h1 className={styles.title}>
-                {isAwaitingPayment
-                  ? "Thanh toán đơn"
-                  : isCancelled
-                    ? "Thông tin đơn"
-                    : isDelivered
-                      ? "Nhận hàng"
-                      : "Đang xử lý đơn"}
-              </h1>
-              <span className={styles.orderCode}>{order.order_code}</span>
+          <div className={styles.paper}>
+            <div className={`${styles.paperContent} ${isAwaitingPayment && order.payos_checkout_url ? "" : styles.paperCentered}`}>
+              <CheckoutSteps complete={isDelivered} current={step} failed={isCancelled} />
 
-              {query.cancelled ? (
-                <p className={styles.cancelledNotice}>
-                  Giao dịch trước chưa hoàn tất. Bạn có thể quét lại mã QR nếu đơn vẫn đang chờ thanh toán.
-                </p>
-              ) : null}
+              {isPayOS && order.payos_checkout_url && isAwaitingPayment ? (
+                <div>
+                  <h1 className={styles.title} style={{ fontFamily: SERIF }}>Quét mã thanh toán</h1>
+                  <span aria-hidden="true" className={styles.flourish}><i /><b>✦</b><i /></span>
+                  {query.cancelled ? (
+                    <p className={styles.cancelledNotice}>
+                      Giao dịch trước chưa hoàn tất. Bạn có thể quét lại mã QR nếu đơn vẫn đang chờ thanh toán.
+                    </p>
+                  ) : null}
 
-              <dl className={styles.summaryRows}>
-                {paymentSummaryRows.map(([label, value]) => (
-                  <div className={styles.summaryRow} key={label}>
-                    <dt className={styles.rowLabel}>{label}</dt>
-                    <dd className={styles.rowValue}>{value}</dd>
-                  </div>
-                ))}
-              </dl>
-
-              {order.product_description ? (
-                <section className={styles.descriptionSection}>
-                  <div className={styles.descriptionHeader}>
-                    <FileText className={styles.descriptionIcon} size={15} />
-                    <h2 className={styles.descriptionTitle}>Mô tả &amp; Hướng dẫn sản phẩm</h2>
-                  </div>
-                  <FormattedProductDescription
-                    className={styles.descriptionBody}
-                    value={order.product_description}
-                  />
-                </section>
-              ) : null}
-
-              <p className={styles.notice}>
-                {isCancelled
-                  ? "Đơn hàng này đã bị hủy. Nếu bạn đã chuyển khoản hoặc cần hỗ trợ đối soát, vui lòng liên hệ admin kèm mã đơn."
-                  : isDelivered
-                    ? "Cảm ơn bạn đã mua hàng! Nếu có sự cố về tài khoản, hãy liên hệ admin để được hỗ trợ bảo hành."
-                    : isPaid
-                      ? "Đã xác nhận thanh toán thành công. Shop đang xử lý và sẽ sớm bàn giao tài khoản cho bạn."
-                      : "Sau khi thanh toán thành công, shop sẽ tự xác nhận giao dịch và bắt đầu xử lý giao hàng."}
-              </p>
-            </div>
-          </section>
-
-          <section className={`${styles.paper} ${styles.paymentPanel}`}>
-            <div className={`${styles.paperContent} ${styles.paymentContent}`}>
-              {isPayOS && order.payos_checkout_url && order.status === "CHO_THANH_TOAN" ? (
-                <>
-                  <header className={styles.paymentHeader}>
-                    <div>
-                      <p className={styles.eyebrow}>Quét mã ngân hàng</p>
-                      <h2 className={styles.paymentTitle}>Thanh toán chính xác</h2>
-                    </div>
-                    <strong className={styles.paymentAmount}>{formatCurrency(order.sell_price)}</strong>
-                  </header>
-
-                  {qrSrc ? (
-                    <div className={styles.qrArea}>
+                  <div className={styles.payBlock}>
+                    {qrSrc ? (
                       <div className={styles.qrFrame}>
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img alt={`QR thanh toán ${order.order_code}`} className={styles.qrImage} src={qrSrc} />
                       </div>
-                    </div>
-                  ) : (
-                    <div className={styles.emptyState}>
-                      <div className={styles.emptyInner}>
-                        <QrCode className={styles.emptyIcon} size={42} />
-                        <p className={styles.emptyText}>Mã QR đang được tạo. Vui lòng thử lại sau ít giây.</p>
+                    ) : (
+                      <div className={`${styles.qrFrame} ${styles.qrPending}`}>
+                        <QrCode size={40} />
+                        <span>Mã QR đang được tạo, thử lại sau ít giây.</span>
                       </div>
-                    </div>
-                  )}
+                    )}
 
-                  <p className={styles.paymentHelp}>
-                    Không sửa số tiền hoặc nội dung chuyển khoản được ngân hàng điền từ mã QR.
-                  </p>
+                    <dl className={styles.payFacts}>
+                      <div className={styles.payFact}>
+                        <dt>Số tiền</dt>
+                        <dd className={styles.payAmount}>{formatCurrency(order.final_amount)}</dd>
+                      </div>
+                      <div className={styles.payFact}>
+                        <dt>Nội dung</dt>
+                        <dd className={styles.payCopy}><code>{order.payment_content}</code><CopyButton label="Chép" value={order.payment_content} /></dd>
+                      </div>
+                    </dl>
+                  </div>
+
+                  <p className={styles.fieldHelp}>Không sửa số tiền hoặc nội dung chuyển khoản mà ngân hàng tự điền từ mã QR.</p>
                   <PayOSPaymentWatcher accessToken={accessToken} appearance="paper" orderCode={order.order_code} />
-
-                  <div className="mt-6 border-t border-[rgba(83,58,39,0.2)] pt-4">
-                    <p className="mb-3 font-mono text-[11px] font-bold uppercase tracking-wider text-[#725c49]">
-                      Tiến trình đơn hàng
-                    </p>
-                    <VintageOrderTimeline compact order={order} />
-                  </div>
-                </>
+                </div>
               ) : order.status === "CHO_THANH_TOAN" ? (
-                <div className="flex h-full flex-col justify-between py-2">
-                  <div className={styles.emptyState}>
-                    <div className={styles.emptyInner}>
-                      <QrCode className={styles.emptyIcon} size={48} />
-                      <h2 className={styles.emptyTitle}>Chưa có mã thanh toán</h2>
-                      <p className={styles.emptyText}>Đơn đã được tạo. Tạo lại mã QR để tiếp tục thanh toán.</p>
-                      <div className={styles.buttonSlot}>
-                        <PayOSCreatePaymentButton accessToken={accessToken} appearance="paper" orderCode={order.order_code} />
-                      </div>
-                    </div>
-                  </div>
-                  <div className="mt-4 border-t border-[rgba(83,58,39,0.2)] pt-4">
-                    <VintageOrderTimeline compact order={order} />
+                <div className={styles.statusBlock}>
+                  <QrCode className={styles.statusIcon} size={40} />
+                  <h1 className={styles.title} style={{ fontFamily: SERIF }}>Chưa có mã thanh toán</h1>
+                  <p className={styles.subtitle}>Đơn đã được tạo. Tạo lại mã QR để tiếp tục thanh toán.</p>
+                  <div className={styles.statusAction}>
+                    <PayOSCreatePaymentButton accessToken={accessToken} appearance="paper" orderCode={order.order_code} />
                   </div>
                 </div>
               ) : order.status === "DA_HUY" ? (
-                <div className="flex h-full flex-col justify-between">
-                  <div className={styles.emptyState}>
-                    <div className={styles.emptyInner}>
-                      <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-[#8c4037]/10 text-[#8c4037]">
-                        <TriangleAlert size={32} />
-                      </div>
-                      <h2 className={styles.emptyTitle}>Đơn hàng đã hủy</h2>
-                      <p className={styles.emptyText}>
-                        Đơn hàng này đã hết hạn thanh toán hoặc đã bị hủy. Vui lòng không chuyển khoản thêm lần nữa. Nếu bạn đã chuyển khoản, hãy liên hệ admin kèm mã đơn để được kiểm tra và hỗ trợ.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="my-4 rounded-lg border border-[#b99b6d]/40 bg-[#fff9ee]/80 p-4 shadow-sm">
-                    <p className="mb-3 font-mono text-[11px] font-bold uppercase tracking-wider text-[#725c49]">
-                      Lịch sử tiến trình
+                <div>
+                  <div className={styles.statusBlock}>
+                    <TriangleAlert className={`${styles.statusIcon} ${styles.statusDanger}`} size={40} />
+                    <h1 className={styles.title} style={{ fontFamily: SERIF }}>Đơn hàng đã hủy</h1>
+                    <p className={styles.subtitle}>
+                      Đơn hàng này đã hết hạn thanh toán hoặc đã bị hủy. Vui lòng không chuyển khoản thêm lần nữa. Nếu bạn đã chuyển khoản, hãy liên hệ admin kèm mã đơn để được kiểm tra và hỗ trợ.
                     </p>
-                    <VintageOrderTimeline order={order} />
                   </div>
-
-                  <div className={styles.buttonSlot}>
-                    <Link
-                      className="inline-flex h-11 items-center justify-center gap-2 rounded-md border border-[#874b35] bg-[#874b35] px-5 text-sm font-bold text-[#f1e5cf] transition hover:bg-[#2c231b]"
-                      href="/"
-                    >
-                      Về trang chủ
-                    </Link>
+                  <div className={styles.statusAction}>
+                    <Link className={styles.secondaryLink} href="/products">Xem các gói khác</Link>
                   </div>
                 </div>
-              ) : order.status === "DA_GIAO_HANG" ? (
-                <div className="flex h-full flex-col">
-                  <header className={styles.paymentHeader}>
-                    <div>
-                      <p className={styles.eyebrow}>Hoàn tất đơn hàng</p>
-                      <h2 className={styles.paymentTitle}>Đã giao hàng thành công</h2>
-                    </div>
-                    <span className="rounded-full border border-emerald-600/30 bg-emerald-50 px-3 py-1 font-mono text-xs font-bold text-emerald-800">
-                      Đã bàn giao
-                    </span>
-                  </header>
+              ) : isDelivered ? (
+                <div>
+                  <div className={styles.statusBlock}>
+                    <span className={styles.seal}><Check size={26} /></span>
+                    <h1 className={styles.title} style={{ fontFamily: SERIF }}>Đã giao hàng</h1>
+                    {recipient}
+                  </div>
 
                   {deliveryContent ? (
-                    <div className="my-4 text-left">
-                      <div className="mb-2 flex items-center justify-between">
-                        <span className="font-mono text-xs font-bold uppercase tracking-wider text-[#725c49]">
-                          Nội dung tài khoản
-                        </span>
+                    <div className={styles.deliveryBox}>
+                      <div className={styles.deliveryHead}>
+                        <p className={styles.noteTitle}>Nội dung tài khoản</p>
                         <CopyButton label="Sao chép" value={deliveryContent} />
                       </div>
-                      <pre className="max-h-52 overflow-auto whitespace-pre-wrap break-words rounded-md border border-[#c29b88]/60 bg-[#fff9ee] p-3.5 font-mono text-sm leading-6 text-[#2c231b]">
-                        {deliveryContent}
-                      </pre>
+                      <pre className={styles.deliveryContent}>{deliveryContent}</pre>
                     </div>
                   ) : null}
 
-                  <div className="my-4 rounded-lg border border-[#b99b6d]/40 bg-[#fff9ee]/80 p-4 shadow-sm">
-                    <p className="mb-3 font-mono text-[11px] font-bold uppercase tracking-wider text-[#725c49]">
-                      Tiến trình đơn hàng
-                    </p>
-                    <VintageOrderTimeline order={order} />
-                  </div>
-
-                  <div className="mt-auto pt-3 border-t border-[rgba(83,58,39,0.2)]">
-                    <Link
-                      className="inline-flex h-11 items-center justify-center gap-2 rounded-md border border-[#874b35] bg-[#874b35] px-5 text-sm font-bold text-[#f1e5cf] transition hover:bg-[#2c231b]"
-                      href="/"
-                    >
-                      Về trang chủ
-                    </Link>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex h-full flex-col">
-                  <header className={styles.paymentHeader}>
-                    <div>
-                      <p className={styles.eyebrow}>Tiến độ đơn hàng</p>
-                      <h2 className={styles.paymentTitle}>{getOrderStatusLabel(order.status)}</h2>
-                    </div>
-                    <span className="rounded-full border border-[#874b35]/30 bg-[#874b35]/10 px-3 py-1 font-mono text-xs font-bold text-[#874b35]">
-                      Đã nhận tiền
-                    </span>
-                  </header>
-
-                  <p className="mt-3 text-sm leading-6 text-[#5b4434]">
-                    Shop đã tiếp nhận đơn và xác nhận thanh toán. Đang trong quá trình xử lý giao hàng cho quý khách.
+                  <p className={styles.thanksNote}>
+                    Cảm ơn bạn đã mua hàng! Nếu có sự cố về tài khoản, hãy liên hệ admin để được hỗ trợ bảo hành.
                   </p>
 
-                  <div className="my-5 rounded-lg border border-[#b99b6d]/40 bg-[#fff9ee]/80 p-5 shadow-sm">
-                    <p className="mb-4 font-mono text-xs font-bold uppercase tracking-wider text-[#725c49]">
-                      Tiến trình đơn hàng
-                    </p>
-                    <VintageOrderTimeline order={order} />
-                  </div>
-
-                  <div className="mt-auto pt-3 border-t border-[rgba(83,58,39,0.2)]">
-                    <Link
-                      className="inline-flex h-11 items-center justify-center gap-2 rounded-md border border-[#874b35] bg-[#874b35] px-5 text-sm font-bold text-[#f1e5cf] transition hover:bg-[#2c231b]"
-                      href="/"
-                    >
-                      Về trang chủ
-                    </Link>
+                  <Link className={`${styles.primaryButton} ${styles.statusAction}`} href="/products">Mua thêm gói khác</Link>
+                </div>
+              ) : (
+                <div>
+                  <OrderAutoRefresh />
+                  <div className={styles.statusBlock}>
+                    <span className={`${styles.seal} ${styles.sealPending}`}><Hourglass size={24} /></span>
+                    <h1 className={styles.title} style={{ fontFamily: SERIF }}>Đã nhận thanh toán</h1>
+                    <p className={styles.statusPill}><span aria-hidden="true" className={styles.statusDot} />{getOrderStatusLabel(order.status)}</p>
+                    <p className={styles.subtitle}>Shop đang chuẩn bị và sẽ giao hàng ngay tại trang này, bạn không cần tải lại.</p>
+                    {recipient}
                   </div>
                 </div>
               )}
             </div>
-          </section>
-        </div>
-        <ShopContactFooter support={support} />
+          </div>
+        </section>
+        <CheckoutHelpLine zaloHref={zaloHref} />
       </div>
-    </main>
+    </div>
   );
 }

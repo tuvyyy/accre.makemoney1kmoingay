@@ -1,7 +1,6 @@
 "use client";
 
-import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, ShieldCheck, X } from "lucide-react";
-import Link from "next/link";
+import { AlertCircle, ArrowRight, CheckCircle2, ShieldCheck, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Product } from "@/types";
@@ -9,6 +8,7 @@ import { preauthCsrfHeader } from "@/lib/client/csrf";
 import { displayWarrantyPolicy } from "@/lib/warranty";
 import { formatCurrency } from "@/lib/utils";
 import { InlineLoader } from "@/components/loading/InlineLoader";
+import { CheckoutSteps } from "@/components/shop/CheckoutSteps";
 import { trackActivity } from "@/lib/tracking/client";
 import styles from "@/components/shop/checkout.module.css";
 
@@ -21,20 +21,25 @@ type VoucherPreview = {
   final_amount: number;
 };
 
-type CheckoutCustomer = { name: string | null; email: string | null };
+export type CheckoutCustomer = { name: string | null; email: string | null };
+export type CheckoutFormStep = "DETAILS" | "CONFIRM";
 
 export function CheckoutForm({
   product,
   disabledReason,
   customer = null,
+  step,
+  onStepChange: setStep,
 }: {
   product: Product;
+  /** Owned by CheckoutView so the step trail above the sheets can follow it. */
+  step: CheckoutFormStep;
+  onStepChange: (step: CheckoutFormStep) => void;
   disabledReason?: string;
   /** Signed-in customer: their account fills in the recipient fields. */
   customer?: CheckoutCustomer | null;
 }) {
   const router = useRouter();
-  const [step, setStep] = useState<"DETAILS" | "CONFIRM">("DETAILS");
   const [name, setName] = useState(customer?.name?.trim() ?? "");
   const [email, setEmail] = useState(customer?.email?.trim() ?? "");
   const [note, setNote] = useState("");
@@ -135,16 +140,7 @@ export function CheckoutForm({
   return (
     <div className={styles.paper}>
       <div className={styles.paperContent}>
-      <div className={styles.formTop}>
-        <Link className={styles.backLink} href={`/product/${product.slug}`}><ArrowLeft size={16} /> Quay lại sản phẩm</Link>
-        {disabledReason ? null : (
-          <div className={styles.steps}>
-            <span className={`${styles.stepNumber} ${step === "DETAILS" ? styles.stepNumberActive : styles.stepNumberDone}`}>{step === "DETAILS" ? "I" : <CheckCircle2 size={15} />}</span>
-            <span className={`${styles.stepLabel} ${step === "DETAILS" ? styles.stepLabelActive : ""}`}>Thông tin</span><span className={styles.stepLine} />
-            <span className={`${styles.stepNumber} ${step === "CONFIRM" ? styles.stepNumberActive : ""}`}>II</span><span className={`${styles.stepLabel} ${step === "CONFIRM" ? styles.stepLabelActive : ""}`}>Xác nhận</span>
-          </div>
-        )}
-      </div>
+      {disabledReason ? null : <CheckoutSteps current={step === "DETAILS" ? 1 : 2} />}
       {disabledReason ? (
         <div className={styles.unavailable}><AlertCircle className={styles.unavailableIcon} size={42} /><h1 className={styles.title} style={{ fontFamily: SERIF }}>Chưa thể tạo đơn</h1><p className={styles.subtitle}>{disabledReason}</p></div>
       ) : (

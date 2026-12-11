@@ -15,6 +15,7 @@
 }
 
 .viewport {
+  --sheet-width: min(1680px, 100%);
   position: absolute;
   inset: 24px clamp(18px, 2vw, 34px);
   display: flex;
@@ -29,7 +30,7 @@
 
 .layout {
   display: grid;
-  width: min(1680px, 100%);
+  width: var(--sheet-width);
   margin-inline: auto;
   grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
   gap: clamp(18px, 2vw, 28px);
@@ -95,81 +96,89 @@
   pointer-events: none;
 }
 
-.formTop {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 18px;
-  margin-bottom: 22px;
-  padding-bottom: 14px;
-  border-bottom: 3px double rgba(109, 92, 75, 0.34);
-}
-
-.backLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--ink-muted);
-  font-size: 0.82rem;
-  font-weight: 700;
-  transition: color 160ms ease, transform 160ms ease;
-}
-
-.backLink:hover {
-  color: var(--rust);
-  transform: translateX(-2px);
-}
-
 .steps {
+  display: flex;
+  align-items: flex-start;
+  margin: 0 0 clamp(16px, 2.4vh, 24px);
+  padding: 0 0 clamp(12px, 1.8vh, 16px);
+  border-bottom: 3px double rgba(109, 92, 75, 0.3);
+  list-style: none;
+}
+
+.step {
   display: grid;
-  grid-template-columns: auto auto minmax(28px, 56px) auto auto;
-  gap: 9px;
-  align-items: center;
+  flex: 0 0 auto;
+  justify-items: center;
+  gap: 6px;
+  min-width: 64px;
 }
 
 .stepNumber {
   display: grid;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   place-items: center;
   border: 1px solid rgba(109, 92, 75, 0.5);
   border-radius: 50%;
+  background: rgba(255, 250, 240, 0.5);
   color: var(--ink-muted);
   font-family: var(--font-vintage-heading), Georgia, serif;
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   font-weight: 700;
   transition: background-color 240ms ease, border-color 240ms ease, color 240ms ease;
 }
 
-.stepNumberActive {
+.step[data-state="active"] .stepNumber {
   border-color: var(--rust);
   background: var(--rust);
   color: var(--accent-text);
-  box-shadow: 0 0 0 3px rgba(132, 63, 52, 0.14);
+  box-shadow: 0 0 0 4px rgba(132, 63, 52, 0.14);
 }
 
-.stepNumberDone {
+.step[data-state="done"] .stepNumber {
   border-color: var(--success);
   background: var(--success);
   color: var(--accent-text);
 }
 
+.step[data-state="failed"] .stepNumber {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--accent-text);
+}
+
 .stepLabel {
-  color: #6a5747;
+  color: #7a6552;
   font-family: var(--font-vintage-mono), Consolas, monospace;
-  font-size: 0.66rem;
+  font-size: 0.6rem;
   font-weight: 700;
   letter-spacing: 0.1em;
+  text-align: center;
   text-transform: uppercase;
   white-space: nowrap;
 }
 
-.stepLabelActive { color: var(--ink); }
+.step[data-state="active"] .stepLabel { color: var(--rust); }
+.step[data-state="done"] .stepLabel { color: var(--success); }
+.step[data-state="failed"] .stepLabel { color: var(--danger); }
 
+/* Connector between two steps, level with the numerals. */
 .stepLine {
+  flex: 1 1 auto;
   height: 0;
+  margin: 15px -14px 0;
   border-top: 1.5px dotted rgba(109, 92, 75, 0.5);
+}
+
+.stepLine[data-done] { border-top-style: solid; border-top-color: rgba(83, 105, 82, 0.7); }
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 .eyebrow,
@@ -385,8 +394,7 @@
 .primaryButton:focus-visible,
 .secondaryButton:focus-visible,
 .voucherButton:focus-visible,
-.iconButton:focus-visible,
-.backLink:focus-visible {
+.iconButton:focus-visible {
   outline: 2px solid var(--rust);
   outline-offset: 3px;
 }
@@ -750,7 +758,6 @@
   .viewport { inset: 24px clamp(16px, 5vw, 22px); }
   .paper,
   .receipt { --pad: 18px; padding: 22px 18px; }
-  .formTop { margin-bottom: 18px; }
   .title { font-size: clamp(1.85rem, 9vw, 2.35rem); }
   .subtitle { font-size: 0.9rem; }
   .receiptHeader { grid-template-columns: 70px minmax(0, 1fr); gap: 18px; }
@@ -759,17 +766,14 @@
   .receiptTitle { font-size: clamp(1.3rem, 6.4vw, 1.7rem); }
   .receiptPrice { font-size: clamp(1.85rem, 10vw, 2.35rem); }
   .receiptTotal { align-items: center; }
-  .steps { grid-template-columns: auto auto 20px auto auto; gap: 7px; }
+  .step { min-width: 54px; }
+  .stepLabel { font-size: 0.54rem; letter-spacing: 0.06em; }
   .definition { grid-template-columns: 1fr; }
   .definitionValue { text-align: left; }
   .actions { grid-template-columns: 1fr; }
   .secondaryButton { width: 100%; }
 }
 
-@media (max-width: 380px) {
-  .stepLabel { display: none; }
-  .steps { grid-template-columns: auto 24px auto; }
-}
 
 /* Laptops/PCs: keep the whole checkout above the frame; each sheet scrolls
    on its own only if it must. */
@@ -780,7 +784,6 @@
     min-height: 0;
     max-height: min(680px, calc(100dvh - 88px));
     max-height: min(680px, calc(100dvh - 88px));
-    margin-top: auto;
     grid-template-rows: minmax(0, 1fr);
     align-items: stretch;
   }
@@ -795,6 +798,7 @@
   /* Order sheet: header and total stay put, the package details scroll between them. */
   .receipt { overflow: hidden; }
   /* Sheets + P.S. line sit together in the middle of the screen. */
+  .flowBar { margin-top: auto; }
   .postscript { margin-bottom: auto; }
   .receiptContent { display: flex; height: 100%; flex-direction: column; }
   .receiptDescription {
@@ -805,7 +809,6 @@
     scrollbar-width: thin;
     scrollbar-color: #8d6a4466 transparent;
   }
-  .formTop { margin-bottom: clamp(10px, 1.5vh, 14px); padding-bottom: 10px; }
   .title { font-size: clamp(24px, 3.2vh, 32px); }
   .flourish { margin-top: 8px; }
   .subtitle { margin-top: 6px; font-size: 0.9rem; }
@@ -821,7 +824,6 @@
 @media (min-width: 1024px) and (max-height: 760px) {
   .viewport { inset-block: 22px; gap: 10px; }
   .paper, .receipt { --pad: 18px; }
-  .formTop { padding-bottom: 10px; }
   .flourish { margin-top: 8px; }
   .input { height: 40px; }
   .fieldError { margin-top: 3px; font-size: 12px; line-height: 1.3; }
@@ -835,7 +837,6 @@
   .receipt,
   .postage,
   .postmark { animation: none; }
-  .backLink,
   .primaryButton,
   .primaryButton svg,
   .secondaryButton,
@@ -852,7 +853,7 @@
   align-items: baseline;
   justify-content: center;
   gap: 6px 14px;
-  width: min(1240px, 100%);
+  width: var(--sheet-width);
   margin-inline: auto;
   color: var(--ink-muted-light);
   font-family: var(--font-vintage-heading), Georgia, serif;
@@ -891,3 +892,330 @@
 
 .postscriptLink:hover { color: var(--gold); }
 .postscriptLink:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+
+/* ---------- order sheet extras (payment page) ---------- */
+
+.receiptCode {
+  color: var(--rust);
+  font-family: var(--font-vintage-mono), Consolas, monospace;
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.receiptAdjustment {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  color: var(--success);
+  font-family: var(--font-vintage-mono), Consolas, monospace;
+  font-size: 0.76rem;
+}
+
+/* ---------- steps III & IV ---------- */
+
+.lonePaper {
+  width: min(560px, 100%);
+  margin: auto;
+}
+
+.statusBlock {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding-block: 8px 4px;
+  text-align: center;
+}
+
+.statusBlock .subtitle { margin-inline: auto; }
+
+.statusIcon { margin-bottom: 4px; color: var(--rust); }
+.statusDanger { color: var(--danger); }
+.statusAction { margin-top: 14px; }
+
+/* Wax seal for paid / delivered. */
+.seal {
+  display: grid;
+  width: 58px;
+  height: 58px;
+  place-items: center;
+  margin-bottom: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #6f8a6c, var(--success) 60%, #3f523e);
+  color: var(--accent-text);
+  box-shadow:
+    inset 0 0 0 3px rgba(255, 244, 222, 0.22),
+    0 6px 14px rgba(40, 52, 38, 0.3);
+  animation: sealPress 520ms 200ms cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+
+.sealPending {
+  background: radial-gradient(circle at 35% 30%, #a5574a, var(--rust) 60%, #5f2a23);
+  box-shadow:
+    inset 0 0 0 3px rgba(255, 244, 222, 0.22),
+    0 6px 14px rgba(92, 38, 30, 0.3);
+}
+
+@keyframes sealPress {
+  from { opacity: 0; transform: scale(1.5) rotate(-12deg); }
+  to { opacity: 1; transform: none; }
+}
+
+.recipientLine {
+  margin-top: 6px;
+  color: #5d4939;
+  font-size: 0.86rem;
+  overflow-wrap: anywhere;
+}
+
+.recipientLine b { color: var(--ink); font-weight: 700; }
+
+.cancelledNotice {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px dashed rgba(140, 64, 55, 0.5);
+  border-radius: 4px;
+  color: var(--danger);
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.payBlock {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 20px;
+  align-items: center;
+  margin-top: 18px;
+}
+
+/* QR pinned on the letter like a photograph. */
+.qrFrame {
+  display: grid;
+  width: clamp(168px, 22vh, 220px);
+  aspect-ratio: 1;
+  place-items: center;
+  padding: 10px;
+  border: 1px solid rgba(109, 92, 75, 0.4);
+  background: #fff;
+  box-shadow:
+    0 0 0 6px rgba(255, 250, 240, 0.9),
+    0 0 0 7px rgba(109, 92, 75, 0.3),
+    0 10px 22px rgba(60, 38, 22, 0.22);
+  transform: rotate(-1.2deg);
+}
+
+.qrImage { width: 100%; height: 100%; object-fit: contain; }
+
+.qrPending {
+  gap: 8px;
+  padding: 16px;
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.payFacts {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.payFact {
+  display: grid;
+  gap: 2px;
+  padding-block: 8px;
+  border-bottom: 1.5px dotted rgba(109, 92, 75, 0.36);
+}
+
+.payFact dt {
+  color: #6b5745;
+  font-family: var(--font-vintage-mono), Consolas, monospace;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.payAmount {
+  color: var(--rust);
+  font-family: var(--font-vintage-heading), Georgia, serif;
+  font-size: 1.9rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.payCopy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+
+.payCopy code {
+  min-width: 0;
+  color: var(--ink);
+  font-family: var(--font-vintage-mono), Consolas, monospace;
+  font-size: 0.9rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.payCopy button { min-height: 32px; padding: 0 10px; font-size: 0.72rem; }
+
+.deliveryBox {
+  margin-top: 18px;
+  padding: 12px 14px;
+  border: 1px solid rgba(83, 105, 82, 0.45);
+  border-radius: 4px;
+  background: rgba(255, 250, 240, 0.7);
+}
+
+.deliveryHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.deliveryHead .noteTitle { margin-bottom: 0; }
+.deliveryHead button { min-height: 32px; padding: 0 10px; font-size: 0.72rem; }
+
+.deliveryContent {
+  max-height: 13rem;
+  margin-top: 8px;
+  overflow: auto;
+  color: var(--ink);
+  font-family: var(--font-vintage-mono), Consolas, monospace;
+  font-size: 0.86rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.thanksNote {
+  margin-top: 14px;
+  color: #5d4939;
+  font-family: var(--font-vintage-heading), Georgia, serif;
+  font-size: 0.95rem;
+  font-style: italic;
+  text-align: center;
+}
+
+.ghostLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  color: var(--rust);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.ghostLink:hover { color: var(--ink); }
+
+a.primaryButton { text-decoration: none; }
+
+/* Phones: on the payment page the QR / status comes before the order sheet. */
+@media (max-width: 900px) {
+  .layoutStepFirst > .paper { order: -1; }
+}
+
+@media (max-width: 600px) {
+  .payBlock { grid-template-columns: 1fr; justify-items: center; }
+  .payFacts { width: 100%; }
+  .qrFrame { width: min(240px, 70vw); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seal { animation: none; }
+}
+
+/* ---------- flow bar above the sheets ---------- */
+
+.flowBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  width: var(--sheet-width);
+  margin-inline: auto;
+  padding-inline: 2px;
+}
+
+.flowBack {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-muted-light);
+  font-size: 0.84rem;
+  font-weight: 700;
+  transition: color 160ms ease, transform 160ms ease;
+}
+
+.flowBack:hover { color: var(--ink-light); transform: translateX(-2px); }
+.flowBack:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+
+/* Status views (paid, delivered, cancelled) sit in the middle of the sheet. */
+.paperCentered {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.statusPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-block: 6px 4px;
+  padding: 5px 12px;
+  border: 1px solid rgba(132, 63, 52, 0.35);
+  border-radius: 999px;
+  background: rgba(132, 63, 52, 0.07);
+  color: var(--rust);
+  font-family: var(--font-vintage-mono), Consolas, monospace;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.statusDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: statusPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes statusPulse {
+  50% { opacity: 0.3; transform: scale(0.7); }
+}
+
+.secondaryLink {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 18px;
+  border: 1px solid rgba(109, 92, 75, 0.5);
+  border-radius: 4px;
+  background: rgba(255, 248, 235, 0.42);
+  color: var(--ink);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.secondaryLink:hover { border-color: var(--rust); color: var(--rust); }
+
+@media (prefers-reduced-motion: reduce) {
+  .statusDot { animation: none; }
+}
+
+/* Status sheets: step trail at the top, the status itself centred below it. */
+.paperCentered { justify-content: flex-start; }
+.paperCentered > .steps + * { margin-block: auto; }

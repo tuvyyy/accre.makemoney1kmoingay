@@ -1,9 +1,7 @@
-import { ArrowUpRight } from "lucide-react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CheckoutForm } from "@/components/shop/CheckoutForm";
+import { CheckoutHelpLine } from "@/components/shop/CheckoutHelpLine";
+import { CheckoutView } from "@/components/shop/CheckoutView";
 import { MaintenanceBanner } from "@/components/shop/MaintenanceBanner";
-import { OrderSummary } from "@/components/shop/OrderSummary";
 import { supportZaloHref } from "@/components/shop/ShopContactFooter";
 import { getCustomerSession } from "@/lib/auth/session";
 import { getPaymentSettings, getProductBySlug, getSettings } from "@/lib/db";
@@ -40,22 +38,12 @@ export default async function CheckoutPage({
       <VintageFrame />
       <div className={styles.viewport}>
       <MaintenanceBanner settings={settings} />
-      <section className={styles.layout}>
-        <OrderSummary product={product} />
-        <CheckoutForm
-          customer={customer ? { name: customer.name, email: customer.email } : null}
-          disabledReason={disabledReason}
-          product={product}
-        />
-      </section>
-      <p className={styles.postscript}>
-        <b>P.S.</b>
-        Cần giúp đỡ?
-        <span className={styles.postscriptLinks}>
-          <a className={styles.postscriptLink} href={supportZaloHref(support)} rel="noopener noreferrer" target="_blank">Nhắn Zalo Admin <ArrowUpRight aria-hidden="true" size={13} /></a>
-          <Link className={styles.postscriptLink} href="/#lookup">Tra cứu đơn hàng</Link>
-        </span>
-      </p>
+      <CheckoutView
+        customer={customer ? { name: customer.name, email: customer.email } : null}
+        disabledReason={disabledReason}
+        product={product}
+      />
+      <CheckoutHelpLine zaloHref={supportZaloHref(support)} />
       </div>
     </div>
   );

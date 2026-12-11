@@ -7,15 +7,24 @@ import { formatCurrency } from "@/lib/utils";
 import type { Product } from "@/types";
 import styles from "@/components/shop/checkout.module.css";
 
-export function OrderSummary({ product }: { product: Product }) {
-  const originalPrice = product.compare_at_price && product.compare_at_price > product.sell_price
-    ? product.compare_at_price
-    : 0;
-  const artwork = resolveProductArtwork(product);
-  const handling = product.stock_status === "CONTACT"
-    ? "Admin xử lý"
-    : product.fulfillment_type === "API" ? "Tự động" : "Shop xử lý";
-  const description = product.description?.trim();
+export type OrderSheetProps = {
+  name: string;
+  /** Used only to pick the stamp artwork. */
+  artwork: Pick<Product, "name" | "category" | "image_url">;
+  handling: string;
+  warranty?: string | null;
+  description?: string | null;
+  total: number;
+  wasPrice?: number | null;
+  /** Extra line above the total, e.g. a voucher discount. */
+  adjustment?: { label: string; value: string } | null;
+  orderCode?: string | null;
+};
+
+/** The stamped envelope on the left of checkout and payment. */
+export function OrderSheet({ name, artwork, handling, warranty, description, total, wasPrice, adjustment, orderCode }: OrderSheetProps) {
+  const art = resolveProductArtwork(artwork);
+  const details = description?.trim();
 
   return (
     <aside className={styles.receipt}>
@@ -23,7 +32,7 @@ export function OrderSummary({ product }: { product: Product }) {
         <div className={styles.receiptHeader}>
           <div className={styles.postage} aria-hidden="true">
             <span className={styles.postageInner}>
-              <img alt="" className={styles.postageArt} src={artwork.src} />
+              <img alt="" className={styles.postageArt} src={art.src} />
             </span>
           </div>
           <span className={styles.postmark} aria-hidden="true">
@@ -32,29 +41,50 @@ export function OrderSummary({ product }: { product: Product }) {
             <span>{handling}</span>
           </span>
           <div className={styles.receiptHeading}>
-            <h2 className={styles.receiptTitle} title={product.name}>{product.name}</h2>
-            {product.warranty_policy ? <p className={styles.receiptMeta}>{product.warranty_policy}</p> : null}
+            {orderCode ? <p className={styles.receiptCode}>Đơn {orderCode}</p> : null}
+            <h2 className={styles.receiptTitle} title={name}>{name}</h2>
+            {warranty ? <p className={styles.receiptMeta}>{warranty}</p> : null}
           </div>
         </div>
 
         <section aria-label="Chi tiết gói" className={styles.receiptDescription}>
           <p className={styles.noteTitle}>Chi tiết gói</p>
           <div className={styles.noteBody}>
-            <FormattedProductDescription fallback="Thông tin gói sẽ được shop xác nhận khi xử lý đơn." value={description ? structureProductNote(description) : null} />
+            <FormattedProductDescription fallback="Thông tin gói sẽ được shop xác nhận khi xử lý đơn." value={details ? structureProductNote(details) : null} />
           </div>
         </section>
 
         <div className={styles.perforation} aria-hidden="true" />
 
+        {adjustment ? (
+          <p className={styles.receiptAdjustment}><span>{adjustment.label}</span><b>{adjustment.value}</b></p>
+        ) : null}
         <div className={styles.receiptTotal}>
           <span className={styles.totalLabel}>Thanh toán</span>
           <span className={styles.receiptPrices}>
-            {originalPrice ? <s className={styles.receiptWas}>{formatCurrency(originalPrice)}</s> : null}
-            <span className={styles.receiptPrice}>{formatCurrency(product.sell_price)}</span>
+            {wasPrice ? <s className={styles.receiptWas}>{formatCurrency(wasPrice)}</s> : null}
+            <span className={styles.receiptPrice}>{formatCurrency(total)}</span>
           </span>
         </div>
       </div>
     </aside>
+  );
+}
+
+export function OrderSummary({ product }: { product: Product }) {
+  const originalPrice = product.compare_at_price && product.compare_at_price > product.sell_price
+    ? product.compare_at_price
+    : 0;
+  return (
+    <OrderSheet
+      artwork={product}
+      description={product.description}
+      handling={product.stock_status === "CONTACT" ? "Admin xử lý" : product.fulfillment_type === "API" ? "Tự động" : "Shop xử lý"}
+      name={product.name}
+      total={product.sell_price}
+      warranty={product.warranty_policy}
+      wasPrice={originalPrice || null}
+    />
   );
 }
 
