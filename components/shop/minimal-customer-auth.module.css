@@ -153,6 +153,9 @@
 .fieldFeedback[data-status="duplicate"], .fieldFeedback[data-status="invalid"], .fieldFeedback[data-status="error"], .availabilityError { color: var(--danger); }
 .availabilityError, .notice { font-size: 13px; line-height: 1.8; }
 .notice { color: var(--muted); overflow-wrap: anywhere; }
+.codeNotice { text-align: center; }
+.codeNotice strong { color: var(--paper-ink); font-weight: 600; }
+.form[data-register-stage="verify"] .label { text-align: center; }
 .switch { color: var(--muted); font-size: 13px; line-height: 1.7; }
 .codeActions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px; }
 .textButton { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; color: var(--gold); font: 500 13px/1.5 var(--auth-body); }

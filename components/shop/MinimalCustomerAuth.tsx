@@ -272,10 +272,9 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
   }
 
   const activeStep = stage === "contact" ? 0 : stage === "password" ? 1 : 2;
-  const title = success ? "Đăng ký thành công" : pending ? "Xác thực email" : register
-    ? stage === "password" ? "Đặt mật khẩu" : "Tạo tài khoản"
+  const title = success ? "Đăng ký thành công" : pending ? "Xác thực đăng ký" : register
+    ? stage === "password" ? "Tạo mật khẩu" : "Tạo tài khoản"
     : "Đăng nhập";
-  const description = pending ? `Mã xác thực đã gửi đến ${draft.email}` : "";
   const totalSteps = otpPortal ? 3 : 2;
   const requiredMark = <span className={styles.required} aria-hidden="true">{"\u00a0*"}</span>;
 
@@ -284,7 +283,6 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
       <div className={styles.flow} data-stage={register ? stage : "login"}>
         <CardTopline title={register ? title : "Đăng nhập AccRe"} />
         <h1 className={styles.srOnly}>{title}</h1>
-        {register && pending && <p className={styles.description}>{description}</p>}
         {register && (
           <ol className={styles.steps} aria-label="Tiến trình đăng ký"
             style={{ "--step-progress": success ? 1 : Math.min(activeStep, totalSteps - 1) / (totalSteps - 1) } as React.CSSProperties}>
@@ -386,7 +384,9 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
                 </>
               )}
             </fieldset>
-            {pending && <p role="status" className={styles.notice}>{notice}</p>}
+            {pending && <p role="status" className={`${styles.notice} ${styles.codeNotice}`}>
+              Mã đã gửi đến <strong>{draft.email.trim()}</strong>. {notice}
+            </p>}
             {emailPreview && register && stage === "password" && <p className={styles.notice}>Bản thử: mã gửi vào hộp thư giả.</p>}
             {register && stage === "contact" && availability.failed && <p role="alert" className={styles.availabilityError}>
               Chưa kiểm tra được thông tin. <button type="button" className={styles.link} onClick={() => { void availability.check(); }}>Thử lại</button>
