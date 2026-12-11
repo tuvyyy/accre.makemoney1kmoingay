@@ -65,12 +65,23 @@ export async function POST(request: Request) {
       entityType: issued.customerId ? "CUSTOMER" : null,
       entityId: issued.customerId,
     });
+    if (issued.skipped) {
+      const message = {
+        NO_CUSTOMER: email
+          ? "Email này chưa có tài khoản acc re. Kiểm tra lại email hoặc đăng ký tài khoản mới."
+          : "SĐT này chưa có tài khoản acc re. Kiểm tra lại hoặc đăng ký tài khoản mới.",
+        NO_USABLE_EMAIL: "Tài khoản này chưa liên kết email nên không gửi được mã. Vui lòng liên hệ shop để được hỗ trợ.",
+        INACTIVE: "Tài khoản này đang bị khoá. Vui lòng liên hệ shop để được hỗ trợ.",
+        REJECTED: "Tài khoản này không được duyệt. Vui lòng liên hệ shop để được hỗ trợ.",
+      }[issued.skipped];
+      return NextResponse.json({ ok: false, message }, { status: 404, headers: portalHeaders });
+    }
     const response = NextResponse.json(
       {
         ok: true,
         expiresIn: PASSWORD_RESET_TTL_SECONDS,
         retryAfter: 60,
-        message: "Nếu tài khoản tồn tại và đã có email, mã xác thực 6 số đã được gửi tới email của bạn. Kiểm tra cả thư rác nếu chưa thấy. Tài khoản chưa có email thì liên hệ shop để được hỗ trợ.",
+        message: "Đã gửi mã xác thực 6 số tới email của tài khoản. Kiểm tra cả thư rác nếu chưa thấy.",
       },
       { headers: portalHeaders },
     );

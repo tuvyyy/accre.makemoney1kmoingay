@@ -476,7 +476,7 @@ function ForgotPasswordForm({
   async function requestCode() {
     const result = await post("/api/auth/forgot-password", { identifier: identifier.trim() });
     setRetryAfter(result.retryAfter || 60);
-    setNotice(result.message || "Nếu tài khoản tồn tại và đã có email, mã xác thực 6 số đã được gửi. Kiểm tra cả thư rác.");
+    setNotice(result.message || "Đã gửi mã xác thực 6 số tới email của tài khoản. Kiểm tra cả thư rác.");
     setStage("reset");
   }
 

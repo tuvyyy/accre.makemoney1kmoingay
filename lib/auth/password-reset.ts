@@ -52,20 +52,24 @@ async function findCustomerForReset(identifier: string): Promise<ResetCustomerRo
   return row ?? null;
 }
 
+export type PasswordResetSkipReason = "NO_CUSTOMER" | "NO_USABLE_EMAIL" | "INACTIVE" | "REJECTED";
+
 export async function issuePasswordResetEmail(identifier: string, previousToken: string): Promise<{
   token: string | null;
   customerId: string | null;
+  skipped?: PasswordResetSkipReason;
 }> {
   const customer = await findCustomerForReset(identifier);
   const email = customer ? usableCustomerEmail(customer.email) : null;
-  // Anti-enumeration: silently skip non-existent, unemailed/placeholder, inactive, or rejected accounts.
+  // Skipped accounts are reported back so the form can tell the customer why no code was sent.
   if (!customer || !email || !customer.is_active || customer.approval_status === "REJECTED") {
-    // Server-only log so admins can see why no email went out; the client still gets the generic reply.
+    const skipped: PasswordResetSkipReason = !customer ? "NO_CUSTOMER" : !email ? "NO_USABLE_EMAIL"
+      : !customer.is_active ? "INACTIVE" : "REJECTED";
     console.warn("Password reset email skipped", {
-      reason: !customer ? "NO_CUSTOMER" : !email ? "NO_USABLE_EMAIL" : !customer.is_active ? "INACTIVE" : "REJECTED",
+      reason: skipped,
       lookup: normalizeRegistrationEmail(identifier) ? "EMAIL" : "PHONE",
     });
-    return { token: null, customerId: null };
+    return { token: null, customerId: null, skipped };
   }
   const token = randomToken();
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
