@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowRight } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { rememberEnvelopeOrigin } from "@/lib/envelope-origin";
 import styles from "@/components/products/envelope-product-card.module.css";
 
@@ -27,6 +27,8 @@ type EnvelopeProductCardProps = {
   compactOnMobile?: boolean;
   product: EnvelopeProduct;
   onOpen?: () => void;
+  /** Renders the "Mua ngay" control (e.g. a checkout link); without it the button opens the letter like the card. */
+  renderBuy?: (buy: { children: ReactNode; className: string }) => ReactNode;
 };
 
 function formatPrice(price: EnvelopeProduct["price"]) {
@@ -185,6 +187,7 @@ export function EnvelopeProductCard({
   compactOnMobile = false,
   product,
   onOpen,
+  renderBuy,
 }: EnvelopeProductCardProps) {
   const heading = getProductHeading(product);
   const [opening, setOpening] = useState(false);
@@ -249,7 +252,17 @@ export function EnvelopeProductCard({
         </p>
         <div className={styles.actionRail}>
           <strong className={styles.price}>{formatPrice(product.price)}</strong>
-          {!unavailable && (
+          {!unavailable && (renderBuy ? (
+            renderBuy({
+              className: styles.actionButton,
+              children: (
+                <>
+                  <span>Mua ngay</span>
+                  <ArrowRight aria-hidden="true" />
+                </>
+              ),
+            })
+          ) : (
             <button
               aria-label={`Xem và mua ${product.name}`}
               className={styles.actionButton}
@@ -259,7 +272,7 @@ export function EnvelopeProductCard({
               <span>Mua ngay</span>
               <ArrowRight aria-hidden="true" />
             </button>
-          )}
+          ))}
         </div>
       </div>
 

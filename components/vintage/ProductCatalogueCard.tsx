@@ -5,6 +5,7 @@ import {
   type EnvelopeProduct,
 } from "@/components/products/EnvelopeProductCard";
 import { resolveProductArtwork } from "@/components/shop/ProductArtwork";
+import { ProductPurchaseButton } from "@/components/shop/ProductPurchaseButton";
 import { displayWarrantyPolicy } from "@/lib/warranty";
 import { soldLabel, stockLabel } from "@/lib/product-stats";
 import type { Product } from "@/types";
@@ -79,6 +80,16 @@ export function ProductCatalogueCard({
       compactOnMobile
       attention={attention}
       onOpen={() => onView(product)}
+      renderBuy={({ children, className }) => (
+        <ProductPurchaseButton
+          checkoutInputMode={product.checkout_input_mode}
+          className={className}
+          productSlug={product.slug}
+          source="catalogue_card"
+        >
+          {children}
+        </ProductPurchaseButton>
+      )}
       product={{
         id: product.id,
         name: product.name,
