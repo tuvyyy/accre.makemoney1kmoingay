@@ -39,7 +39,7 @@ const artworkRules: Array<{ pattern: RegExp; src: string; label: string }> = [
   { pattern: /\bfigma\b/i, src: "/catalog/figma.svg", label: "Figma" },
   { pattern: /\bnotion\b/i, src: "/catalog/notion.svg", label: "Notion" },
   { pattern: /\bperplexity\b/i, src: "/catalog/perplexity.svg", label: "Perplexity" },
-  { pattern: /\b(google drive|drive 2tb|drive 5tb)\b/i, src: "/catalog/google-drive.svg", label: "Google Drive" },
+  { pattern: /\b(google drive|gg drive|drive \d+tb)\b/i, src: "/catalog/google-drive.svg", label: "Google Drive" },
   { pattern: /\bgoogle cloud\b/i, src: "/catalog/google-cloud.svg", label: "Google Cloud" },
   { pattern: /\bgoogle\b/i, src: "/catalog/google-cloud.svg", label: "Google" },
   { pattern: /\b(kiro|aws|amazon web services)\b/i, src: "/catalog/aws.svg", label: "Amazon Web Services" },
