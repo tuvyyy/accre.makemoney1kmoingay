@@ -18,10 +18,7 @@ export function VintageAccountShell({ children, active, name, email }: {
         <header className={styles.header}>
           <Link aria-label="Trang chủ acc re" href="/" className={brandStyles.brand}>
             <span className={brandStyles.logo}><Image alt="" aria-hidden="true" src="/brand/acc-re-logo.png" width={64} height={64} priority /></span>
-            <span className={brandStyles.brandCopy}>
-              <span className={brandStyles.mark}>acc re<span>.</span></span>
-              <span className={brandStyles.descriptor}>Digital merchant archive</span>
-            </span>
+            <span className={brandStyles.mark}>acc re<span>.</span></span>
           </Link>
           <CustomerLogoutButton className={styles.logout} />
         </header>

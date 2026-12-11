@@ -6,6 +6,7 @@ import {
 } from "@/components/products/EnvelopeProductCard";
 import { resolveProductArtwork } from "@/components/shop/ProductArtwork";
 import { displayWarrantyPolicy } from "@/lib/warranty";
+import { soldLabel, stockLabel } from "@/lib/product-stats";
 import type { Product } from "@/types";
 
 export type VintageProductPresentation = Product & {
@@ -18,12 +19,6 @@ export type VintageProductPresentation = Product & {
 };
 
 function getDeliveryLabel(product: Product) {
-  if (
-    product.stock_status === "OUT_OF_STOCK" ||
-    product.stock_status === "DISABLED"
-  ) {
-    return "Hết hàng";
-  }
   if (product.stock_status === "CONTACT") return "Admin giao";
   return product.fulfillment_type === "API" ? "Giao tự động" : "Shop giao";
 }
@@ -48,7 +43,7 @@ function getDurationLabel(product: VintageProductPresentation) {
   return `${amount} năm`;
 }
 
-function getEnvelopeStatus(product: Product): EnvelopeProduct["status"] {
+export function getEnvelopeStatus(product: Product): EnvelopeProduct["status"] {
   if (
     product.stock_status === "OUT_OF_STOCK" ||
     product.stock_status === "DISABLED"
@@ -97,6 +92,8 @@ export function ProductCatalogueCard({
         delivery: getDeliveryLabel(product),
         featured: Boolean(product.is_featured),
         tag: getCategoryTag(product.displayCategory),
+        sold: soldLabel(product.sold_count),
+        stock: stockLabel(product),
       }}
     />
   );

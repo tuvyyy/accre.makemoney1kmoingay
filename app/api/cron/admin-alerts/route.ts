@@ -3,6 +3,7 @@ import { requireCronSecret } from "@/lib/api-auth";
 import { runAdminAlertCycle } from "@/lib/services/admin-alert-service";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 async function run(request: Request) {
   const authError = requireCronSecret(request);

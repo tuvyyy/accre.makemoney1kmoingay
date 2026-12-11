@@ -4,6 +4,7 @@ import { reconcilePendingTelegramPayOSPayments } from "@/lib/payments/payos-serv
 import { reconcileAndDispatchPayOSPayment } from "@/lib/services/payment-reconciliation-service";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export async function POST(request: Request) {
   const authError = requireCronSecret(request);

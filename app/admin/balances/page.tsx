@@ -37,12 +37,6 @@ function walletBalance(balance: ProviderBalance) {
   return `${amount} ${balance.currency ?? ""}`.trim();
 }
 
-function unavailableWallet(balance: ProviderBalance) {
-  return balance.code === "BLACKHATWORLD" && balance.status === "OK" && balance.vndAmount === undefined
-    ? "Ví VND: API kho chưa cung cấp"
-    : null;
-}
-
 function statusMeta(status: ProviderBalance["status"]) {
   if (status === "OK") {
     return {
@@ -122,7 +116,6 @@ export default async function AdminBalancesPage() {
                           <div>
                             <div>{formatBalance(balance)}</div>
                             {walletBalance(balance) ? <div className="mt-1 text-xs font-medium text-slate-500">Ví khách hàng: {walletBalance(balance)}</div> : null}
-                            {unavailableWallet(balance) ? <div className="mt-1 text-xs font-semibold text-amber-700">{unavailableWallet(balance)}</div> : null}
                           </div>
                         ) : "—"}
                       </td>

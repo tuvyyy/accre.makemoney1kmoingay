@@ -1186,6 +1186,7 @@ body.customer-scroll-locked {
 }
 
 .vintage-scroll-top--hidden {
+  visibility: hidden;
   transform: translateY(12px);
   opacity: 0;
   pointer-events: none;
@@ -1816,5 +1817,15 @@ body.customer-scroll-locked {
     animation-duration: 1ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
+  }
+}
+
+/* Narrow phones: the corner ornaments shrink (see vintage-frame.module.css), so the window can widen */
+@media (max-width: 400px) {
+  .vintage-root {
+    --window-top: 9px;
+    --window-right: 8px;
+    --window-bottom: 12px;
+    --window-left: 8px;
   }
 }

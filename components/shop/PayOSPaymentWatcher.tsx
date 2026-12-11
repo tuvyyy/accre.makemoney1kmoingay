@@ -9,9 +9,10 @@ import { preauthCsrfHeader } from "@/lib/client/csrf";
 type PayOSPaymentWatcherProps = {
   orderCode: string;
   appearance?: "dark" | "paper";
+  accessToken?: string | null;
 };
 
-export function PayOSPaymentWatcher({ orderCode, appearance = "dark" }: PayOSPaymentWatcherProps) {
+export function PayOSPaymentWatcher({ orderCode, appearance = "dark", accessToken }: PayOSPaymentWatcherProps) {
   const router = useRouter();
   const [checking, setChecking] = useState(false);
   const [paid, setPaid] = useState(false);
@@ -26,9 +27,12 @@ export function PayOSPaymentWatcher({ orderCode, appearance = "dark" }: PayOSPay
       running = true;
       setChecking(true);
       try {
+        const csrfHeaders = await preauthCsrfHeader();
         const response = await fetch(`/api/orders/${encodeURIComponent(orderCode)}/payos/reconcile`, {
           method: "POST",
-          headers: await preauthCsrfHeader(),
+          headers: accessToken
+            ? { ...csrfHeaders, "x-order-access-token": accessToken }
+            : csrfHeaders,
           cache: "no-store",
         });
         const payload = await response.json().catch(() => ({}));
@@ -56,7 +60,7 @@ export function PayOSPaymentWatcher({ orderCode, appearance = "dark" }: PayOSPay
       stopped = true;
       window.clearInterval(timer);
     };
-  }, [orderCode, router]);
+  }, [accessToken, orderCode, router]);
 
   return (
     <div

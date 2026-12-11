@@ -210,20 +210,6 @@ async function checkBalance({
   }
 }
 
-function buyerBalanceEndpoint(baseUrl: string, key: string) {
-  const endpoint = new URL(joinUrl(baseUrl, "/api/telegram-buyer/balance"));
-  endpoint.searchParams.set("key", key);
-
-  return endpoint.toString();
-}
-
-function maskedBuyerBalanceEndpoint(baseUrl: string) {
-  const endpoint = new URL(joinUrl(baseUrl, "/api/telegram-buyer/balance"));
-  endpoint.searchParams.set("key", "***");
-
-  return endpoint.toString();
-}
-
 function buyerV2BalanceEndpoint(baseUrl: string, key: string) {
   const endpoint = new URL(joinUrl(baseUrl, "/api/v2/telegram-buyer/balance"));
   endpoint.searchParams.set("key", key);
@@ -235,18 +221,6 @@ function maskedBuyerV2BalanceEndpoint(baseUrl: string) {
   const endpoint = new URL(joinUrl(baseUrl, "/api/v2/telegram-buyer/balance"));
   endpoint.searchParams.set("key", "***");
 
-  return endpoint.toString();
-}
-
-function viotpBalanceEndpoint(baseUrl: string, token: string) {
-  const endpoint = new URL(joinUrl(baseUrl, "/users/balance"));
-  endpoint.searchParams.set("token", token);
-  return endpoint.toString();
-}
-
-function maskedViotpBalanceEndpoint(baseUrl: string) {
-  const endpoint = new URL(joinUrl(baseUrl, "/users/balance"));
-  endpoint.searchParams.set("token", "***");
   return endpoint.toString();
 }
 
@@ -278,14 +252,7 @@ async function fetchProviderBalances(): Promise<ProviderBalance[]> {
     }
   }
 
-  return balances.map((balance) => {
-    if (balance.code !== "BLACKHATWORLD" || balance.status !== "OK") return balance;
-    if (balance.vndAmount !== undefined) return { ...balance, message: "Đã lấy số dư VND từ provider" };
-    return {
-      ...balance,
-      message: "API hiện chỉ trả ví khách hàng USDT; không trả số dư VND đang thấy trong Telegram bot",
-    };
-  });
+  return balances;
 }
 
 async function fetchSingleProviderBalance(code: string): Promise<ProviderBalance> {
@@ -301,14 +268,7 @@ async function fetchSingleProviderBalance(code: string): Promise<ProviderBalance
       }
     }
     case "SUNNYCAPCUT": return checkBalance({ code, displayEndpoint: maskedBuyerV2BalanceEndpoint(env.sunnycapcutApiBaseUrl), endpoint: env.sunnycapcutApiKey ? buyerV2BalanceEndpoint(env.sunnycapcutApiBaseUrl, env.sunnycapcutApiKey) : joinUrl(env.sunnycapcutApiBaseUrl, "/api/v2/telegram-buyer/balance"), missingMessage: env.sunnycapcutApiKey ? undefined : "Thiếu SUNNYCAPCUT_API_KEY", name: "Sunnycapcut" });
-    case "SUMISTORE": return checkBalance({ code, endpoint: joinUrl(env.sumistoreApiBaseUrl, "/api/tele-balance"), init: env.sumistoreApiId ? { headers: { "X-Tele-API-ID": env.sumistoreApiId } } : undefined, missingMessage: env.sumistoreApiId ? undefined : "Thiếu SUMISTORE_API_ID", name: "Sumistore" });
-    case "HATDE": return checkBalance({ code, endpoint: joinUrl(env.hatdeApiBaseUrl, "/balance"), init: env.hatdeApiKey ? { headers: { "X-API-Key": env.hatdeApiKey } } : undefined, missingMessage: env.hatdeApiKey ? undefined : "Thiếu HATDE_API_KEY", name: "HatDeShop" });
     case "CANBOSO": return checkBalance({ code, displayEndpoint: maskedBuyerV2BalanceEndpoint(env.canbosoApiBaseUrl), endpoint: env.canbosoApiKey ? buyerV2BalanceEndpoint(env.canbosoApiBaseUrl, env.canbosoApiKey) : joinUrl(env.canbosoApiBaseUrl, "/api/v2/telegram-buyer/balance"), missingMessage: env.canbosoApiKey ? undefined : "Thiếu CANBOSO_API_KEY", name: "Bảo Thắng" });
-    case "GPT_GIA_RE": return checkBalance({ code, endpoint: joinUrl(env.gptGiaReApiBaseUrl, "/account/balance"), init: env.gptGiaReApiKey ? { headers: { "X-API-Key": env.gptGiaReApiKey } } : undefined, missingMessage: env.gptGiaReApiEnabled && env.gptGiaReApiKey ? undefined : "Thiếu GPT_GIA_RE_API_KEY hoặc kho đang tắt", name: "GPT Giá Rẻ" });
-    case "HIT_MEOW": return checkBalance({ code, displayEndpoint: maskedBuyerV2BalanceEndpoint(env.hitMeowApiBaseUrl), endpoint: env.hitMeowApiKey ? buyerV2BalanceEndpoint(env.hitMeowApiBaseUrl, env.hitMeowApiKey) : joinUrl(env.hitMeowApiBaseUrl, "/api/v2/telegram-buyer/balance"), missingMessage: env.hitMeowApiEnabled && env.hitMeowApiKey ? undefined : "Thiếu HIT_MEOW_API_KEY hoặc kho đang tắt", name: "Hit Meow" });
-    case "LEHAI_PREMIUM": return checkBalance({ code, endpoint: joinUrl(env.lehaiPremiumApiBaseUrl, "/api/telegram-buyer/balance"), init: env.lehaiPremiumApiKey ? { headers: { "X-API-Key": env.lehaiPremiumApiKey } } : undefined, missingMessage: env.lehaiPremiumApiEnabled && env.lehaiPremiumApiKey ? undefined : "Thiếu LEHAI_PREMIUM_API_KEY hoặc kho đang tắt", name: "LeHaiPremium" });
-    case "VIOTP": return checkBalance({ code, displayEndpoint: maskedViotpBalanceEndpoint(env.viotpApiBaseUrl), endpoint: env.viotpApiToken ? viotpBalanceEndpoint(env.viotpApiBaseUrl, env.viotpApiToken) : joinUrl(env.viotpApiBaseUrl, "/users/balance"), missingMessage: env.viotpApiEnabled && env.viotpApiToken ? undefined : "Thiếu VIOTP_API_TOKEN hoặc dịch vụ đang tắt", name: "VIOTP - SIM Việt Nam" });
-    case "BLACKHATWORLD": return checkBalance({ code, displayEndpoint: maskedBuyerBalanceEndpoint(env.buyerApiUrl), endpoint: env.buyerApiKey ? buyerBalanceEndpoint(env.buyerApiUrl, env.buyerApiKey) : joinUrl(env.buyerApiUrl, "/api/telegram-buyer/balance"), missingMessage: env.buyerApiEnabled && env.buyerApiKey ? undefined : "Thiếu BUYER_API_KEY hoặc BUYER_API_ENABLED đang tắt", name: "BlackHatWorld" });
     default: return { code, endpoint: "", message: "Kho không hỗ trợ truy vấn số dư", name: code, status: "SKIPPED" };
   }
 }
@@ -338,11 +298,8 @@ export async function getProviderBalance(code: string, options: { forceRefresh?:
   const request = fetchSingleProviderBalance(normalized)
     .then(async (value) => {
       await persistSingleBalance(value);
-      const normalizedValue = value.code === "BLACKHATWORLD" && value.status === "OK"
-        ? { ...value, message: value.vndAmount !== undefined ? "Đã lấy số dư VND từ provider" : "API chưa trả số dư VND" }
-        : value;
-      singleBalanceCache.set(normalized, { expiresAt: Date.now() + BALANCE_CACHE_TTL_MS, value: normalizedValue });
-      return normalizedValue;
+      singleBalanceCache.set(normalized, { expiresAt: Date.now() + BALANCE_CACHE_TTL_MS, value });
+      return value;
     })
     .finally(() => singleBalanceRequests.delete(normalized));
   singleBalanceRequests.set(normalized, request);

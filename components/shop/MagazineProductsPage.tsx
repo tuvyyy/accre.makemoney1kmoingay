@@ -1,31 +1,29 @@
 "use client";
 
 import {
-  ArrowRight,
   ArrowUp,
   ChevronLeft,
   ChevronRight,
-  MessageCircle,
-  PackageSearch,
   Search,
   X,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
-import Link from "next/link";
 import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
-  useTransition,
-  type FormEvent,
   type ReactNode,
 } from "react";
 import dynamic from "next/dynamic";
 import { useLiveProducts } from "@/components/shop/useLiveProducts";
-import { InlineLoader } from "@/components/loading/InlineLoader";
+import { SortDropdown } from "@/components/shop/SortDropdown";
+import { StoreFooter } from "@/components/shop/storefront/StoreFooter";
+import { BestSellerRail, pickBestSellers } from "@/components/shop/storefront/BestSellerRail";
+import { CatalogueHeading } from "@/components/shop/storefront/CatalogueHeading";
+import { EmptyEnvelope } from "@/components/shop/storefront/EmptyEnvelope";
 import { ProductGridSkeleton } from "@/components/loading/ProductSkeleton";
-import { ProductCatalogueCard, type VintageProductPresentation } from "@/components/vintage/ProductCatalogueCard";
+import { getEnvelopeStatus, ProductCatalogueCard, type VintageProductPresentation } from "@/components/vintage/ProductCatalogueCard";
 import { VintageHeader, type HeaderCustomer } from "@/components/vintage/VintageHeader";
 import { VintageShell } from "@/components/vintage/VintageShell";
 import { getShortDescription } from "@/lib/utils";
@@ -40,6 +38,12 @@ const ProductDetailDrawer = dynamic(
 
 const DEFAULT_CATEGORY = "Tất cả";
 const PAGE_SIZE = 12;
+const SORT_OPTIONS = [
+  { value: "best_selling", label: "Bán chạy" },
+  { value: "price_asc", label: "Giá thấp" },
+  { value: "price_desc", label: "Giá cao" },
+] as const;
+type ProductSort = (typeof SORT_OPTIONS)[number]["value"];
 const FALLBACK_CATEGORIES = [
   DEFAULT_CATEGORY,
   "AI",
@@ -88,7 +92,7 @@ function getProductHue(product: Product) {
   return "#6d5c4b";
 }
 
-function toDisplayProduct(product: Product): VintageProductPresentation {
+export function toDisplayProduct(product: Product): VintageProductPresentation {
   const displayCategory = inferCategory(product);
   const providerName = product.provider?.name ?? product.provider_product?.provider?.name;
   const originalPrice =
@@ -122,30 +126,37 @@ function toDisplayProduct(product: Product): VintageProductPresentation {
 export function MagazineProductsPage({
   banner,
   customer,
+  initialCategory,
   initialProductSlug,
   products,
+  refreshProducts = true,
   support,
 }: {
   banner?: ReactNode;
   customer: HeaderCustomer | null;
+  initialCategory?: string;
   initialProductSlug?: string;
   products: Product[];
+  refreshProducts?: boolean;
   support: PaymentSettings;
 }) {
-  const { products: liveProducts, status: liveStatus } = useLiveProducts(products);
-  const router = useRouter();
-  const [isLookingUp, startLookup] = useTransition();
+  const { products: liveProducts, status: liveStatus } = useLiveProducts(products, refreshProducts);
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState(DEFAULT_CATEGORY);
-  const [orderCode, setOrderCode] = useState("");
+  // Category links from the home page arrive as /products?category=...; unknown names fall back to all.
+  const [category, setCategory] = useState(() =>
+    initialCategory && products.some((product) => toDisplayProduct(product).displayCategory === initialCategory)
+      ? initialCategory
+      : DEFAULT_CATEGORY,
+  );
   const [showScrollTop, setShowScrollTop] = useState(false);
+  const footerRef = useRef<HTMLElement>(null);
   const [selectedProduct, setSelectedProduct] = useState<VintageProductPresentation | null>(() => {
     const initialProduct = initialProductSlug
       ? products.find((product) => product.slug === initialProductSlug)
       : null;
     return initialProduct ? toDisplayProduct(initialProduct) : null;
   });
-  const [sort, setSort] = useState("default");
+  const [sort, setSort] = useState<ProductSort>("best_selling");
   const closeProductDetail = useCallback(() => {
     setSelectedProduct(null);
     const url = new URL(window.location.href);
@@ -187,14 +198,14 @@ export function MagazineProductsPage({
       return matchesCategory && matchesQuery;
     });
 
-    if (sort === "price_asc") return [...filtered].sort((a, b) => a.sell_price - b.sell_price);
-    if (sort === "price_desc") return [...filtered].sort((a, b) => b.sell_price - a.sell_price);
-    if (sort === "newest") {
-      return [...filtered].sort((a, b) =>
-        (b.created_at ?? "").localeCompare(a.created_at ?? ""),
-      );
-    }
-    return [...filtered].sort((a, b) => Number(b.is_featured) - Number(a.is_featured));
+    return filtered.sort((a, b) => {
+      const availabilityOrder = Number(getEnvelopeStatus(a) === "unavailable") -
+        Number(getEnvelopeStatus(b) === "unavailable");
+      if (availabilityOrder !== 0) return availabilityOrder;
+      if (sort === "price_asc") return a.sell_price - b.sell_price;
+      if (sort === "price_desc") return b.sell_price - a.sell_price;
+      return (b.sold_count ?? 0) - (a.sold_count ?? 0) || Number(b.is_featured) - Number(a.is_featured);
+    });
   }, [category, displayProducts, query, sort]);
 
   const resultKey = `${category}|${query.trim().toLocaleLowerCase("vi")}|${sort}`;
@@ -202,6 +213,13 @@ export function MagazineProductsPage({
   const pageCount = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   const currentPage = Math.min(pageState.key === resultKey ? pageState.page : 1, pageCount);
   const visibleProducts = list.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const bestSellers = useMemo(() => pickBestSellers(displayProducts), [displayProducts]);
+  const isBrowsingAll = category === DEFAULT_CATEGORY && !query.trim() && currentPage === 1;
+  function clearFilters() {
+    setQuery("");
+    setCategory(DEFAULT_CATEGORY);
+    setPageState({ key: "", page: 1 });
+  }
   function updateQuery(value: string) {
     setQuery(value);
     setPageState({ key: "", page: 1 });
@@ -210,41 +228,38 @@ export function MagazineProductsPage({
     setPageState({ key: resultKey, page });
     document.getElementById("customer-content-scroller")?.scrollTo({ top: 0, behavior: "instant" });
   }
-  const supportHref = support.support_zalo_url || support.support_zalo_qr_image;
-  const supportPhone = support.support_zalo_phone?.trim() || "";
-  const contactHref = supportHref || (supportPhone.replace(/\D/g, "") ? `https://zalo.me/${supportPhone.replace(/\D/g, "")}` : null);
 
   useEffect(() => {
     const scroller = document.getElementById("customer-content-scroller");
-    if (!(scroller instanceof HTMLElement)) return;
+    const footer = footerRef.current;
+    if (!scroller || !footer) return;
 
     let frame = 0;
+    let footerIsNear = true;
 
-    function updateScrollState() {
-      setShowScrollTop(scroller!.scrollTop > 520);
+    const updateScrollState = () => {
+      setShowScrollTop(scroller.scrollTop > 520 && !footerIsNear);
       frame = 0;
-    }
+    };
 
     function onScroll() {
       if (!frame) frame = window.requestAnimationFrame(updateScrollState);
     }
 
-    updateScrollState();
+    const footerObserver = new IntersectionObserver(([entry]) => {
+      footerIsNear = entry.isIntersecting;
+      onScroll();
+    }, { root: scroller, rootMargin: "0px 0px 12px 0px" });
+
+    footerObserver.observe(footer);
     scroller.addEventListener("scroll", onScroll, { passive: true });
 
     return () => {
+      footerObserver.disconnect();
       scroller.removeEventListener("scroll", onScroll);
       if (frame) window.cancelAnimationFrame(frame);
     };
   }, []);
-
-  function lookupOrder(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const normalizedCode = orderCode.trim();
-    if (normalizedCode) {
-      startLookup(() => router.push(`/order/${encodeURIComponent(normalizedCode)}`));
-    }
-  }
 
   return (
     <VintageShell
@@ -270,18 +285,20 @@ export function MagazineProductsPage({
           </button>
 
           <ProductDetailDrawer
-            key={selectedProduct?.id ?? "closed-product-detail"}
+            catalogue={displayProducts}
+            key={selectedProduct ? "open-product-detail" : "closed-product-detail"}
             onClose={closeProductDetail}
+            onSelect={openProductDetail}
             product={selectedProduct}
           />
         </>
       }
     >
       {banner}
+      <CatalogueHeading count={displayProducts.length} />
 
-        <section className={catalogueStyles.catalogue} id="products" aria-labelledby="catalogue-title">
+        <section className={catalogueStyles.catalogue} id="products" aria-label="Danh sách sản phẩm">
           <div className="customerContainer">
-            <h1 className={catalogueStyles.srOnly} id="catalogue-title">Sản phẩm</h1>
             <div className={catalogueStyles.topbar} id="top">
               <div className={catalogueStyles.search}>
                 <Search aria-hidden="true" size={17} />
@@ -298,20 +315,14 @@ export function MagazineProductsPage({
                 ) : null}
               </div>
 
-              <select
-                aria-label="Sắp xếp sản phẩm"
-                className={catalogueStyles.sort}
-                onChange={(event) => {
-                  setSort(event.target.value);
+              <SortDropdown
+                onChange={(next) => {
+                  setSort(next);
                   setPageState({ key: "", page: 1 });
                 }}
+                options={SORT_OPTIONS}
                 value={sort}
-              >
-                <option value="default">Ưu tiên</option>
-                <option value="newest">Mới nhất</option>
-                <option value="price_asc">Giá tăng dần</option>
-                <option value="price_desc">Giá giảm dần</option>
-              </select>
+              />
             </div>
 
             <div className={catalogueStyles.filters}>
@@ -336,6 +347,10 @@ export function MagazineProductsPage({
                 ))}
               </div>
             </div>
+
+            {isBrowsingAll && list.length > 0 ? (
+              <BestSellerRail onView={openProductDetail} products={bestSellers} />
+            ) : null}
 
             {liveStatus === "loading" && list.length === 0 ? (
               <ProductGridSkeleton />
@@ -367,79 +382,33 @@ export function MagazineProductsPage({
                 ) : null}
               </>
             ) : (
-              <div className="vintage-empty">
-                <h3 className="vintage-section-title">
-                  {liveStatus === "loading" ? "Đang mở sổ hàng..." : "Chưa có sản phẩm phù hợp"}
-                </h3>
-                {liveStatus === "error" ? (
-                  <button
-                    className="vintage-button"
-                    onClick={() => window.location.reload()}
-                    type="button"
-                  >
-                    Tải lại danh mục
-                  </button>
-                ) : null}
-              </div>
+              <EmptyEnvelope
+                action={
+                  liveStatus === "error" ? (
+                    <button onClick={() => window.location.reload()} type="button">Tải lại danh mục</button>
+                  ) : query.trim() || category !== DEFAULT_CATEGORY ? (
+                    <button onClick={clearFilters} type="button"><X aria-hidden="true" size={15} /> Xoá bộ lọc</button>
+                  ) : null
+                }
+                note={
+                  liveStatus === "error" ? (
+                    "Chưa tải được danh mục, bạn thử tải lại nhé."
+                  ) : query.trim() ? (
+                    <>Không thấy gói nào có chữ <strong>“{query.trim()}”</strong>{category !== DEFAULT_CATEGORY ? <> trong mục <strong>{category}</strong></> : null}. Thử từ khoá ngắn hơn hoặc xoá bộ lọc.</>
+                  ) : category !== DEFAULT_CATEGORY ? (
+                    <>Mục <strong>{category}</strong> đang trống. Xem các mục khác nhé.</>
+                  ) : (
+                    "Shop đang sắp xếp lại hàng, bạn quay lại sau ít phút nhé."
+                  )
+                }
+                title={liveStatus === "loading" ? "Đang mở sổ hàng…" : "Không có thư nào khớp…"}
+              />
             )}
           </div>
         </section>
 
-        <section className={catalogueStyles.serviceBand} aria-label="Tra đơn và hỗ trợ">
-          <div className={`customerContainer ${catalogueStyles.serviceGrid}`}>
-            <div className={catalogueStyles.serviceCard} id="lookup">
-              <div className={catalogueStyles.serviceHeading}>
-                <span className={catalogueStyles.serviceIcon}><PackageSearch aria-hidden="true" size={22} /></span>
-                <div><h2>Tra đơn hàng</h2><p>Nhập mã đơn để xem tiến độ và thanh toán.</p></div>
-              </div>
-              <form aria-busy={isLookingUp} className={catalogueStyles.lookupForm} onSubmit={lookupOrder}>
-                <input
-                  aria-label="Mã đơn hàng"
-                  className={catalogueStyles.lookupInput}
-                  onChange={(event) => setOrderCode(event.target.value)}
-                  placeholder="Mã đơn DH…"
-                  required
-                  value={orderCode}
-                />
-                <button className={catalogueStyles.serviceButton} disabled={isLookingUp} type="submit">
-                  {isLookingUp ? <InlineLoader label="Đang tra cứu đơn hàng" /> : null}
-                  {isLookingUp ? "Đang tra cứu..." : "Tra cứu"}
-                  {!isLookingUp ? <ArrowRight aria-hidden="true" size={15} /> : null}
-                </button>
-              </form>
-            </div>
 
-            <div className={catalogueStyles.serviceCard} id="support">
-              <div className={catalogueStyles.serviceHeading}>
-                <span className={catalogueStyles.serviceIcon}><MessageCircle aria-hidden="true" size={22} /></span>
-                <div><h2>Hỗ trợ từ shop</h2><p>Kích hoạt, sử dụng và bảo hành tài khoản.</p></div>
-              </div>
-              <div className={catalogueStyles.contactRow}>
-                <div className={catalogueStyles.contactIdentity}>
-                  <strong>{support.support_zalo_name || "Admin hỗ trợ"}</strong>
-                  <span>{supportPhone || "Nhắn shop kèm mã đơn của bạn"}</span>
-                </div>
-                {contactHref ? (
-                  <a
-                    className={catalogueStyles.serviceButton}
-                    href={contactHref}
-                    rel="noopener noreferrer"
-                    target="_blank"
-                  >
-                    Nhắn Zalo <ArrowRight aria-hidden="true" size={15} />
-                  </a>
-                ) : (
-                  <span className={catalogueStyles.contactPending}>Đang cập nhật liên hệ</span>
-                )}
-              </div>
-            </div>
-          </div>
-        </section>
-
-      <footer className={`customerContainer ${catalogueStyles.footer}`}>
-        <Link href="/" aria-label="Trang chủ acc re">acc re.</Link>
-        <span>Tài khoản số · Hỗ trợ tận tâm</span>
-      </footer>
+      <StoreFooter ref={footerRef} support={support} />
     </VintageShell>
   );
 }

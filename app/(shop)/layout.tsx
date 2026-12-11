@@ -1,5 +1,6 @@
 import { ShopShell } from "@/components/layout/ShopShell";
 import { CustomerInitialLoader } from "@/components/loading/CustomerInitialLoader";
+import { CustomerEmailPrompt } from "@/components/shop/CustomerEmailPrompt";
 import { StorefrontActivityTracker } from "@/components/tracking/StorefrontActivityTracker";
 
 export default function ShopLayout({
@@ -12,6 +13,7 @@ export default function ShopLayout({
       {children}
       <StorefrontActivityTracker />
       <CustomerInitialLoader />
+      <CustomerEmailPrompt />
     </ShopShell>
   );
 }

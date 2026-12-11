@@ -10,6 +10,12 @@ export function normalizeRegistrationEmail(value: unknown): string | null {
     ? email : null;
 }
 
+/** A stored customer email that can actually receive mail (not empty or a placeholder). */
+export function usableCustomerEmail(value: unknown): string | null {
+  const email = normalizeRegistrationEmail(value);
+  return email && !email.endsWith(".local") && !email.endsWith(".invalid") ? email : null;
+}
+
 export function registrationEmailToken(request: Request) {
   const part = request.headers.get("cookie")?.split(";")
     .map(value => value.trim()).find(value => value.startsWith(`${REGISTRATION_EMAIL_COOKIE}=`));

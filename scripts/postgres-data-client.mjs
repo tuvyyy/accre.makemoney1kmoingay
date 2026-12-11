@@ -7,7 +7,19 @@ const TABLES = {
   shop_products: ["public", "shop_products"],
 };
 
-const SHOP_LOCAL_COLUMNS = new Set(["is_active", "show_on_web", "show_on_telegram"]);
+const SHOP_LOCAL_COLUMNS = new Set([
+  "is_active",
+  "show_on_web",
+  "show_on_telegram",
+  "name",
+  "sell_price",
+  "compare_at_price",
+  "description",
+  "warranty_policy",
+  "support_level",
+  "fulfillment_mode",
+  "checkout_input_mode",
+]);
 
 function quoted(value) {
   if (!/^[a-z_][a-z0-9_]*$/i.test(value)) throw new Error("Unsafe SQL identifier");
@@ -60,9 +72,14 @@ class Query {
         const update = updateColumns
           .map((column) => `${quoted(column)} = excluded.${quoted(column)}`)
           .join(", ");
+        const conflictClause = conflict.length
+          ? (update
+              ? `on conflict (${conflict.map(quoted).join(", ")}) do update set ${update}`
+              : `on conflict (${conflict.map(quoted).join(", ")}) do nothing`)
+          : "";
         const result = await this.sql`
           insert into ${this.sql(schema)}.${this.sql(table)} ${this.sql(rows, ...columns)}
-          ${this.sql.unsafe(conflict.length ? `on conflict (${conflict.map(quoted).join(", ")}) do update set ${update}` : "")}
+          ${this.sql.unsafe(conflictClause)}
           returning *
         `;
         return { data: this.wantSingle ? result[0] ?? null : result, error: null };
@@ -101,6 +118,34 @@ export function createDataClient(databaseUrl) {
   });
   return {
     from(table) { return new Query(sql, table); },
+    async syncShopProductsByProviderProductId(inputRows) {
+      if (!inputRows?.length) return { inserted: 0, preserved: 0 };
+      const providerProductIds = [...new Set(
+        inputRows.map((row) => row.provider_product_id).filter(Boolean),
+      )];
+      const existing = providerProductIds.length
+        ? await sql`
+            select distinct provider_product_id
+            from public.shop_products
+            where provider_product_id = any(${providerProductIds})
+          `
+        : [];
+      const existingSet = new Set(existing.map((row) => String(row.provider_product_id)));
+      const newRows = inputRows.filter((row) => !existingSet.has(String(row.provider_product_id)));
+      if (!newRows.length) {
+        return { inserted: 0, preserved: inputRows.length };
+      }
+      const { columns, rows } = prepareSyncUpsert("shop_products", newRows, "slug");
+      const inserted = await sql`
+        insert into public.shop_products ${sql(rows, ...columns)}
+        on conflict ("slug") do nothing
+        returning id
+      `;
+      return {
+        inserted: inserted.length,
+        preserved: inputRows.length - newRows.length,
+      };
+    },
     async finalizeProviderCatalog({ providerId, currentExternalIds }) {
       const externalIds = [...new Set(
         (currentExternalIds ?? []).map((value) => String(value)).filter(Boolean),
@@ -137,26 +182,17 @@ export function createDataClient(databaseUrl) {
           returning shop_product.id
         `;
 
+        // Preserve admin-curated sell_price on existing products; only backfill
+        // rows whose sell_price is missing or non-positive.
         const repricedShopProducts = await transaction`
           update public.shop_products shop_product
           set sell_price = provider_product.cost_price + ${markup},
-              compare_at_price = case
-                when shop_product.compare_at_price > provider_product.cost_price + ${markup}
-                  then shop_product.compare_at_price
-                else null
-              end,
               updated_at = now()
           from private.provider_products provider_product
           where provider_product.id = shop_product.provider_product_id
             and provider_product.provider_id = ${providerId}
             and provider_product.external_product_id = any(${externalIds})
-            and (
-              shop_product.sell_price is distinct from provider_product.cost_price + ${markup}
-              or (
-                shop_product.compare_at_price is not null
-                and shop_product.compare_at_price <= provider_product.cost_price + ${markup}
-              )
-            )
+            and (shop_product.sell_price is null or shop_product.sell_price <= 0)
           returning shop_product.id
         `;
 

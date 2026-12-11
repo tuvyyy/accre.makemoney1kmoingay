@@ -178,25 +178,37 @@ async function main() {
     throw new Error("Sunnycapcut API returned no products");
   }
 
-  const { data: provider, error: providerError } = await supabase
+  let { data: provider, error: providerError } = await supabase
     .from("providers")
-    .upsert(
-      {
-        name: "Sunnycapcut",
-        code: "SUNNYCAPCUT",
-        type: "API",
-        base_url: sunnycapcutBaseUrl,
-        api_key_env_name: "SUNNYCAPCUT_API_KEY",
-        description: "Sunnycapcut dùng Buyer API v2, kết nối bằng khóa riêng.",
-        is_active: true,
-      },
-      { onConflict: "code" },
-    )
     .select("*")
+    .eq("code", "SUNNYCAPCUT")
     .single();
 
   if (providerError) {
     throw providerError;
+  }
+
+  if (!provider) {
+    ({ data: provider, error: providerError } = await supabase
+      .from("providers")
+      .upsert(
+        {
+          name: "Sunnycapcut",
+          code: "SUNNYCAPCUT",
+          type: "API",
+          base_url: sunnycapcutBaseUrl,
+          api_key_env_name: "SUNNYCAPCUT_API_KEY",
+          description: "Sunnycapcut dùng Buyer API v2, kết nối bằng khóa riêng.",
+          is_active: true,
+        },
+        { onConflict: "code" },
+      )
+      .select("*")
+      .single());
+
+    if (providerError) {
+      throw providerError;
+    }
   }
 
   const providerProductRows = products.map((product) => {
@@ -261,13 +273,7 @@ async function main() {
     })
     .filter(Boolean);
 
-  const { error: shopProductError } = await supabase
-    .from("shop_products")
-    .upsert(shopProductRows, { onConflict: "slug" });
-
-  if (shopProductError) {
-    throw shopProductError;
-  }
+  await supabase.syncShopProductsByProviderProductId(shopProductRows);
 
   const syncStats = await supabase.finalizeProviderCatalog({
     providerId: provider.id,

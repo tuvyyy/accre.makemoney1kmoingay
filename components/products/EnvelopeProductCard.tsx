@@ -1,6 +1,8 @@
 "use client";
 
 import { ArrowRight } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { rememberEnvelopeOrigin } from "@/lib/envelope-origin";
 import styles from "@/components/products/envelope-product-card.module.css";
 
 export type EnvelopeProduct = {
@@ -16,6 +18,8 @@ export type EnvelopeProduct = {
   delivery?: string;
   featured?: boolean;
   tag?: string;
+  sold?: string | null;
+  stock?: { text: string; low: boolean } | null;
 };
 
 type EnvelopeProductCardProps = {
@@ -154,96 +158,12 @@ function getProductHeading(product: EnvelopeProduct) {
   };
 }
 
-function WaxSeal() {
-  return (
-    <svg aria-hidden="true" className={styles.waxSealArtwork} viewBox="0 0 100 100">
-      <defs>
-        <radialGradient id="catalogue-wax-body" cx="34%" cy="28%" r="76%">
-          <stop offset="0%" stopColor="#a84d55" />
-          <stop offset="35%" stopColor="#842f3d" />
-          <stop offset="72%" stopColor="#641f2d" />
-          <stop offset="100%" stopColor="#481522" />
-        </radialGradient>
-        <radialGradient id="catalogue-wax-shine" cx="32%" cy="22%" r="58%">
-          <stop offset="0%" stopColor="#f3b7a8" stopOpacity="0.42" />
-          <stop offset="55%" stopColor="#d57672" stopOpacity="0.08" />
-          <stop offset="100%" stopColor="#9d3945" stopOpacity="0" />
-        </radialGradient>
-        <filter id="catalogue-wax-pressed" x="-20%" y="-20%" width="140%" height="140%">
-          <feGaussianBlur in="SourceAlpha" result="blur" stdDeviation="2.2" />
-          <feOffset dx="0.7" dy="1.5" result="offsetBlur" />
-          <feComposite
-            in="offsetBlur"
-            in2="SourceAlpha"
-            operator="out"
-            result="innerShadow"
-          />
-          <feColorMatrix
-            in="innerShadow"
-            result="innerShadowColor"
-            values="0 0 0 0 0.12 0 0 0 0 0.02 0 0 0 0 0.04 0 0 0 0.78 0"
-          />
-          <feMerge>
-            <feMergeNode in="SourceGraphic" />
-            <feMergeNode in="innerShadowColor" />
-          </feMerge>
-        </filter>
-      </defs>
-      <g filter="url(#catalogue-wax-pressed)">
-        <path
-          d="M50 5c7.7 0 12.2-3.4 18.4-.7 6.8 3 8.4 8.8 14.5 12.6 6.4 4 10.4 6.5 9.8 14-.5 6.8 3.3 11.7 1.8 18.2-1.5 6.7-7 9.6-9.8 15.3-3 6.1-2.7 12.5-8.9 16.5-5.8 3.7-11.5 1.7-17.8 4.7-6 2.8-10.6 7-17 4.4-6.2-2.5-7.8-8.5-14.1-11.3-6.2-2.8-12.5-2.6-16.3-8.5-3.8-5.8-1.3-11.5-3.5-18C5 45.8.9 41.2 3.8 34.8c2.8-6.2 8.9-7.8 11.6-14.1 2.8-6.4 2.2-12.3 8.5-15.5 6-3 11.1.5 17.2-.8C44.4 3.7 47 5 50 5z"
-          fill="url(#catalogue-wax-body)"
-        />
-        <circle
-          cx="50"
-          cy="50"
-          fill="none"
-          r="31"
-          stroke="#43141f"
-          strokeOpacity="0.72"
-          strokeWidth="2.3"
-        />
-        <circle
-          cx="50"
-          cy="50"
-          fill="none"
-          r="27.5"
-          stroke="#bd6870"
-          strokeOpacity="0.2"
-          strokeWidth="1"
-        />
-        <circle cx="50" cy="50" fill="url(#catalogue-wax-shine)" r="42" />
-      </g>
-      <path
-        d="M24 33c7-12 20-18 33-16"
-        fill="none"
-        stroke="#f1b0a4"
-        strokeLinecap="round"
-        strokeOpacity="0.38"
-        strokeWidth="3.2"
-      />
-      <text
-        fill="#ddc28d"
-        fontFamily="Georgia, serif"
-        fontSize="30"
-        fontWeight="700"
-        letterSpacing="-2"
-        textAnchor="middle"
-        x="50"
-        y="60"
-      >
-        AR
-      </text>
-    </svg>
-  );
-}
-
 function ProductPostage({ product }: { product: EnvelopeProduct }) {
   const source = product.image || "/brand/acc-re-logo.png";
   const isPhoto = product.imageKind === "photo";
 
   return (
-    <div aria-hidden="true" className={styles.postage}>
+    <div aria-hidden="true" className={styles.postage} data-envelope-postage>
       <div className={styles.postagePaper}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
@@ -267,77 +187,88 @@ export function EnvelopeProductCard({
   onOpen,
 }: EnvelopeProductCardProps) {
   const heading = getProductHeading(product);
+  const [opening, setOpening] = useState(false);
+  const envelopeRef = useRef<HTMLDivElement>(null);
+  const timerRef = useRef<number | undefined>(undefined);
+
+  useEffect(() => () => window.clearTimeout(timerRef.current), []);
+
+  // Hop, break the seal, flip the flap and pop the letter out; the detail envelope then grows out of this card.
+  const handleOpen = () => {
+    if (!onOpen || opening) return;
+    if (envelopeRef.current) rememberEnvelopeOrigin(envelopeRef.current);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      onOpen();
+      return;
+    }
+    setOpening(true);
+    timerRef.current = window.setTimeout(() => {
+      onOpen();
+      timerRef.current = window.setTimeout(() => setOpening(false), 900);
+    }, 760);
+  };
   const unavailable = product.status === "unavailable";
+  // Low stock leads: it is the most urgent signal (phones show only the first item).
+  const stats = [
+    product.stock?.low ? { text: product.stock.text, tone: "low" } : null,
+    product.sold ? { text: product.sold, tone: "sold" } : null,
+    product.stock && !product.stock.low ? { text: product.stock.text, tone: "stock" } : null,
+  ].filter(Boolean).slice(0, 2) as { text: string; tone: string }[];
 
   return (
     <article
       className={`${styles.cardShell}${compactOnMobile ? ` ${styles.compactMobile}` : ""}${
         attention ? ` ${styles.attention}` : ""
-      }${unavailable ? ` ${styles.unavailable}` : ""}`}
+      }${unavailable ? ` ${styles.unavailable}` : ""}${opening ? ` ${styles.opening}` : ""}`}
       data-status={product.status ?? "available"}
     >
-      <div className={styles.envelopeCard}>
-        <div aria-hidden="true" className={styles.envelopeBack} />
-
-        <div aria-hidden="true" className={styles.frontPocket}>
-          <svg preserveAspectRatio="none" viewBox="0 0 300 128">
-            <polygon points="0,0 150,24 300,0 300,128 0,128" />
-            <line x1="0" x2="150" y1="0" y2="24" />
-            <line x1="300" x2="150" y1="0" y2="24" />
-          </svg>
+      <div className={styles.envelope} ref={envelopeRef}>
+        <div aria-hidden="true" className="contents" data-envelope-artwork>
+          <div className={styles.envelopeBack} />
+          <div className={styles.letterPeek} />
+          <div className={styles.frontPocket} />
+          <div className={styles.closedFlap} />
         </div>
-
-        <div aria-hidden="true" className={styles.flapDepth} />
-        <div aria-hidden="true" className={styles.closedFlap}>
-          <svg preserveAspectRatio="none" viewBox="0 0 300 150">
-            <polyline
-              className={styles.flapFoldShadow}
-              points="0,0 150,150 300,0"
-            />
-            <polyline
-              className={styles.flapFoldHighlight}
-              points="0,0 150,148 300,0"
-            />
-          </svg>
-        </div>
-
-        {product.featured ? (
-          <div className={styles.featuredStamp}>Bán chạy</div>
-        ) : null}
-
         <ProductPostage product={product} />
+        {product.featured ? <div aria-hidden="true" className={styles.featuredStamp}>Bán chạy</div> : null}
+        {unavailable ? <div className={styles.soldOutMark}>Hết hàng</div> : null}
+      </div>
 
-        <div aria-hidden="true" className={styles.waxSeal}>
-          <WaxSeal />
+      <div className={styles.info}>
+        <div className={styles.infoTop}>
+          <span className={styles.category}>{heading.shortCategory}</span>
+          {product.duration ? <span className={styles.duration}>{product.duration}</span> : null}
         </div>
-
-        <div className={styles.coverSummary}>
-          <span className={styles.coverCategory}>{heading.shortCategory}</span>
-          <h3>{heading.displayTitle}</h3>
-          <div className={styles.actionRail}>
-            <div className={styles.price}>
-              <strong>{formatPrice(product.price)}</strong>
-            </div>
+        <h3 className={styles.title} title={heading.displayTitle}>{heading.displayTitle}</h3>
+        <p className={styles.stats}>
+          {stats.length > 0
+            ? stats.map((item) => (
+                <span data-tone={item.tone} key={item.text}>{item.text}</span>
+              ))
+            : !unavailable && <span>{product.delivery ?? "Sẵn sàng giao"}</span>}
+        </p>
+        <div className={styles.actionRail}>
+          <strong className={styles.price}>{formatPrice(product.price)}</strong>
+          {!unavailable && (
             <button
               aria-label={`Xem và mua ${product.name}`}
               className={styles.actionButton}
-              disabled={unavailable}
-              onClick={onOpen}
+              onClick={handleOpen}
               type="button"
             >
-              <span>{unavailable ? "Hết hàng" : "Mua ngay"}</span>
-              {!unavailable ? <ArrowRight aria-hidden="true" /> : null}
+              <span>Mua ngay</span>
+              <ArrowRight aria-hidden="true" />
             </button>
-          </div>
+          )}
         </div>
-
-        <button
-          aria-label={`Mở thư sản phẩm ${product.name}`}
-          className={styles.clickTarget}
-          onClick={onOpen}
-          type="button"
-        />
       </div>
+
+      <button
+        aria-label={`Mở thư sản phẩm ${product.name}`}
+        className={styles.clickTarget}
+        onClick={handleOpen}
+        type="button"
+      />
     </article>
   );
 }

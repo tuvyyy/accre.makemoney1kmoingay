@@ -1,0 +1,144 @@
+.page {
+  padding: 28px 0 40px;
+  color: #edddc3;
+}
+
+.hero h1 {
+  margin: 0;
+  color: #f3e7d0;
+  font-family: var(--font-vintage-heading), Georgia, serif;
+  font-size: clamp(28px, 4vw, 40px);
+  font-weight: 500;
+}
+
+.eyebrow,
+.kicker {
+  color: #c7a776;
+  font-family: var(--font-vintage-mono), Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.eyebrow {
+  margin: 0 0 8px;
+}
+
+.toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.toc a {
+  padding: 8px 14px;
+  border: 1px solid rgba(161, 124, 69, 0.3);
+  border-radius: 999px;
+  color: #d9c6a6;
+  font-size: 13px;
+  text-decoration: none;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.toc a:hover {
+  background: #d9c29a;
+  color: #35271a;
+}
+
+.sheets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: 26px;
+}
+
+.sheet {
+  scroll-margin-top: 20px;
+  padding: 24px 26px;
+  border: 1px solid rgba(137, 104, 63, 0.5);
+  border-radius: 10px;
+  background:
+    linear-gradient(rgba(248, 235, 207, 0.58), rgba(248, 235, 207, 0.58)),
+    url("/envelope-textures/paper-light.webp") center top / 100% auto,
+    #f5ead5;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.3);
+  color: #281d16;
+}
+
+.sheet:target {
+  outline: 2px solid #e5c68e;
+  outline-offset: 4px;
+}
+
+.sheet .kicker {
+  color: #8a6a43;
+}
+
+.sheet h2 {
+  margin: 6px 0 12px;
+  font-family: var(--font-vintage-heading), Georgia, serif;
+  font-size: 24px;
+  font-weight: 500;
+}
+
+.sheet p,
+.steps li {
+  margin: 0 0 10px;
+  color: #4a3626;
+  font-size: 14.5px;
+  line-height: 1.65;
+}
+
+.steps {
+  margin: 0;
+  padding-left: 22px;
+  list-style: decimal;
+}
+
+.steps li::marker {
+  color: #874b35;
+  font-family: var(--font-vintage-heading), Georgia, serif;
+  font-weight: 600;
+}
+
+.back {
+  margin: 26px 0 0;
+}
+
+.back a {
+  color: #e5c68e;
+  text-decoration: none;
+}
+
+@media (max-width: 767px) {
+  .page {
+    padding-top: 16px;
+  }
+
+  .toc {
+    flex-wrap: nowrap;
+    margin-inline: -16px;
+    padding-inline: 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .toc a {
+    flex-shrink: 0;
+  }
+
+  .sheets {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .sheet {
+    padding: 18px;
+  }
+
+  .sheet h2 {
+    font-size: 21px;
+  }
+}

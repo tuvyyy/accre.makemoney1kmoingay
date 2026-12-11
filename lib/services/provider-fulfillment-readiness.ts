@@ -47,7 +47,12 @@ export function getProviderFulfillmentBlock(
   const circuitOpenUntil = state.provider_circuit_open_until
     ? new Date(state.provider_circuit_open_until).getTime()
     : 0;
-  if (state.provider_health_status?.toUpperCase() === "FAIL" || circuitOpenUntil > Date.now()) {
+  const now = Date.now();
+  const isCircuitOpen = Number.isFinite(circuitOpenUntil) && circuitOpenUntil > now;
+  const isManualHardFail =
+    state.provider_health_status?.toUpperCase() === "FAIL"
+    && (!state.provider_circuit_open_until || !Number.isFinite(circuitOpenUntil));
+  if (isCircuitOpen || isManualHardFail) {
     return { code: "PROVIDER_UNAVAILABLE", message: "Kho đang gián đoạn; đơn cần admin xử lý." };
   }
 

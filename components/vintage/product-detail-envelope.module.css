@@ -3,9 +3,9 @@
   inset: 0;
   z-index: 290;
   border: 0;
-  background: rgba(15, 12, 9, 0.76);
-  backdrop-filter: blur(2px);
-  animation: backdrop-in 160ms ease-out both;
+  background: rgba(15, 12, 9, 0.78);
+  backdrop-filter: blur(6px);
+  animation: backdrop-in 320ms ease-out both;
 }
 
 .backdropClosing {
@@ -40,18 +40,23 @@
   position: relative;
   isolation: isolate;
   width: min(720px, calc(100vw - 32px));
-  height: min(720px, calc(100dvh - 32px));
-  max-height: 720px;
+  height: min(760px, calc(100dvh - 32px));
+  max-height: 760px;
   margin: auto;
   overflow: hidden;
   color: var(--detail-ink);
   pointer-events: auto;
-  animation: stage-in 160ms ease-out both;
+  animation: stage-in 560ms cubic-bezier(0.34, 1.3, 0.64, 1) both;
+}
+
+/* Opened from a card: grow out of that card's spot on the page. */
+.envelopeModalStage[data-from-card] {
+  animation: stage-grow 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .envelopeModalStage[data-phase="closing-letter"],
 .envelopeModalStage[data-phase="closing-flap"] {
-  animation: stage-out 160ms ease 560ms both;
+  animation: stage-out 220ms cubic-bezier(0.55, 0, 0.75, 0.2) 520ms both;
 }
 
 .envelopeObject {
@@ -70,8 +75,10 @@
   overflow: hidden;
   border: 0;
   border-radius: var(--envelope-radius);
-  background-color: #c69b68;
-  background-image: url("/envelope-textures/paper-main.webp");
+  background-color: #e2c69c;
+  background-image:
+    linear-gradient(rgba(250, 232, 204, 0.5), rgba(236, 210, 172, 0.42)),
+    url("/envelope-textures/paper-main.webp");
   background-position: center;
   background-size: cover;
   box-shadow:
@@ -85,6 +92,7 @@
 .envelopeBackBody::before,
 .envelopeBackBody::after,
 .topFlapPaper::before,
+.topFlapPaper::after,
 .frontPocket::before {
   position: absolute;
   inset: 0;
@@ -147,9 +155,10 @@
     54.5% 8%,
     100% 100%
   );
-  background-color: #d0aa78;
-  background-image: url("/envelope-textures/paper-light.webp");
-  background-blend-mode: multiply;
+  background-color: #ead2ac;
+  background-image:
+    linear-gradient(180deg, rgba(255, 244, 222, 0.55), rgba(244, 222, 188, 0.45)),
+    url("/envelope-textures/paper-light.webp");
   background-position: center 18%;
   background-size: cover;
   backface-visibility: visible;
@@ -161,12 +170,28 @@
   opacity: 0.07;
 }
 
+.topFlapPaper::after {
+  background: url("/envelope/acc-re-letterpress.webp") center 64% / clamp(25px, 10%, 42px) auto no-repeat;
+  mix-blend-mode: multiply;
+  opacity: 0;
+  transform: scaleY(-1);
+}
+
+.envelopeModalStage[data-phase="closed"] .topFlapPaper::after,
+.envelopeModalStage[data-phase="closing-flap"] .topFlapPaper::after {
+  opacity: 0.84;
+}
+
+.envelopeModalStage[data-phase="closing-flap"] .topFlapPaper::after {
+  transition: opacity 80ms ease 140ms;
+}
+
 .envelopeModalStage[data-phase="opening-flap"] .topFlapLayer,
 .envelopeModalStage[data-phase="opening-letter"] .topFlapLayer,
 .envelopeModalStage[data-phase="open"] .topFlapLayer,
 .envelopeModalStage[data-phase="closing-letter"] .topFlapLayer {
   transform: translateX(-50%) perspective(900px) rotateX(0deg);
-  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 420ms cubic-bezier(0.34, 1.45, 0.64, 1);
 }
 
 .envelopeModalStage[data-phase="closing-flap"] .topFlapLayer {
@@ -224,7 +249,7 @@
   z-index: 1;
   width: 100%;
   min-height: 100%;
-  padding: 21px 25px 210px;
+  padding: 24px 30px 140px;
   background-color: var(--detail-paper-light);
   background-image:
     linear-gradient(rgba(248, 235, 207, 0.58), rgba(248, 235, 207, 0.58)),
@@ -240,8 +265,8 @@
   opacity: 1;
   transform: translateY(0);
   transition:
-    transform 380ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 160ms ease;
+    transform 560ms cubic-bezier(0.34, 1.28, 0.64, 1),
+    opacity 200ms ease;
 }
 
 .envelopeModalStage[data-phase="open"] .letterLayer {
@@ -289,12 +314,14 @@
   bottom: 16px;
   left: var(--envelope-side-inset);
   z-index: 4;
-  height: 195px;
+  height: 150px;
   overflow: hidden;
   clip-path: polygon(0 22%, 50% 48%, 100% 22%, 100% 100%, 0 100%);
   border-radius: var(--envelope-radius);
-  background-color: var(--detail-paper-dark);
-  background-image: url("/envelope-textures/paper-dark.webp");
+  background-color: #d8b98c;
+  background-image:
+    linear-gradient(180deg, rgba(246, 224, 190, 0.5), rgba(226, 196, 154, 0.4)),
+    url("/envelope-textures/paper-dark.webp");
   background-position: center 76%;
   background-size: cover;
   filter: drop-shadow(0 -3px 5px rgba(73, 46, 21, 0.18));
@@ -337,14 +364,13 @@
 
 .pocketSummary {
   position: absolute;
-  top: 47%;
-  right: 24px;
-  bottom: 13px;
-  left: 24px;
+  top: auto;
+  right: 26px;
+  bottom: 16px;
+  left: 26px;
   z-index: 2;
   display: grid;
   min-width: 0;
-  grid-template-rows: minmax(0, 1fr) 40px;
   gap: 5px;
   color: var(--detail-ink);
   pointer-events: none;
@@ -372,8 +398,7 @@
   align-items: end;
   justify-content: space-between;
   gap: 16px;
-  padding-top: 6px;
-  border-top: 1px solid rgba(109, 75, 45, 0.38);
+  align-items: center;
 }
 
 .pocketPrice small,
@@ -390,10 +415,10 @@
 }
 
 .pocketPrice strong {
-  margin-top: 2px;
-  color: var(--detail-rust);
+  margin-top: 4px;
+  color: #1f140d;
   font-family: var(--font-vintage-heading), Georgia, serif;
-  font-size: 1.42rem;
+  font-size: 1.7rem;
   font-weight: 650;
   line-height: 0.9;
   white-space: nowrap;
@@ -403,12 +428,12 @@
 .pocketActionRow button,
 .pocketActionRow .unavailableAction {
   display: inline-flex;
-  min-height: 34px;
+  min-height: 42px;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
   gap: 9px;
-  padding: 8px 17px;
+  padding: 8px 20px;
   border: 1px solid var(--detail-rust);
   border-radius: 5px;
   background: var(--detail-rust);
@@ -433,8 +458,8 @@
 
 .closeLetterButton {
   position: absolute;
-  top: calc(var(--envelope-mouth-top) + 11px);
-  right: calc(var(--envelope-side-inset) + 3px);
+  top: calc(var(--envelope-mouth-top) - 44px);
+  right: calc(var(--envelope-side-inset) - 4px);
   z-index: 5;
   display: grid;
   width: 32px;
@@ -442,10 +467,10 @@
   min-height: 32px;
   place-items: center;
   padding: 0;
-  border: 1px solid rgba(99, 70, 46, 0.42);
+  border: 1px solid rgba(199, 167, 118, 0.6);
   border-radius: 50%;
-  background: rgba(244, 228, 198, 0.9);
-  color: var(--detail-ink);
+  background: rgba(33, 26, 20, 0.92);
+  color: #f1e5cf;
   box-shadow:
     0 3px 8px rgba(61, 39, 22, 0.2),
     inset 0 0 0 1px rgba(255, 245, 222, 0.44);
@@ -475,17 +500,152 @@
   letter-spacing: 0.12em;
 }
 
+.letterHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding-bottom: 16px;
+  border-bottom: 3px double rgba(101, 71, 47, 0.42);
+}
+
+.letterTitle {
+  min-width: 0;
+}
+
+.letterCategory {
+  display: block;
+  color: var(--detail-rust);
+  font-family: var(--font-vintage-mono), Consolas, monospace;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.letterTitle h2 {
+  margin: 6px 0 10px;
+  color: #1f140d;
+  font-family: var(--font-vintage-heading), Georgia, serif;
+  font-size: clamp(1.5rem, 3.4vw, 2rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.08;
+  overflow-wrap: anywhere;
+}
+
+.statusBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #3f5a32;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.statusBadge::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 3px rgba(63, 90, 50, 0.16);
+  content: "";
+}
+
+.statusBadgeOff {
+  color: #8a3a2c;
+}
+
+.letterStamp {
+  position: relative;
+  display: grid;
+  flex: 0 0 auto;
+  width: 82px;
+  height: 96px;
+  place-items: center;
+  padding: 8px;
+  background-color: #e9d6b0;
+  background-image: url("/envelope-textures/paper-light.webp");
+  background-size: cover;
+  filter: drop-shadow(0 4px 6px rgba(58, 39, 25, 0.25));
+  transform: rotate(3deg);
+  -webkit-mask: url("/envelope/stamp-edge.svg") center / 100% 100% no-repeat;
+  mask: url("/envelope/stamp-edge.svg") center / 100% 100% no-repeat;
+}
+
+.letterStamp img {
+  width: 70%;
+  height: 70%;
+  object-fit: contain;
+}
+
+.letterStamp .letterStampPhoto {
+  width: 84%;
+  height: 84%;
+  object-fit: cover;
+}
+
 .description,
 .infoSection {
-  margin-top: 0;
+  margin-top: 14px;
 }
 
 .description h3,
 .infoSection h3 {
-  margin: 0 0 9px;
-  color: #4e3829;
-  font-size: 0.65rem;
+  margin: 0 0 8px;
+  color: #6a4d37;
+  font-size: 0.64rem;
   font-weight: 800;
+  text-transform: uppercase;
+}
+
+.ledger {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.ledger > div {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  padding: 5px 0;
+}
+
+.ledger > div::after {
+  order: 1;
+  flex: 1 1 24px;
+  min-width: 24px;
+  border-bottom: 1.5px dotted rgba(101, 71, 47, 0.45);
+  content: "";
+  transform: translateY(-4px);
+}
+
+.ledger dt {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  color: #5e4635;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.ledger dt svg {
+  width: 15px;
+  height: 15px;
+  color: var(--detail-rust);
+}
+
+.ledger dd {
+  order: 2;
+  min-width: 0;
+  margin: 0;
+  color: #1f140d;
+  font-size: 0.86rem;
+  font-weight: 750;
+  text-align: right;
 }
 
 .descriptionContent {
@@ -511,67 +671,15 @@
   color: var(--detail-rust);
 }
 
-.infoGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.infoGrid > div {
-  display: flex;
-  min-width: 0;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 9px 10px;
-  border: 1px solid rgba(101, 71, 47, 0.29);
-  border-radius: 4px;
-  background: rgba(250, 238, 212, 0.4);
-}
-
-.infoGrid svg {
-  width: 16px;
-  height: 16px;
-  flex: 0 0 auto;
-  margin-top: 2px;
-  color: var(--detail-rust);
-}
-
-.infoGrid span,
-.infoGrid small,
-.infoGrid strong {
-  display: block;
-  min-width: 0;
-}
-
-.infoGrid small {
-  color: #5e4635;
-  font-size: 0.64rem;
-  font-weight: 650;
-}
-
-.infoGrid strong {
-  margin-top: 3px;
-  overflow: hidden;
-  color: #261a13;
-  font-size: 0.8rem;
-  font-weight: 750;
-  line-height: 1.32;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .note {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
   margin-top: 12px;
-  padding: 9px 11px;
-  border-left: 2px solid var(--detail-rust);
-  background: rgba(250, 238, 212, 0.54);
-  color: #2b1d15;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(101, 71, 47, 0.4);
+  color: #6a4d37;
   font-size: 0.76rem;
-  font-weight: 550;
-  line-height: 1.48;
+  font-style: italic;
+  line-height: 1.5;
+  text-align: center;
 }
 
 .note strong {
@@ -670,9 +778,6 @@
     font-size: 0.88rem;
   }
 
-  .infoGrid > div {
-    padding-block: 8px;
-  }
 
   .note {
     margin-top: 8px;
@@ -716,22 +821,29 @@
 
   .letterContent {
     min-height: 100%;
-    padding: 17px 15px calc(175px + env(safe-area-inset-bottom));
+    padding: 18px 16px calc(130px + env(safe-area-inset-bottom));
   }
 
   .frontPocket {
     right: var(--envelope-side-inset);
     left: var(--envelope-side-inset);
-    height: 158px;
+    height: 124px;
+  }
+
+  .letterStamp {
+    width: 60px;
+    height: 70px;
+    padding: 6px;
+  }
+
+  .ledger dd {
+    font-size: 0.8rem;
   }
 
   .pocketSummary {
-    top: 45%;
-    right: 17px;
-    bottom: 10px;
-    left: 17px;
-    grid-template-rows: minmax(0, 1fr) 38px;
-    gap: 3px;
+    right: 18px;
+    bottom: 12px;
+    left: 18px;
   }
 
   .pocketSummary h2 {
@@ -744,15 +856,15 @@
   }
 
   .pocketPrice strong {
-    font-size: 1.16rem;
+    font-size: 1.4rem;
   }
 
   .pocketActionRow a,
   .pocketActionRow button,
   .pocketActionRow .unavailableAction {
-    min-height: 32px;
-    padding: 6px 11px;
-    font-size: 0.62rem;
+    min-height: 40px;
+    padding: 6px 14px;
+    font-size: 0.68rem;
   }
 
   .frontPocketLeftFold {
@@ -764,8 +876,8 @@
   }
 
   .closeLetterButton {
-    top: calc(var(--envelope-mouth-top) + 8px);
-    right: calc(var(--envelope-side-inset) + 2px);
+    top: calc(var(--envelope-mouth-top) - 40px);
+    right: calc(var(--envelope-side-inset) - 2px);
     width: 30px;
     height: 30px;
     min-height: 30px;
@@ -775,13 +887,6 @@
     font-size: 0.9rem;
   }
 
-  .infoGrid {
-    grid-template-columns: 1fr;
-  }
-
-  .infoGrid strong {
-    white-space: normal;
-  }
 
   .letterFooter {
     align-items: center;
@@ -803,6 +908,7 @@
   .backdropClosing,
   .envelopeModalStage,
   .topFlapLayer,
+  .topFlapPaper::after,
   .letterLayer,
   .letterContent {
     animation-duration: 1ms;
@@ -813,8 +919,8 @@
 }
 
 @keyframes backdrop-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from { opacity: 0; backdrop-filter: blur(0); }
+  to { opacity: 1; backdrop-filter: blur(6px); }
 }
 
 @keyframes backdrop-out {
@@ -822,24 +928,232 @@
   to { opacity: 0; }
 }
 
-@keyframes stage-in {
+@keyframes stage-grow {
   from {
-    opacity: 0;
-    transform: translateY(8px);
+    opacity: 0.35;
+    transform: translate(var(--from-x, 0), var(--from-y, 0)) scale(var(--from-scale, 0.4));
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
+  }
+}
+
+@keyframes stage-in {
+  from {
+    opacity: 0;
+    transform: translateY(36px) scale(0.92) rotate(-1.5deg);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotate(0);
   }
 }
 
 @keyframes stage-out {
   from {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
   to {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(24px) scale(0.95) rotate(1deg);
+  }
+}
+
+/* ---- Stats line under the product name ---- */
+.statLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  color: #5e4635;
+  font-size: 0.74rem;
+  font-weight: 650;
+}
+
+
+.statLow {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #8b4035;
+  color: #fbeedd;
+}
+
+/* ---- Related products ---- */
+.related {
+  margin-top: 16px;
+}
+
+.related h3 {
+  margin: 0 0 8px;
+  color: #6a4d37;
+  font-family: var(--font-vintage-mono), Consolas, monospace;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.relatedList {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.relatedItem {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 9px;
+  align-items: center;
+  min-width: 0;
+  padding: 8px 9px;
+  border: 1px solid rgba(101, 71, 47, 0.26);
+  border-radius: 8px;
+  background: rgba(255, 246, 228, 0.42);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    border-color 200ms ease,
+    background-color 200ms ease,
+    box-shadow 200ms ease;
+}
+
+.relatedItem:hover,
+.relatedItem:focus-visible {
+  border-color: rgba(135, 75, 53, 0.55);
+  background: rgba(255, 248, 232, 0.8);
+  box-shadow: 0 8px 18px rgba(76, 43, 27, 0.16);
+  transform: translateY(-3px);
+  outline: none;
+}
+
+.relatedStamp {
+  display: grid;
+  grid-row: 1 / span 2;
+  width: 40px;
+  height: 46px;
+  place-items: center;
+  padding: 5px;
+  background: #ead7b2 url("/envelope-textures/paper-light.webp") center / cover;
+  -webkit-mask: url("/envelope/stamp-edge.svg") center / 100% 100% no-repeat;
+  mask: url("/envelope/stamp-edge.svg") center / 100% 100% no-repeat;
+  transform: rotate(-3deg);
+  transition: transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.relatedItem:hover .relatedStamp {
+  transform: rotate(4deg) scale(1.06);
+}
+
+.relatedStamp img {
+  width: 72%;
+  height: 72%;
+  object-fit: contain;
+}
+
+.relatedName {
+  display: -webkit-box;
+  overflow: hidden;
+  color: #1f140d;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.25;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.relatedPrice {
+  color: var(--detail-rust);
+  font-family: var(--font-vintage-heading), Georgia, serif;
+  font-size: 0.86rem;
+  font-weight: 650;
+}
+
+/* ---- Staggered letter content + related-product swap ---- */
+.content > * {
+  opacity: 0;
+  transform: translateY(10px);
+}
+
+.envelopeModalStage[data-phase="opening-letter"] .content > *,
+.envelopeModalStage[data-phase="open"] .content > * {
+  animation: letter-line-in 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.envelopeModalStage .content > :nth-child(1) { animation-delay: 160ms; }
+.envelopeModalStage .content > :nth-child(2) { animation-delay: 220ms; }
+.envelopeModalStage .content > :nth-child(3) { animation-delay: 280ms; }
+.envelopeModalStage .content > :nth-child(4) { animation-delay: 340ms; }
+.envelopeModalStage .content > :nth-child(5) { animation-delay: 400ms; }
+
+.envelopeModalStage[data-phase="open"] .ledger > div {
+  animation: ledger-row-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ledger > div:nth-child(1) { animation-delay: 320ms; }
+.ledger > div:nth-child(2) { animation-delay: 370ms; }
+.ledger > div:nth-child(3) { animation-delay: 420ms; }
+.ledger > div:nth-child(4) { animation-delay: 470ms; }
+
+.envelopeModalStage[data-phase="open"] .letterStamp {
+  animation: stamp-press 620ms cubic-bezier(0.34, 1.56, 0.64, 1) 260ms both;
+}
+
+.envelopeModalStage[data-swapping="true"] .letterLayer {
+  transform: translateY(46px) !important;
+  opacity: 0.4 !important;
+  transition:
+    transform 240ms cubic-bezier(0.55, 0, 0.75, 0.2),
+    opacity 240ms ease !important;
+}
+
+.envelopeModalStage[data-phase="open"]:not([data-swapping]) .letterLayer {
+  transition:
+    transform 520ms cubic-bezier(0.34, 1.32, 0.64, 1),
+    opacity 220ms ease;
+}
+
+@keyframes letter-line-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes ledger-row-in {
+  from { opacity: 0; transform: translateX(-8px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes stamp-press {
+  0% { opacity: 0; transform: rotate(-14deg) scale(1.5); }
+  60% { opacity: 1; transform: rotate(5deg) scale(0.94); }
+  100% { opacity: 1; transform: rotate(3deg) scale(1); }
+}
+
+@media (max-width: 767px) {
+  .relatedList {
+    display: flex;
+    padding: 2px 2px 6px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+
+  .relatedItem {
+    flex: 0 0 72%;
+    scroll-snap-align: start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .content > *,
+  .ledger > div,
+  .letterStamp {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none;
   }
 }

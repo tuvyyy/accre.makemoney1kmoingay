@@ -128,6 +128,8 @@ try {
     ),
   );
   await owner.unsafe(await readFile(path.join(root, "supabase/migrations/073_registration_email_verification.sql"), "utf8"));
+  await owner.unsafe(await readFile(path.join(root, "supabase/migrations/076_password_reset_challenges.sql"), "utf8"));
+  await owner.unsafe(await readFile(path.join(root, "supabase/migrations/077_customer_email_verification.sql"), "utf8"));
   await owner.unsafe(await readFile(path.join(root, "scripts/fixtures/otp-sheet-local.sql"), "utf8"));
   await owner.unsafe(await readFile(path.join(root, "supabase/migrations/074_otp_management_sheet.sql"), "utf8"));
   await owner.unsafe(await readFile(path.join(root, "scripts/fixtures/storefront-local.sql"), "utf8"));

@@ -1,17 +1,37 @@
 import { describe, expect, it } from "vitest";
 import { prepareSyncUpdate, prepareSyncUpsert } from "../scripts/postgres-data-client.mjs";
 
-describe("catalog sync visibility", () => {
-  it("keeps storefront visibility out of updates and hides new products", () => {
+describe("catalog sync visibility and local curation protection", () => {
+  it("keeps storefront visibility and admin-curated fields out of updates and hides new products", () => {
     const prepared = prepareSyncUpsert(
       "shop_products",
-      [{ is_active: true, name: "New product", slug: "new-product" }],
+      [{
+        is_active: true,
+        name: "New product",
+        slug: "new-product",
+        sell_price: 99_000,
+        description: "Supplier description",
+        warranty_policy: "Default policy",
+        fulfillment_mode: "API",
+        checkout_input_mode: "NONE",
+      }],
       "slug",
     );
 
     expect(prepared.rows[0].is_active).toBe(false);
-    expect(prepared.updateColumns).not.toContain("is_active");
-    expect(prepared.updateColumns).toContain("name");
+    expect(prepared.rows[0].name).toBe("New product");
+    expect(prepared.rows[0].sell_price).toBe(99_000);
+    for (const protectedCol of [
+      "is_active",
+      "name",
+      "sell_price",
+      "description",
+      "warranty_policy",
+      "fulfillment_mode",
+      "checkout_input_mode",
+    ]) {
+      expect(prepared.updateColumns).not.toContain(protectedCol);
+    }
   });
 
   it("still updates provider availability", () => {
@@ -25,13 +45,17 @@ describe("catalog sync visibility", () => {
     expect(prepared.updateColumns).toContain("is_active");
   });
 
-  it("blocks sync scripts from hiding existing storefront products", () => {
+  it("blocks sync scripts from overwriting admin-edited storefront fields", () => {
     expect(prepareSyncUpdate("shop_products", {
       is_active: false,
       show_on_web: false,
       show_on_telegram: true,
-      name: "Updated",
-    })).toEqual({ name: "Updated" });
+      name: "Supplier rename",
+      sell_price: 50_000,
+      description: "Supplier desc",
+      warranty_policy: "Supplier policy",
+      updated_at: "2026-12-11T00:00:00Z",
+    })).toEqual({ updated_at: "2026-12-11T00:00:00Z" });
     expect(prepareSyncUpdate("provider_products", { is_active: false })).toEqual({ is_active: false });
   });
 

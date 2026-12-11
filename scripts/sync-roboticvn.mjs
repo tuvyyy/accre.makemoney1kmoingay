@@ -28,9 +28,9 @@ async function main() {
   const shopRows = rows.map(row => ({ provider_product_id: byExternalId.get(row.external_product_id).id,
     name: row.name, slug: `roboticvn-${row.raw_data.variant_id.toLowerCase()}`, sell_price: shopSellPrice(row.cost_price),
     description: row.description, warranty_policy: "Bảo hành theo chính sách hiện hành của shop.", support_level: "STANDARD", fulfillment_mode: "API", checkout_input_mode: "NONE", is_active: false }));
-  // The shared data client also preserves all locally curated visibility flags
-  // on updates, and forces newly imported products to await admin approval.
-  checked(await db.from("shop_products").upsert(shopRows, { onConflict: "slug" }));
+  // Preserve existing admin-curated shop_products linked by provider_product_id
+  // and only insert newly discovered variants as hidden awaiting review.
+  await db.syncShopProductsByProviderProductId(shopRows);
   const stats = await db.finalizeProviderCatalog({ providerId: provider.id, currentExternalIds: rows.map(row => row.external_product_id) });
   console.log(`Synced ${rows.length} RoboticVN variants (${stats.stale} stale, ${stats.repriced} repriced).`);
 }

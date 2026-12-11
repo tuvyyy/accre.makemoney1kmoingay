@@ -59,7 +59,8 @@ export async function POST(request: Request) {
     identityHash: customer ? null : voucherIdentityHash(tracking?.context.visitorId),
   });
 
-  const response = validation.valid && validation.voucher
+  const belowPayOSMinimum = validation.valid && validation.finalAmount < 2_000;
+  const response = validation.valid && validation.voucher && !belowPayOSMinimum
     ? NextResponse.json({
         ok: true,
         data: {
@@ -71,8 +72,10 @@ export async function POST(request: Request) {
       })
     : NextResponse.json({
         ok: false,
-        error_code: validation.errorCode,
-        message: voucherPublicMessage(validation.errorCode ?? "INVALID_CONFIGURATION"),
+        error_code: belowPayOSMinimum ? "BELOW_MIN_PAYABLE_AMOUNT" : validation.errorCode,
+        message: belowPayOSMinimum
+          ? "Mã giảm giá làm số tiền thanh toán còn dưới 2.000đ nên chưa thể thanh toán qua PayOS."
+          : voucherPublicMessage(validation.errorCode ?? "INVALID_CONFIGURATION"),
       }, { status: 400 });
   response.headers.set("Cache-Control", "no-store");
   if (tracking) applyTrackingCookies(response, tracking);

@@ -8,9 +8,10 @@ import { preauthCsrfHeader } from "@/lib/client/csrf";
 type PayOSCreatePaymentButtonProps = {
   orderCode: string;
   appearance?: "dark" | "paper";
+  accessToken?: string | null;
 };
 
-export function PayOSCreatePaymentButton({ orderCode, appearance = "dark" }: PayOSCreatePaymentButtonProps) {
+export function PayOSCreatePaymentButton({ orderCode, appearance = "dark", accessToken }: PayOSCreatePaymentButtonProps) {
   const router = useRouter();
   const [message, setMessage] = useState("");
   const [isCreating, setIsCreating] = useState(false);
@@ -23,9 +24,12 @@ export function PayOSCreatePaymentButton({ orderCode, appearance = "dark" }: Pay
     setIsCreating(true);
 
     try {
+      const csrfHeaders = await preauthCsrfHeader();
       const response = await fetch(`/api/orders/${orderCode}/payos/create-payment`, {
         method: "POST",
-        headers: await preauthCsrfHeader(),
+        headers: accessToken
+          ? { ...csrfHeaders, "x-order-access-token": accessToken }
+          : csrfHeaders,
       });
       const payload = await response.json().catch(() => null);
 

@@ -6,6 +6,8 @@ import { reconcileAndDispatchPayOSPayment as reconcilePayOSPaymentForOrder } fro
 import { consumeRateLimit } from "@/lib/security/rate-limit";
 import { clientAddress } from "@/lib/security/request";
 
+export const maxDuration = 60;
+
 export async function POST(request: Request, { params }: { params: Promise<{ code: string }> }) {
   const blocked = await requirePreauthCsrf(request);
   if (blocked) return blocked;
@@ -14,7 +16,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
   const rateLimit = await consumeRateLimit({ scope: "payos-reconcile", subject: clientAddress(request), limit: 90, windowSeconds: 300 });
   if (!rateLimit.allowed) return NextResponse.json({ ok: false, message: "Too many requests" }, { status: 429 });
   const { code } = await params;
-  const authorizedOrder = await getPublicOrderByCode(code, await getOrderAuthorization(request));
+  const authorizedOrder = await getPublicOrderByCode(
+    code,
+    await getOrderAuthorization(request, undefined, code),
+    { requireAccess: true },
+  );
   if (!authorizedOrder) return NextResponse.json({ ok: false, message: "Order access denied" }, { status: 403 });
 
   try {

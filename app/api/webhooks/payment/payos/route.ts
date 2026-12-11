@@ -8,6 +8,8 @@ import { processFulfillmentJob } from "@/lib/services/fulfillment-job-service";
 import { processTelegramNotificationBatch } from "@/lib/telegram/notifications";
 import { runAdminAlertCycle } from "@/lib/services/admin-alert-service";
 
+export const maxDuration = 60;
+
 function schedulePostPaymentWork(result: Awaited<ReturnType<typeof confirmPaymentAndCreateFulfillmentJob>>) {
   if (!result.ok || !["MATCHED", "PAYMENT_REVIEW"].includes(result.status)) return;
 

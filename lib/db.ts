@@ -28,6 +28,7 @@ type PublicShopProductRow = {
   sell_price: number | string; compare_at_price: number | string | null; image_url: string | null; category: string | null;
   stock_status: string | null; support_level: string | null;
   stock_quantity?: number | string | null; stock_known?: boolean;
+  sold_count?: number | string | null;
   warranty_policy: string | null; is_active: boolean;
   show_on_web: boolean; show_on_telegram: boolean;
   checkout_input_mode?: string;
@@ -83,6 +84,7 @@ function normalizePublicProduct(row: PublicShopProductRow): Product {
     stock_status: row.stock_status ?? "AVAILABLE", support_level: row.support_level,
     stock_quantity: row.stock_quantity == null ? null : toNumber(row.stock_quantity),
     stock_known: row.stock_known === true,
+    sold_count: row.sold_count == null ? null : toNumber(row.sold_count),
     warranty_policy: row.warranty_policy, is_active: row.is_active,
     show_on_web: row.show_on_web, show_on_telegram: row.show_on_telegram,
     checkout_input_mode: resolveCheckoutInputMode(row.checkout_input_mode, row.name),
@@ -139,6 +141,9 @@ export function toPublicProductResponse(product: Product) {
     sell_price: product.sell_price, compare_at_price: product.compare_at_price ?? null,
     image_url: product.image_url, category: product.category,
     stock_status: product.stock_status, support_level: product.support_level,
+    stock_quantity: product.stock_known ? product.stock_quantity ?? null : null,
+    stock_known: product.stock_known === true,
+    sold_count: product.sold_count ?? null,
     warranty_policy: product.warranty_policy, is_active: product.is_active,
     checkout_input_mode: resolveCheckoutInputMode(product.checkout_input_mode, product.name),
     created_at: product.created_at, updated_at: product.updated_at,
@@ -256,7 +261,7 @@ async function getActiveProductsForChannel(channel: ProductSalesChannel, filter?
             where inventory.shop_product_id = sp.id and inventory.status = 'AVAILABLE'
           ) then 'AVAILABLE' else 'OUT_OF_STOCK' end
           when p.id is not null and (
-            p.health_status = 'FAIL'
+            (p.health_status = 'FAIL' and p.circuit_open_until is null)
             or p.balance_status = 'LOW'
             or (p.circuit_open_until is not null and p.circuit_open_until > now())
           ) then 'CONTACT'
@@ -298,6 +303,11 @@ async function getActiveProductsForChannel(channel: ProductSalesChannel, filter?
           )) in ('true', 'false') then true
           else false
         end as stock_known,
+        (
+          select coalesce(sum(o.quantity), 0)::int from private.orders o
+          where o.shop_product_id = sp.id
+            and o.status in ('DA_THANH_TOAN', 'DANG_XU_LY', 'DANG_GOI_API', 'CHO_XU_LY_THU_CONG', 'DA_GIAO_HANG')
+        ) as sold_count,
         sp.support_level, sp.warranty_policy, sp.is_active,
         coalesce(
           to_jsonb(sp)->>'checkout_input_mode',
@@ -868,7 +878,11 @@ export async function getOrderByCode(code: string, decryptDelivery = false) {
   return row ? normalizeOrder(row, decryptDelivery) : null;
 }
 
-export async function getPublicOrderByCode(code: string, authorization?: { customerId?: string | null; accessToken?: string | null }) {
+export async function getPublicOrderByCode(
+  code: string,
+  authorization?: { customerId?: string | null; accessToken?: string | null },
+  options: { requireAccess?: boolean } = {},
+) {
   const order = await getOrderByCode(code, false);
   if (!order) return null;
   if (order.payment_provider === "ADMIN_MANUAL") return null;
@@ -883,6 +897,7 @@ export async function getPublicOrderByCode(code: string, authorization?: { custo
     validToken = Boolean(token?.valid);
   }
   const canReadDelivery = ownsOrder || validToken;
+  if (options.requireAccess && !canReadDelivery) return null;
   const authorizedOrder = canReadDelivery && ["DA_GIAO_HANG", "DANG_XU_LY"].includes(order.status)
     ? await getOrderByCode(code, true)
     : order;
@@ -957,7 +972,13 @@ export async function createOrder(
             pp.is_active = true and pp.archived_at is null
             and p.is_active = true and p.archived_at is null
             and lower(coalesce(pp.raw_data->>'api_enabled', 'true')) <> 'false'
-            and (not (pp.raw_data ? 'stock') or coalesce((pp.raw_data->>'stock')::numeric, 0) > 0)
+            and (
+              not (pp.raw_data ? 'stock')
+              or (
+                coalesce(pp.raw_data->>'stock', '') ~ '^-?[0-9]+([.][0-9]+)?$'
+                and (pp.raw_data->>'stock')::numeric > 0
+              )
+            )
           )
         )
       for update of sp
@@ -966,7 +987,6 @@ export async function createOrder(
       throw new Error("Sản phẩm vừa hết hàng hoặc đã ngừng bán. Vui lòng quay lại chọn sản phẩm khác.");
     }
     if (product.fulfillment_type !== "LOCAL_INVENTORY" && isProviderDisconnected(product.provider_code)) throw new Error("Sản phẩm thuộc nguồn API đã ngắt kết nối, hiện không nhận đơn mới.");
-    if (quantity > 1 && product.provider_code === "VIOTP") throw new Error("Sản phẩm này hỗ trợ một phiên mỗi đơn.");
     const sourceStock = product.provider_product?.raw_data;
     const stockStats = sourceStock?.stats && typeof sourceStock.stats === "object" ? sourceStock.stats as Record<string, unknown> : null;
     const stockValue = sourceStock?.stock ?? sourceStock?.quantity ?? stockStats?.available ?? sourceStock?.available;
@@ -1005,47 +1025,57 @@ export async function createOrder(
     }
     const discountAmount = voucherResult?.discountAmount ?? 0;
     const finalAmount = voucherResult?.finalAmount ?? listPrice;
+    if (finalAmount < 2_000) {
+      throw new Error(
+        voucherResult
+          ? "Mã giảm giá làm giá trị thanh toán còn dưới 2.000đ nên chưa thể thanh toán qua PayOS. Vui lòng chọn sản phẩm khác hoặc bỏ mã giảm giá."
+          : "Giá trị thanh toán tối thiểu qua PayOS là 2.000đ.",
+      );
+    }
     const voucherId = voucherResult?.voucher?.id ?? null;
     const voucherCode = voucherResult?.voucher?.code_normalized ?? null;
     const reservationId = voucherResult?.reservation?.id ?? null;
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const orderCode = generateOrderCode();
       try {
-        const [order] = tracking
-          ? await tx<EncryptedOrderRow[]>`
-              insert into private.orders (
-                order_code, customer_id, visitor_id, visitor_session_id,
-                customer_name, customer_contact, customer_note,
-                shop_product_id, provider_product_id, provider_id, external_product_id,
-                product_name, list_price_snapshot, discount_amount, voucher_id,
-                voucher_code_snapshot, sell_price, cost_price, warranty_policy_snapshot,
-                payment_content, payment_expires_at, status, fulfillment_type, quantity
-              ) values (
-                ${orderCode}, ${customerId ?? null}, ${tracking.visitorId}, ${tracking.sessionId},
-                ${orderCustomerName}, ${orderCustomerContact}, ${input.customer_note ?? null},
-                ${product.id}, ${product.provider_product?.id ?? null}, ${product.provider_id}, ${product.external_product_id},
-                ${product.name}, ${listPrice}, ${discountAmount}, ${voucherId},
-                ${voucherCode}, ${finalAmount}, ${toNumber(product.cost_price) * quantity}, ${product.warranty_policy},
-                ${orderCode}, now() + (${ORDER_PAYMENT_HOLD_TTL_SECONDS} * interval '1 second'),
-                'CHO_THANH_TOAN', ${product.fulfillment_type}, ${quantity}
-              ) returning *
-            `
-          : await tx<EncryptedOrderRow[]>`
-              insert into private.orders (
-                order_code, customer_id, customer_name, customer_contact, customer_note,
-                shop_product_id, provider_product_id, provider_id, external_product_id,
-                product_name, list_price_snapshot, discount_amount, voucher_id,
-                voucher_code_snapshot, sell_price, cost_price, warranty_policy_snapshot,
-                payment_content, payment_expires_at, status, fulfillment_type, quantity
-              ) values (
-                ${orderCode}, ${customerId ?? null}, ${orderCustomerName}, ${orderCustomerContact}, ${input.customer_note ?? null},
-                ${product.id}, ${product.provider_product?.id ?? null}, ${product.provider_id}, ${product.external_product_id},
-                ${product.name}, ${listPrice}, ${discountAmount}, ${voucherId},
-                ${voucherCode}, ${finalAmount}, ${toNumber(product.cost_price) * quantity}, ${product.warranty_policy},
-                ${orderCode}, now() + (${ORDER_PAYMENT_HOLD_TTL_SECONDS} * interval '1 second'),
-                'CHO_THANH_TOAN', ${product.fulfillment_type}, ${quantity}
-              ) returning *
-            `;
+        const order = await tx.savepoint(async (sp) => {
+          const [inserted] = tracking
+            ? await sp<EncryptedOrderRow[]>`
+                insert into private.orders (
+                  order_code, customer_id, visitor_id, visitor_session_id,
+                  customer_name, customer_contact, customer_note,
+                  shop_product_id, provider_product_id, provider_id, external_product_id,
+                  product_name, list_price_snapshot, discount_amount, voucher_id,
+                  voucher_code_snapshot, sell_price, cost_price, warranty_policy_snapshot,
+                  payment_content, payment_expires_at, status, fulfillment_type, quantity
+                ) values (
+                  ${orderCode}, ${customerId ?? null}, ${tracking.visitorId}, ${tracking.sessionId},
+                  ${orderCustomerName}, ${orderCustomerContact}, ${input.customer_note ?? null},
+                  ${product.id}, ${product.provider_product?.id ?? null}, ${product.provider_id}, ${product.external_product_id},
+                  ${product.name}, ${listPrice}, ${discountAmount}, ${voucherId},
+                  ${voucherCode}, ${finalAmount}, ${toNumber(product.cost_price) * quantity}, ${product.warranty_policy},
+                  ${orderCode}, now() + (${ORDER_PAYMENT_HOLD_TTL_SECONDS} * interval '1 second'),
+                  'CHO_THANH_TOAN', ${product.fulfillment_type}, ${quantity}
+                ) returning *
+              `
+            : await sp<EncryptedOrderRow[]>`
+                insert into private.orders (
+                  order_code, customer_id, customer_name, customer_contact, customer_note,
+                  shop_product_id, provider_product_id, provider_id, external_product_id,
+                  product_name, list_price_snapshot, discount_amount, voucher_id,
+                  voucher_code_snapshot, sell_price, cost_price, warranty_policy_snapshot,
+                  payment_content, payment_expires_at, status, fulfillment_type, quantity
+                ) values (
+                  ${orderCode}, ${customerId ?? null}, ${orderCustomerName}, ${orderCustomerContact}, ${input.customer_note ?? null},
+                  ${product.id}, ${product.provider_product?.id ?? null}, ${product.provider_id}, ${product.external_product_id},
+                  ${product.name}, ${listPrice}, ${discountAmount}, ${voucherId},
+                  ${voucherCode}, ${finalAmount}, ${toNumber(product.cost_price) * quantity}, ${product.warranty_policy},
+                  ${orderCode}, now() + (${ORDER_PAYMENT_HOLD_TTL_SECONDS} * interval '1 second'),
+                  'CHO_THANH_TOAN', ${product.fulfillment_type}, ${quantity}
+                ) returning *
+              `;
+          return inserted;
+        });
         if (product.fulfillment_type === "LOCAL_INVENTORY") {
           await reserveLocalInventoryForOrder(tx, {
             actorType: "SYSTEM",

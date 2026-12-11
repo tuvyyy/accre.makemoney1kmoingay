@@ -10,6 +10,10 @@ export type Provider = {
   description: string | null;
   is_active: boolean;
   archived_at?: string | null;
+  health_status?: string | null;
+  consecutive_failures?: number | null;
+  circuit_open_until?: string | null;
+  balance_status?: string | null;
   last_synced_at?: string | null;
   last_sync_status?: "NEVER" | "RUNNING" | "SUCCESS" | "FAILED";
   last_sync_message?: string | null;

@@ -34,6 +34,8 @@ export type Product = ShopProduct & {
   cost_price_known?: boolean;
   stock_quantity?: number | null;
   stock_known?: boolean;
+  /** Units in paid/fulfilled web orders; null when unknown. */
+  sold_count?: number | null;
   stock_status: string;
   fulfillment_type: FulfillmentType;
   provider?: Provider | null;

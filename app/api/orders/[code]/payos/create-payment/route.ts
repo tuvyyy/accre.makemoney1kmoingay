@@ -11,7 +11,11 @@ export async function POST(
   const { code } = await params;
   const blocked = await requirePreauthCsrf(request);
   if (blocked) return blocked;
-  const authorizedOrder = await getPublicOrderByCode(code, await getOrderAuthorization(request));
+  const authorizedOrder = await getPublicOrderByCode(
+    code,
+    await getOrderAuthorization(request, undefined, code),
+    { requireAccess: true },
+  );
   if (!authorizedOrder) return NextResponse.json({ ok: false, message: "Order access denied" }, { status: 403 });
 
   try {
@@ -39,6 +43,8 @@ export async function POST(
       clientMessage = "Đơn hàng không còn ở trạng thái chờ thanh toán.";
     } else if (errorMessage === "Payment window expired") {
       clientMessage = "Đơn hàng đã hết hạn thanh toán.";
+    } else if (errorMessage === "PAYOS_AMOUNT_TOO_LOW") {
+      clientMessage = "Số tiền thanh toán tối thiểu qua PayOS là 2.000đ.";
     }
 
     return NextResponse.json(

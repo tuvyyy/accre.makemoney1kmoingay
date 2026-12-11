@@ -21,8 +21,12 @@ type AuthConfig = {
   maintenancePreview?: boolean;
   emailPreview?: boolean;
   approvalRequired?: boolean;
+  supportZaloPhone?: string;
+  supportZaloUrl?: string;
 };
+type AuthMode = "login" | "register" | "forgot";
 type RegistrationStage = "contact" | "password" | "verify" | "success";
+type ForgotStage = "request" | "reset" | "done";
 type FieldAvailabilityStatus = AvailabilityStatus | "invalid";
 // Enable the form only after its client handlers attach. POST also keeps the
 // browser's native fallback from placing credentials in the address bar.
@@ -31,7 +35,10 @@ const clientReady = () => true;
 const serverReady = () => false;
 
 export function MinimalCustomerAuth(config: AuthConfig) {
-  const register = usePathname() === "/register";
+  const pathname = usePathname();
+  const mode: AuthMode = pathname === "/register" ? "register" : pathname === "/forgot-password" ? "forgot" : "login";
+  const register = mode === "register";
+  const forgot = mode === "forgot";
   const [entranceComplete, setEntranceComplete] = useState(false);
   const [motionPaused, setMotionPaused] = useState(false);
 
@@ -50,8 +57,18 @@ export function MinimalCustomerAuth(config: AuthConfig) {
     };
   }, []);
 
+  const headlineTop = forgot ? "Quên mật khẩu?" : register ? "Một khởi đầu," : "Chào bạn,";
+  const headlineBottom = forgot ? "lấy lại thật nhanh." : register ? "nhiều trải nghiệm." : "mừng bạn trở lại.";
+  const storyDescription = forgot
+    ? "Xác thực qua email đã đăng ký để đặt lại mật khẩu mới và tiếp tục sử dụng tài khoản AccRe."
+    : register
+      ? "Tạo tài khoản để bắt đầu khám phá những sản phẩm số được chọn lọc tại AccRe."
+      : "Tiếp tục khám phá và sử dụng những sản phẩm số được chọn lọc tại AccRe.";
+  const cardLabel = forgot ? "Quên mật khẩu" : register ? "Tạo tài khoản" : "Đăng nhập";
+  const cardTopline = forgot ? "KHÔI PHỤC MẬT KHẨU" : register ? "ACCRE" : "ĐĂNG NHẬP ACCRE";
+
   return (
-    <main className={styles.viewport} data-page={register ? "register" : "login"}
+    <main className={styles.viewport} data-page={mode}
       data-entrance={entranceComplete ? "complete" : "running"} data-motion-paused={motionPaused}
       onFocusCapture={() => setEntranceComplete(true)} onPointerDown={() => setEntranceComplete(true)}>
       <VintageFrame className={styles.authFrame} />
@@ -71,16 +88,18 @@ export function MinimalCustomerAuth(config: AuthConfig) {
         <aside className={styles.story}>
           <p className={styles.eyebrow}><span /> ACCRE <span /></p>
           <h2 className={styles.headline}>
-            <span className={styles.headlineLine}>{register ? "Một khởi đầu," : "Chào bạn,"}</span>
-            <em className={styles.headlineLine}>{register ? "nhiều trải nghiệm." : "mừng bạn trở lại."}</em>
+            <span className={styles.headlineLine}>{headlineTop}</span>
+            <em className={styles.headlineLine}>{headlineBottom}</em>
           </h2>
-          <p className={styles.storyDescription}>{register ? "Tạo tài khoản để bắt đầu khám phá những sản phẩm số được chọn lọc tại AccRe." : "Tiếp tục khám phá và sử dụng những sản phẩm số được chọn lọc tại AccRe."}</p>
+          <p className={styles.storyDescription}>{storyDescription}</p>
         </aside>
         <div className={styles.cardEntrance}>
-          <section className={styles.card} aria-label={register ? "Tạo tài khoản" : "Đăng nhập"}>
+          <section className={styles.card} aria-label={cardLabel}>
           <DocumentCorners />
-          <div className={styles.cardTopline}><span aria-hidden="true">✦</span> {register ? "ACCRE" : "ĐĂNG NHẬP ACCRE"} <span aria-hidden="true">✦</span></div>
-          <CustomerAuthForm key={register ? "register" : "login"} register={register} {...config} />
+          <div className={styles.cardTopline}><span aria-hidden="true">✦</span> {cardTopline} <span aria-hidden="true">✦</span></div>
+          {forgot
+            ? <ForgotPasswordForm key="forgot" {...config} />
+            : <CustomerAuthForm key={mode} register={register} {...config} />}
           <div className={styles.cardFootnote} aria-hidden="true" />
         </section></div>
       </div>
@@ -365,6 +384,9 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
                         <input type="checkbox" name="remember" defaultChecked={draft.remember} />
                         Ghi nhớ tôi trong 30 ngày
                       </label>
+                      <Link href="/forgot-password" scroll={false} className={styles.forgotLink}>
+                        Quên mật khẩu?
+                      </Link>
                     </div>
                   </>}
                 </>
@@ -391,6 +413,215 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
         )}
       </div>
       <AuthErrorDialog error={register ? error : ""} onClose={() => setError("")} />
+    </div>
+  );
+}
+
+function ForgotPasswordForm({
+  otpPortal,
+  maintenancePreview = false,
+  emailPreview = false,
+  supportZaloPhone = "",
+  supportZaloUrl = "",
+}: AuthConfig) {
+  const hydrated = useSyncExternalStore(subscribeToHydration, clientReady, serverReady);
+  const [stage, setStage] = useState<ForgotStage>("request");
+  const [identifier, setIdentifier] = useState("");
+  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [retryAfter, setRetryAfter] = useState(0);
+  const requestController = useRef<AbortController | null>(null);
+  const firstField = useRef<HTMLInputElement>(null);
+
+  useEffect(() => () => requestController.current?.abort(), []);
+  useEffect(() => {
+    if (stage === "reset") firstField.current?.focus({ preventScroll: true });
+  }, [stage]);
+  useEffect(() => {
+    if (retryAfter <= 0) return;
+    const timer = setTimeout(() => setRetryAfter(value => Math.max(0, value - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [retryAfter]);
+
+  function showError(err: unknown) {
+    if (err instanceof Error && err.name === "AbortError") return;
+    setError(err instanceof Error ? err.message : "Lỗi kết nối. Vui lòng thử lại.");
+  }
+
+  async function post(url: string, body: unknown) {
+    requestController.current?.abort();
+    const controller = new AbortController();
+    requestController.current = controller;
+    const headers = { "content-type": "application/json", ...await preauthCsrfHeader(controller.signal) };
+    const response = await fetch(url, {
+      method: "POST",
+      credentials: "same-origin",
+      headers,
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      if (response.status === 429) setRetryAfter(Number(response.headers.get("retry-after")) || 60);
+      throw new Error(result.message || (response.status === 403 ? "Phiên thao tác đã hết hạn. Vui lòng tải lại trang rồi thử lại." : "Chưa thể xử lý. Vui lòng thử lại sau."));
+    }
+    return result;
+  }
+
+  async function requestCode() {
+    const result = await post("/api/auth/forgot-password", { identifier: identifier.trim() });
+    setRetryAfter(result.retryAfter || 60);
+    setNotice(result.message || "Nếu tài khoản tồn tại và đã có email, mã xác thực 6 số đã được gửi. Kiểm tra cả thư rác.");
+    setStage("reset");
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setError("");
+    if (stage === "reset" && password !== confirm) {
+      setError("Mật khẩu xác nhận chưa khớp. Vui lòng nhập lại cho giống mật khẩu mới.");
+      return;
+    }
+    setBusy(true);
+    try {
+      if (stage === "request") {
+        await requestCode();
+      } else if (stage === "reset") {
+        await post("/api/auth/reset-password", { code: code.trim(), password });
+        setStage("done");
+      }
+    } catch (err) {
+      showError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resend() {
+    if (busy || retryAfter > 0) return;
+    setBusy(true);
+    setError("");
+    try {
+      await requestCode();
+    } catch (err) {
+      showError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const done = stage === "done";
+  const activeStep = stage === "request" ? 0 : 1;
+  const requiredMark = <span className={styles.required} aria-hidden="true">{"\u00a0*"}</span>;
+  const title = done ? "Đặt lại mật khẩu thành công" : stage === "reset" ? "Đặt mật khẩu mới" : "Quên mật khẩu";
+  const description = done
+    ? "Mật khẩu mới đã sẵn sàng."
+    : stage === "reset"
+      ? "Nhập mã 6 số vừa gửi qua email và chọn mật khẩu mới."
+      : otpPortal
+        ? "Mã xác thực 6 số sẽ gửi về email đã gắn với tài khoản (không gửi qua SMS)."
+        : "Nhập email đã đăng ký để nhận mã xác thực 6 số.";
+  const zaloHref = supportZaloUrl.trim() || (supportZaloPhone.trim() ? `https://zalo.me/${supportZaloPhone.replace(/\D/g, "")}` : "");
+
+  return (
+    <div className={styles.formSurface}>
+      <div className={styles.flow} data-stage={stage}>
+        <header key={`forgot-${stage}`} className={styles.header}>
+          <p className={styles.formEyebrow}>KHÔI PHỤC TÀI KHOẢN</p>
+          <h1 className={styles.heading}>{title}</h1>
+          <p className={styles.description}>{description}</p>
+        </header>
+        <ol className={styles.steps} aria-label="Tiến trình đặt lại mật khẩu"
+          style={{ "--step-progress": done ? 1 : activeStep } as React.CSSProperties}>
+          {["Xác minh", "Mật khẩu mới"].map((label, index) => (
+            <li key={label} aria-current={!done && activeStep === index ? "step" : undefined} data-complete={done || activeStep > index}>
+              <span>{done || activeStep > index ? <Check size={12} /> : index + 1}</span>{label}
+            </li>
+          ))}
+        </ol>
+        {maintenancePreview && <OtpPreviewBanner />}
+        {done ? (
+          <div role="status" className={styles.successState}>
+            <div className={styles.stateIcon}><Check size={20} /></div>
+            <p className={styles.success}>Mật khẩu mới đã được cập nhật và các phiên đăng nhập cũ đã được đăng xuất. Bạn có thể đăng nhập lại ngay.</p>
+            <Link href="/login" scroll={false} className={styles.action}>Đăng nhập ngay <ArrowRight size={18} /></Link>
+          </div>
+        ) : (
+          <form method="post" onSubmit={submit} className={styles.form} aria-busy={busy} key={stage}>
+            <fieldset disabled={busy || !hydrated} className={styles.fields}>
+              {stage === "request" ? (
+                <div className={styles.fieldGroup}>
+                  <label className={styles.label}>{otpPortal ? "SĐT hoặc email" : "Email"}{requiredMark}
+                    <span className={styles.validatedInput}>
+                      <Mail size={18} className={styles.inputLeadingIcon} aria-hidden="true" />
+                      <input name="identifier" type={otpPortal ? "text" : "email"} required maxLength={255}
+                        autoComplete="username" className={`${styles.input} ${styles.contactInput}`}
+                        placeholder={otpPortal ? "Nhập SĐT hoặc email đã đăng ký" : "Nhập email đã đăng ký"}
+                        value={identifier} onChange={event => setIdentifier(event.target.value)} />
+                    </span>
+                  </label>
+                </div>
+              ) : (
+                <>
+                  <label className={styles.label}>Mã xác thực 6 số{requiredMark}
+                    <input ref={firstField} name="code" type="text" inputMode="numeric" pattern="[0-9]{6}"
+                      minLength={6} maxLength={6} autoComplete="one-time-code" required
+                      className={`${styles.input} ${styles.codeInput}`} placeholder="000000"
+                      value={code} onChange={event => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))} />
+                  </label>
+                  <div className={styles.passwordRow}>
+                    <PasswordField value={password} show={showPassword} onShow={() => setShowPassword(value => !value)}
+                      register onChange={setPassword} />
+                    <label className={styles.label}>Nhập lại mật khẩu{requiredMark}
+                      <input name="confirm" type={showPassword ? "text" : "password"} minLength={12} maxLength={128}
+                        required autoComplete="new-password" className={styles.input} placeholder="Nhập lại mật khẩu mới"
+                        value={confirm} onChange={event => setConfirm(event.target.value)} />
+                    </label>
+                  </div>
+                </>
+              )}
+            </fieldset>
+            {stage === "reset" && notice && <p role="status" className={styles.notice}>{notice}</p>}
+            {emailPreview && stage === "request" && <p className={styles.notice}>Bản thử: mã đặt lại mật khẩu gửi vào hộp thư giả.</p>}
+            <button disabled={!hydrated || busy} className={styles.action}>
+              <span>{busy ? "Đang xử lý…" : stage === "request" ? "Gửi mã xác thực" : "Đặt lại mật khẩu"}</span>
+              {busy ? <LoaderCircle size={18} className={styles.spinner} aria-hidden="true" /> : <ArrowRight size={18} aria-hidden="true" />}
+            </button>
+            {stage === "request" ? (
+              <>
+                <div className={styles.supportNote}>
+                  <span><strong>Tài khoản chưa gắn email?</strong> Nhắn Zalo shop để admin cấp lại mật khẩu nhanh cho bạn.</span>
+                  {(zaloHref || supportZaloPhone.trim()) && (
+                    <div className={styles.supportNoteActions}>
+                      {zaloHref && (
+                        <a href={zaloHref} target="_blank" rel="noopener noreferrer" className={styles.link}>
+                          Nhắn Zalo hỗ trợ <ArrowUpRight size={13} />
+                        </a>
+                      )}
+                      {supportZaloPhone.trim() && <span>Zalo: {supportZaloPhone.trim()}</span>}
+                    </div>
+                  )}
+                </div>
+                <p className={styles.registerPrompt}>Nhớ mật khẩu rồi? <Link href="/login" scroll={false} className={styles.link}>Quay lại đăng nhập <ArrowUpRight size={14} /></Link></p>
+              </>
+            ) : (
+              <div className={styles.codeActions}>
+                <button type="button" disabled={busy} className={styles.textButton} onClick={() => { setStage("request"); setNotice(""); setCode(""); }}><ArrowLeft size={15} /> Sửa thông tin</button>
+                <button type="button" disabled={busy || retryAfter > 0} className={styles.textButton} onClick={resend}>
+                  {retryAfter > 0 ? `Gửi lại sau ${retryAfter}s` : "Gửi lại mã"}
+                </button>
+              </div>
+            )}
+          </form>
+        )}
+      </div>
+      <AuthErrorDialog error={error} onClose={() => setError("")} />
     </div>
   );
 }

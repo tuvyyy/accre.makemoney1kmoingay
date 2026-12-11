@@ -151,7 +151,7 @@ export async function getAdminProductsPage(input: AdminProductListQuery): Promis
       left join private.providers p on p.id = pp.provider_id
       where pp.archived_at is null
         and p.archived_at is null
-        and coalesce(upper(p.code), '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO', 'API_B', 'MANUAL')
+        and coalesce(upper(p.code), '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO', 'SUMISTORE', 'HATDE', 'HATDESHOP', 'GPT_GIA_RE', 'HIT_MEOW', 'LEHAI_PREMIUM', 'BLACKHATWORLD', 'BHW', 'VIOTP', 'API_B', 'MANUAL')
         and (
           ${query.providerCode}::text is null
           or (${query.providerCode} = 'API_ONLY' and coalesce(upper(p.code), '') <> 'OWN_STORE')
@@ -306,7 +306,7 @@ export async function getAdminProductById(productId: string): Promise<Product | 
     where sp.id = ${productId}
       and pp.archived_at is null
       and p.archived_at is null
-      and coalesce(p.code, '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO', 'API_B', 'MANUAL')
+      and coalesce(upper(p.code), '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO', 'SUMISTORE', 'HATDE', 'HATDESHOP', 'GPT_GIA_RE', 'HIT_MEOW', 'LEHAI_PREMIUM', 'BLACKHATWORLD', 'BHW', 'VIOTP', 'API_B', 'MANUAL')
     limit 1
   `);
   return row ? normalizeProduct(row) : null;

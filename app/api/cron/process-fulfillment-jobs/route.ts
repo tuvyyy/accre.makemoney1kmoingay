@@ -1,5 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { requireCronSecret } from "@/lib/api-auth";
+import { env } from "@/lib/env";
+import { validFulfillmentWorkerSignature } from "@/lib/security/fulfillment-worker-auth";
 import {
   getNextPendingFulfillmentJobs,
   processFulfillmentJob,
@@ -8,10 +10,14 @@ import {
 import { runAdminAlertCycle } from "@/lib/services/admin-alert-service";
 import { scheduleTelegramOrderNotifications } from "@/lib/telegram/order-notifications";
 
-export async function POST(request: Request) {
-  const authError = requireCronSecret(request);
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
-  if (authError) {
+async function run(request: Request) {
+  const authError = requireCronSecret(request);
+  const signedWorker = validFulfillmentWorkerSignature(request, env.cronSecret);
+
+  if (authError && !signedWorker) {
     return authError;
   }
 
@@ -40,10 +46,16 @@ export async function POST(request: Request) {
     }
   });
 
-  return NextResponse.json({
-    ok: true,
-    processed: results.length,
-    results,
-    recoveredUnknown,
-  });
+  return NextResponse.json(
+    {
+      ok: true,
+      processed: results.length,
+      results: signedWorker ? undefined : results,
+      recoveredUnknown,
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }
+
+export const GET = run;
+export const POST = run;

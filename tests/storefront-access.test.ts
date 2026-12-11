@@ -30,7 +30,6 @@ describe("private storefront rollout", () => {
     "/checkout/example",
     "/order/123",
     "/account",
-    "/forgot-password",
     "/anything",
     "/login/fake",
     "/administrator",
@@ -47,6 +46,7 @@ describe("private storefront rollout", () => {
   it.each([
     "/login",
     "/register/",
+    "/forgot-password",
     "/otp",
     "/otp/login",
     "/admin-login",

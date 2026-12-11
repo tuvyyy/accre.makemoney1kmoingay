@@ -201,6 +201,19 @@
   }
 }
 
+/* Narrow phones: slimmer corners so the frame stops eating into the content */
+@media (max-width: 400px) {
+  .frame {
+    --frame-inset: 2px;
+    --corner-size: 34px;
+    --frame-line: rgba(201, 178, 139, 0.6);
+  }
+
+  .horizontalOrnament {
+    width: calc(var(--horizontal-ornament-width) * 0.85);
+  }
+}
+
 @media (max-height: 520px) {
   .frame {
     --corner-size: clamp(34px, 8vh, 48px);

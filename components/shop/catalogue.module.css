@@ -1,6 +1,6 @@
 .catalogue { padding: 24px 0 64px; color: #edddc3; }
 .srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.topbar { display: grid; grid-template-columns: minmax(0, 1fr) 136px; align-items: center; gap: 12px; }
+.topbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; }
 .search { position: relative; display: flex; align-items: center; gap: 10px; min-width: 0; height: 48px; padding: 0 14px; border: 1px solid #a7855566; border-radius: 8px; background: #2b21187a; color: #c6ad88; transition: border-color 160ms ease, background 160ms ease; }
 .search:focus-within { border-color: #d5b680; background: #36291d; }
 .search > svg { flex-shrink: 0; }
@@ -8,15 +8,16 @@
 .search input::placeholder { color: #c5b294; opacity: .85; }
 .search button { display: grid; width: 32px; height: 36px; place-items: center; flex-shrink: 0; border: 0; border-radius: 4px; background: transparent; color: #ddc6a0; cursor: pointer; }
 .search button:hover { background: #c9a67014; }
-.sort { height: 48px; min-width: 0; width: 100%; padding: 0 10px; border: 1px solid #a785554d; border-radius: 8px; background: #251d16; color: #deceb3; outline-offset: 3px; font-size: 13px; cursor: pointer; color-scheme: dark; }
-.sort option { color: #eedcbe; background: #251d16; }
+.sort { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sortOption { position: relative; }
+.sortOption .tab { display: inline-flex; align-items: center; }
 .filters { display: flex; align-items: center; gap: 14px; margin: 16px 0 22px; }
-.filterLabel { flex-shrink: 0; font-size: 13px; color: #bba789; }
+.filterLabel, .sortLabel { flex-shrink: 0; font-size: 13px; color: #bba789; }
 .tabs { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; padding: 2px 1px; }
 .tab { min-height: 38px; padding: 0 15px; flex-shrink: 0; border: 1px solid #a17c453d; border-radius: 6px; background: transparent; color: #c9b491; font-size: 13px; font-weight: 500; cursor: pointer; transition: background 160ms ease, color 160ms ease; }
 .tab:hover { color: #f2e2c5; background: #b9986220; }
 .activeTab, .activeTab:hover { border-color: #cfb07a; background: #d9c29a; color: #35271a; }
-.tab:focus-visible, .search button:focus-visible { outline: 2px solid #e0be84; outline-offset: 2px; }
+.tab:focus-visible, .sortOption input:focus-visible + .tab, .search button:focus-visible { outline: 2px solid #e0be84; outline-offset: 2px; }
 .pagination { display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: 26px; font-size: 14px; }
 .pagination label { display: flex; align-items: center; gap: 9px; }
 .pagination button, .pagination select { height: 44px; min-width: 44px; border: 1px solid #a7855566; border-radius: 6px; background: #251d16; color: #edddc3; cursor: pointer; }
@@ -25,15 +26,20 @@
 .pagination button:disabled { opacity: .35; cursor: default; }
 @media (max-width: 600px) {
   .catalogue { padding-top: 14px; padding-bottom: 32px; }
-  .topbar { grid-template-columns: minmax(0, 1fr) 88px; gap: 8px; }
+  .topbar { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .search { height: 44px; padding: 0 10px; gap: 7px; }
   .search input { font-size: 16px; }
   .search button { width: 24px; }
-  .sort { height: 44px; padding-inline: 6px; font-size: 12px; }
+  .sort { gap: 6px; }
+  .sortLabel { font-size: 12px; }
   .filters { display: block; margin: 12px 0 14px; }
   .filterLabel { display: block; margin-bottom: 6px; font-size: 12px; }
   .tabs { gap: 6px; }
   .tab { min-height: 36px; padding-inline: 10px; font-size: 12px; }
+}
+@media (max-width: 359px) {
+  .sort { gap: 4px; }
+  .sortOption .tab { padding-inline: 6px; }
 }
 @media (max-width: 767px) { .catalogue .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } }
 .serviceBand { padding: 0 0 24px; }
@@ -75,3 +81,21 @@
   .footer { gap: 10px; font-size: 11px; }
 }
 @media (prefers-reduced-motion: reduce) { .search, .tab { transition: none; } }
+
+/* Category chips: the "Danh mục" label is redundant; on phones the chips become one swipeable row. */
+.filterLabel { display: none; }
+@media (max-width: 767px) {
+  .filters { margin-inline: -16px; }
+  .tabs {
+    flex-wrap: nowrap;
+    padding: 2px 16px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 24px), transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 24px), transparent 100%);
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs > * { scroll-snap-align: start; }
+}

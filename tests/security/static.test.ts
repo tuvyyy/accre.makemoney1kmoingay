@@ -92,18 +92,20 @@ describe("security boundaries", () => {
     expect(payment.indexOf("if (requiresAdmin)")).toBeLessThan(payment.indexOf("insert into private.fulfillment_jobs"));
   });
 
-  it("keeps historical provider keys server-only and removed adapters unregistered", () => {
+  it("keeps active provider keys server-only and removed adapters purged", () => {
     const env = read("lib/env.ts");
     const providers = read("lib/product-providers/index.ts");
     const security = read("lib/product-providers/security.ts");
-    expect(env).toContain("process.env.HIT_MEOW_API_KEY");
-    expect(env).not.toContain(["NEXT_PUBLIC", "HIT_MEOW_API_KEY"].join("_"));
-    expect(providers).not.toContain('normalized === "HIT_MEOW"');
-    expect(security).toContain('HIT_MEOW: new Set(["canboso.com"])');
-    expect(env).toContain("process.env.LEHAI_PREMIUM_API_KEY");
-    expect(env).not.toContain(["NEXT_PUBLIC", "LEHAI_PREMIUM_API_KEY"].join("_"));
-    expect(providers).not.toContain('normalized === "LEHAI_PREMIUM"');
-    expect(security).toContain('LEHAI_PREMIUM: new Set(["api.lehaipremium.me"])');
+    expect(env).toContain("process.env.CANBOSO_API_KEY");
+    expect(env).toContain("process.env.SUNNYCAPCUT_API_KEY");
+    expect(env).toContain("process.env.ROBOTICVN_API_KEY");
+    expect(env).not.toContain(["NEXT_PUBLIC", "CANBOSO_API_KEY"].join("_"));
+    expect(env).not.toContain(["NEXT_PUBLIC", "SUNNYCAPCUT_API_KEY"].join("_"));
+    expect(env).not.toContain(["NEXT_PUBLIC", "ROBOTICVN_API_KEY"].join("_"));
+    for (const removed of ["SUMISTORE", "HATDE", "GPT_GIA_RE", "HIT_MEOW", "LEHAI_PREMIUM", "BLACKHATWORLD", "VIOTP"]) {
+      expect(providers).not.toContain(`normalized === "${removed}"`);
+      expect(security).not.toContain(`${removed}:`);
+    }
   });
 
   it("does not authorize delivery with order code alone", () => {

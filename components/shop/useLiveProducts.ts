@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Product } from "@/types";
 
-export function useLiveProducts(initialProducts: Product[]) {
+export function useLiveProducts(initialProducts: Product[], enabled = true) {
   const [products, setProducts] = useState(initialProducts);
   const [status, setStatus] = useState<"loading" | "ready" | "error">(
     initialProducts.length > 0 ? "ready" : "loading",
@@ -42,6 +42,8 @@ export function useLiveProducts(initialProducts: Product[]) {
   }, []);
 
   useEffect(() => {
+    if (!enabled) return;
+
     let disposed = false;
     // A missing SSE revision must not leave an initially empty catalog loading.
     queueMicrotask(() => { if (!disposed) void refresh(); });
@@ -64,7 +66,7 @@ export function useLiveProducts(initialProducts: Product[]) {
       window.clearInterval(fallback);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [refresh]);
+  }, [enabled, refresh]);
 
   return { isRefreshing, products, refresh, status };
 }

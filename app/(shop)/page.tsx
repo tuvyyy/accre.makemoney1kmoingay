@@ -1,5 +1,5 @@
 import { MaintenanceBanner } from "@/components/shop/MaintenanceBanner";
-import { MagazineProductsPage } from "@/components/shop/MagazineProductsPage";
+import { HomeLanding } from "@/components/shop/storefront/HomeLanding";
 import { getActiveProducts, getPaymentSettings, getSettings } from "@/lib/db";
 import { getCustomerSession } from "@/lib/auth/session";
 import { listCustomerGrants } from "@/lib/otp/portal-service";
@@ -13,6 +13,7 @@ export default async function ShopHomePage({
   searchParams?: Promise<{ product?: string }>;
 }) {
   const params = await searchParams;
+  const initialProductSlug = params?.product?.slice(0, 180);
   const [products, settings, support, customer] = await Promise.all([
     getActiveProducts(),
     getSettings(),
@@ -23,10 +24,10 @@ export default async function ShopHomePage({
   const hasOtpAccess = grants.some(grant => grantIsUsable(grant));
 
   return (
-    <MagazineProductsPage
+    <HomeLanding
       banner={<MaintenanceBanner settings={settings} />}
       customer={customer ? { email: customer.email, name: customer.name, hasOtpAccess } : null}
-      initialProductSlug={params?.product?.slice(0, 180)}
+      initialProductSlug={initialProductSlug}
       products={products}
       support={support}
     />

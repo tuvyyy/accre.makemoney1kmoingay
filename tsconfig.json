@@ -39,7 +39,9 @@
     ".next-otp-shop-maintenance-preview/types/**/*.ts",
     ".next-otp-shop-maintenance-preview/dev/types/**/*.ts",
     ".next-auth-theme-preview/types/**/*.ts",
-    ".next-auth-theme-preview/dev/types/**/*.ts"
+    ".next-auth-theme-preview/dev/types/**/*.ts",
+    ".next-local/types/**/*.ts",
+    ".next-local/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

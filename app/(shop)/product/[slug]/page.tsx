@@ -6,5 +6,5 @@ export default async function ProductDetailRedirect({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  redirect(`/?product=${encodeURIComponent(slug)}#products`);
+  redirect(`/products?product=${encodeURIComponent(slug)}`);
 }

@@ -1,0 +1,199 @@
+/* ---- Empty state: an opened, empty envelope floating over its shadow ---- */
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 44px 16px 52px;
+  text-align: center;
+}
+
+.scene {
+  position: relative;
+  width: 168px;
+  height: 150px;
+  margin-bottom: 6px;
+}
+
+.shadow {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  width: 120px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(0, 0, 0, 0.55), transparent 70%);
+  translate: -50% 0;
+  animation: shadow-breathe 4.5s ease-in-out infinite;
+}
+
+.envelope {
+  position: absolute;
+  bottom: 26px;
+  left: 50%;
+  width: 150px;
+  height: 96px;
+  translate: -50% 0;
+  animation: envelope-float 4.5s ease-in-out infinite;
+}
+
+.back,
+.pocket,
+.flap {
+  position: absolute;
+  display: block;
+}
+
+.back {
+  inset: 0;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #cfb084, #bf9e6f);
+  box-shadow: inset 0 0 0 1px rgba(122, 88, 48, 0.4);
+}
+
+/* Opened flap, standing up behind the envelope */
+.flap {
+  bottom: 100%;
+  left: 0;
+  width: 100%;
+  height: 62px;
+  background: linear-gradient(0deg, #d9bd91, #caa877);
+  clip-path: polygon(0 100%, 50% 0, 100% 100%);
+  transform-origin: 50% 100%;
+  animation: flap-sway 4.5s ease-in-out infinite;
+}
+
+/* Front pocket made of the two side folds and the bottom fold */
+.pocket {
+  inset: 0;
+  border-radius: 6px;
+  background:
+    linear-gradient(to top right, #e6d0a8 49.5%, transparent 50%) left bottom / 50% 100% no-repeat,
+    linear-gradient(to top left, #e6d0a8 49.5%, transparent 50%) right bottom / 50% 100% no-repeat,
+    linear-gradient(0deg, #ecd9b5 0 46%, transparent 46%);
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.35);
+}
+
+/* A few specks drifting out of the empty envelope */
+.dust,
+.dust::before,
+.dust::after {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(229, 198, 142, 0.6);
+  content: "";
+}
+
+.dust {
+  top: -6px;
+  left: 46%;
+  animation: dust-rise 3.6s ease-out infinite;
+}
+
+.dust::before {
+  top: 4px;
+  left: -26px;
+  width: 3px;
+  height: 3px;
+  animation: dust-rise 3.6s ease-out 1.2s infinite;
+}
+
+.dust::after {
+  top: 2px;
+  left: 30px;
+  width: 3px;
+  height: 3px;
+  animation: dust-rise 3.6s ease-out 2.2s infinite;
+}
+
+@keyframes envelope-float {
+  0%, 100% { translate: -50% 0; rotate: -2deg; }
+  50% { translate: -50% -8px; rotate: 2deg; }
+}
+
+@keyframes shadow-breathe {
+  0%, 100% { opacity: 1; scale: 1; }
+  50% { opacity: 0.6; scale: 0.85; }
+}
+
+@keyframes flap-sway {
+  0%, 100% { rotate: 0deg; }
+  50% { rotate: -3deg; }
+}
+
+@keyframes dust-rise {
+  0% { opacity: 0; translate: 0 0; }
+  20% { opacity: 1; }
+  100% { opacity: 0; translate: 6px -46px; }
+}
+
+.title {
+  margin: 0;
+  color: #f3e7d0;
+  font-family: var(--font-vintage-heading), Georgia, serif;
+  font-size: 24px;
+  font-style: italic;
+  font-weight: 500;
+}
+
+.note {
+  max-width: 380px;
+  margin: 0;
+  color: #a8957a;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.note strong {
+  color: #e5c68e;
+  font-weight: 600;
+}
+
+.action {
+  margin-top: 8px;
+}
+
+.action button,
+.action a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 18px;
+  border: 1px solid rgba(229, 198, 142, 0.55);
+  border-radius: 999px;
+  background: rgba(229, 198, 142, 0.08);
+  color: #f3e7d0;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 200ms ease, border-color 200ms ease;
+}
+
+.action button:hover,
+.action a:hover {
+  border-color: #e5c68e;
+  background: rgba(229, 198, 142, 0.16);
+}
+
+.action button:focus-visible,
+.action a:focus-visible {
+  outline: 2px solid #e9c48a;
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shadow,
+  .envelope,
+  .flap,
+  .dust,
+  .dust::before,
+  .dust::after {
+    animation: none;
+  }
+
+  .dust {
+    display: none;
+  }
+}

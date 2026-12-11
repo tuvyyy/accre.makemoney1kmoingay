@@ -18,6 +18,7 @@ import { releaseLocalInventoryForOrder } from "@/lib/services/order-inventory-re
 import { paymentDescriptionForOrder } from "@/lib/payments/payment-description";
 
 export const PAYOS_PAYMENT_TTL_SECONDS = ORDER_PAYMENT_HOLD_TTL_SECONDS;
+export const MIN_PAYOS_ORDER_AMOUNT = 2_000;
 
 export type PublicPayOSPaymentInfo = {
   checkoutUrl: string; qrCode: string | null; orderCode: number;
@@ -59,9 +60,13 @@ export async function createPayOSPaymentForOrder(orderCode: string): Promise<Pub
     throw new Error("Payment window expired");
   }
 
+  const amount = Math.round(toNumber(order.sell_price));
+  if (!Number.isSafeInteger(amount) || amount < MIN_PAYOS_ORDER_AMOUNT) {
+    throw new Error("PAYOS_AMOUNT_TOO_LOW");
+  }
+
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const payosOrderCode = generatePayOSOrderCode();
-    const amount = Math.round(toNumber(order.sell_price));
     const baseUrl = appUrl();
     const paymentLink: CreatePaymentLinkResponse = await getPayOSClient().paymentRequests.create({
       orderCode: payosOrderCode,

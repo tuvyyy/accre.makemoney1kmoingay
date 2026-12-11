@@ -172,25 +172,37 @@ async function main() {
     throw new Error("CanBoSo API returned no products");
   }
 
-  const { data: provider, error: providerError } = await supabase
+  let { data: provider, error: providerError } = await supabase
     .from("providers")
-    .upsert(
-      {
-        name: "Bảo Thắng",
-        code: "CANBOSO",
-        type: "API",
-        base_url: canbosoBaseUrl,
-        api_key_env_name: "CANBOSO_API_KEY",
-        description: "Shop Bảo Thắng dùng Buyer API v2 trên nền tảng CanBoSo.",
-        is_active: true,
-      },
-      { onConflict: "code" },
-    )
     .select("*")
+    .eq("code", "CANBOSO")
     .single();
 
   if (providerError) {
     throw providerError;
+  }
+
+  if (!provider) {
+    ({ data: provider, error: providerError } = await supabase
+      .from("providers")
+      .upsert(
+        {
+          name: "Bảo Thắng",
+          code: "CANBOSO",
+          type: "API",
+          base_url: canbosoBaseUrl,
+          api_key_env_name: "CANBOSO_API_KEY",
+          description: "Shop Bảo Thắng dùng Buyer API v2 trên nền tảng CanBoSo.",
+          is_active: true,
+        },
+        { onConflict: "code" },
+      )
+      .select("*")
+      .single());
+
+    if (providerError) {
+      throw providerError;
+    }
   }
 
   const providerProductRows = products.map((product) => {
@@ -255,13 +267,7 @@ async function main() {
     })
     .filter(Boolean);
 
-  const { error: shopProductError } = await supabase
-    .from("shop_products")
-    .upsert(shopProductRows, { onConflict: "slug" });
-
-  if (shopProductError) {
-    throw shopProductError;
-  }
+  await supabase.syncShopProductsByProviderProductId(shopProductRows);
 
   const syncStats = await supabase.finalizeProviderCatalog({
     providerId: provider.id,
@@ -274,7 +280,8 @@ async function main() {
 }
 
 main().then(() => supabase.end()).catch(async (error) => {
-  console.error(error);
+  const message = error instanceof Error ? error.message : String(error ?? "CanBoSo sync failed");
+  console.error(message.replaceAll(canbosoApiKey, "***"));
   await supabase.end();
   process.exit(1);
 });

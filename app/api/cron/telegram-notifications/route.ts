@@ -3,6 +3,7 @@ import { requireCronSecret } from "@/lib/api-auth";
 import { processTelegramNotificationBatch, processTelegramNotificationEvent } from "@/lib/telegram/notifications";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export async function POST(request: Request) {
   const authError = requireCronSecret(request);

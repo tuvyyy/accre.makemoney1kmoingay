@@ -7,7 +7,7 @@ export function isStorefrontPreviewPath(rawPath: string) {
   try { path = decodeURIComponent(rawPath).replace(/\/+$/, "").toLowerCase() || "/"; }
   catch { return false; }
   if (path.includes("\\") || path.includes("//") || path.split("/").some(segment => segment === "." || segment === "..")) return false;
-  if (path === "/" || path === "/forgot-password") return true;
+  if (path === "/" || path === "/forgot-password" || path === "/huong-dan") return true;
   return ["/products", "/product", "/checkout", "/order", "/account",
     "/api/products", "/api/orders", "/api/account", "/api/settings", "/api/vouchers"]
     .some(prefix => path === prefix || path.startsWith(prefix + "/"));
@@ -34,7 +34,7 @@ export function isStorefrontBlocked(rawPath: string) {
   }
   if (within("/admin") || path === "/admin-login") return false;
   if (
-    ["/login", "/register", "/otp", "/otp/login", "/otp/register"].includes(
+    ["/login", "/register", "/forgot-password", "/otp", "/otp/login", "/otp/register"].includes(
       path,
     )
   )

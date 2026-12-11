@@ -24,7 +24,7 @@ function providerCheckpoint(job: FulfillmentJob) {
 }
 
 function hasPendingProviderSession(job: FulfillmentJob, order: JobOrder) {
-  return ["VIOTP", "ROBOTICVN"].includes(order.provider_code ?? "")
+  return order.provider_code === "ROBOTICVN"
     && providerCheckpoint(job)?.provider === order.provider_code;
 }
 
@@ -51,9 +51,8 @@ function readRemainingProviderBalance(rawResponse: unknown) {
 function readActualProviderCost(rawResponse: unknown, quantity = 1) {
   if (!rawResponse || typeof rawResponse !== "object") return null;
   const pricing = (rawResponse as { pricing?: { total_amount?: unknown; unit_price?: unknown } }).pricing;
-  const viotpPrice = (rawResponse as { data?: { Price?: unknown } }).data?.Price;
   const paymentAmount = (rawResponse as { payment?: { amount?: unknown } }).payment?.amount;
-  const value = pricing?.total_amount ?? (pricing?.unit_price == null ? undefined : Number(pricing.unit_price) * quantity) ?? paymentAmount ?? viotpPrice;
+  const value = pricing?.total_amount ?? (pricing?.unit_price == null ? undefined : Number(pricing.unit_price) * quantity) ?? paymentAmount;
   const cost = typeof value === "number" ? value : Number(value);
   return Number.isFinite(cost) && cost >= 0 ? cost : null;
 }
@@ -222,7 +221,14 @@ async function finishSafeFailure(
         locked_at = null, locked_by = null, updated_at = now()
       where id = ${job.id} and status = 'PROCESSING'
     `;
-    await tx`update private.providers set consecutive_failures = consecutive_failures + 1, circuit_open_until = case when consecutive_failures + 1 >= 5 then now() + interval '15 minutes' else circuit_open_until end, health_status = 'FAIL', updated_at = now() where id = ${order.provider_id}`;
+    await tx`
+      update private.providers
+      set consecutive_failures = consecutive_failures + 1,
+        circuit_open_until = case when consecutive_failures + 1 >= 5 then now() + interval '15 minutes' else circuit_open_until end,
+        health_status = case when consecutive_failures + 1 >= 5 then 'FAIL' else 'DEGRADED' end,
+        updated_at = now()
+      where id = ${order.provider_id}
+    `;
     await tx`insert into private.order_events (order_id, order_code, action, old_status, new_status, actor, metadata) values (${order.id}, ${order.order_code}, 'FULFILLMENT_FAILED_SAFE', ${order.status}, ${nextOrderStatus}, 'WORKER', ${tx.json({ code, attempt: job.attempts, exhausted })})`;
     await tx`insert into private.audit_logs (event_type, actor_type, order_id, outcome, metadata) values ('FULFILLMENT_FAILED_SAFE', 'SYSTEM', ${order.id}, 'FAILURE', ${tx.json({ code, attempt: job.attempts })})`;
   });
@@ -316,7 +322,14 @@ async function finishUnknown(
         })}, updated_at = now()
       where id = ${job.id} and status = 'PROCESSING'
     `;
-    await tx`update private.providers set consecutive_failures = consecutive_failures + 1, circuit_open_until = case when consecutive_failures + 1 >= 5 then now() + interval '15 minutes' else circuit_open_until end, health_status = 'FAIL', updated_at = now() where id = ${order.provider_id}`;
+    await tx`
+      update private.providers
+      set consecutive_failures = consecutive_failures + 1,
+        circuit_open_until = case when consecutive_failures + 1 >= 5 then now() + interval '15 minutes' else circuit_open_until end,
+        health_status = case when consecutive_failures + 1 >= 5 then 'FAIL' else 'DEGRADED' end,
+        updated_at = now()
+      where id = ${order.provider_id}
+    `;
     await tx`
       insert into private.order_events (order_id, order_code, action, old_status, new_status, actor, metadata)
       values (${order.id}, ${order.order_code}, 'FULFILLMENT_RECONCILIATION_REQUIRED', ${order.status}, 'LOI_API', 'SYSTEM',
@@ -347,13 +360,12 @@ async function continuePendingProviderSession(
   );
   const encrypted = encryptDeliveryData(result.pending.progressData);
   const firstProgress = !providerCheckpoint(job);
-  const isRoboticvn = order.provider_code === "ROBOTICVN";
-  const pendingNote = isRoboticvn ? "RoboticVN đã nhận đơn, đang chờ giao tài khoản" : "Đang chờ OTP từ SIM Việt Nam";
-  const pendingEvent = isRoboticvn ? "PROVIDER_ORDER_ACCEPTED" : "VIOTP_NUMBER_RENTED";
+  const pendingNote = "RoboticVN đã nhận đơn, đang chờ giao tài khoản";
+  const pendingEvent = "PROVIDER_ORDER_ACCEPTED";
   const metadata = {
     ...(job.metadata ?? {}),
     providerCheckpoint: result.pending.checkpoint,
-    providerState: isRoboticvn ? "WAITING_FOR_DELIVERY" : "WAITING_FOR_OTP",
+    providerState: "WAITING_FOR_DELIVERY",
   };
 
   await withTransaction(async (tx) => {
@@ -398,7 +410,7 @@ async function continuePendingProviderSession(
   return {
     ok: true,
     status: "PENDING_PROVIDER",
-    message: isRoboticvn ? pendingNote : "Đã cấp số Việt Nam và đang chờ OTP",
+    message: pendingNote,
   };
 }
 
@@ -515,8 +527,8 @@ export async function processFulfillmentJob(jobId?: string, actor = "WORKER") {
       if (result.errorCode === "INSUFFICIENT_PROVIDER_BALANCE" || isInsufficientProviderBalance(result.errorMessage, result.rawResponse)) {
         return deferForAdmin(job, order, "INSUFFICIENT_PROVIDER_BALANCE", result.errorMessage ?? "Ví kho không đủ; cần admin xử lý.");
       }
-      if (result.errorCode === "VIOTP_SESSION_EXPIRED" || result.errorCode === "ROBOTICVN_DELIVERY_DELAY") {
-        return deferForAdmin(job, order, result.errorCode, result.errorMessage ?? "Phiên thuê SIM đã hết hạn; cần admin xử lý.");
+      if (result.errorCode === "ROBOTICVN_DELIVERY_DELAY") {
+        return deferForAdmin(job, order, result.errorCode, result.errorMessage ?? "Đơn RoboticVN chờ giao quá hạn; cần admin xử lý.");
       }
       return finishSafeFailure(
         job,

@@ -30,11 +30,12 @@ export default async function PaymentPage({
   searchParams,
 }: {
   params: Promise<{ code: string }>;
-  searchParams: Promise<{ cancelled?: string }>;
+  searchParams: Promise<{ access?: string; cancelled?: string }>;
 }) {
   const [{ code }, query] = await Promise.all([params, searchParams]);
+  const accessToken = query.access?.trim() || null;
   const [order, support] = await Promise.all([
-    getPublicOrderByCode(code, await getOrderAuthorization()),
+    getPublicOrderByCode(code, await getOrderAuthorization(undefined, accessToken, code)),
     getPaymentSettings(),
   ]);
 
@@ -195,7 +196,7 @@ export default async function PaymentPage({
                   <p className={styles.paymentHelp}>
                     Không sửa số tiền hoặc nội dung chuyển khoản được ngân hàng điền từ mã QR.
                   </p>
-                  <PayOSPaymentWatcher appearance="paper" orderCode={order.order_code} />
+                  <PayOSPaymentWatcher accessToken={accessToken} appearance="paper" orderCode={order.order_code} />
 
                   <div className="mt-6 border-t border-[rgba(83,58,39,0.2)] pt-4">
                     <p className="mb-3 font-mono text-[11px] font-bold uppercase tracking-wider text-[#725c49]">
@@ -212,7 +213,7 @@ export default async function PaymentPage({
                       <h2 className={styles.emptyTitle}>Chưa có mã thanh toán</h2>
                       <p className={styles.emptyText}>Đơn đã được tạo. Tạo lại mã QR để tiếp tục thanh toán.</p>
                       <div className={styles.buttonSlot}>
-                        <PayOSCreatePaymentButton appearance="paper" orderCode={order.order_code} />
+                        <PayOSCreatePaymentButton accessToken={accessToken} appearance="paper" orderCode={order.order_code} />
                       </div>
                     </div>
                   </div>
