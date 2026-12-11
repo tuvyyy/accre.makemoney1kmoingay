@@ -40,7 +40,17 @@ async function sendAuthEmail(input: {
   const from = (rawFrom.includes("@") ? rawFrom : "")
     || (user.includes("@") && rawPass ? `acc re <${user}>` : "")
     || (apiKey ? cleanEnv(process.env.ADMIN_ALERT_EMAIL_FROM) : "");
-  if (!from || (!host && !apiKey)) throw new RegistrationEmailUnavailable();
+  const diagnostics = {
+    transport: host ? "smtp" : apiKey ? "resend" : "none",
+    smtpHost: host || null,
+    hasSmtpUser: Boolean(user),
+    smtpPassLooksLikeGmailAppPassword: host === "smtp.gmail.com" ? /^[a-z]{16}$/i.test(pass) : null,
+    hasFrom: Boolean(from),
+  };
+  if (!from || (!host && !apiKey)) {
+    console.error("Auth email not configured", diagnostics);
+    throw new RegistrationEmailUnavailable();
+  }
   try {
     if (host) {
       const local = registrationEmailPreview();
@@ -73,9 +83,17 @@ async function sendAuthEmail(input: {
       const payload = await response.json().catch(() => null);
       if (!response.ok || !payload?.id) throw new RegistrationEmailUnavailable();
     }
-  } catch {
+  } catch (error) {
     // Provider errors can contain addresses, SMTP credentials or message content.
-    // Never put them (or the OTP) into responses or logs.
+    // Only log short machine codes, never the message, the OTP or credentials.
+    const detail = error as { code?: unknown; responseCode?: unknown; command?: unknown };
+    const safe = (value: unknown) => typeof value === "string" && /^[A-Z_]{1,24}$/.test(value) ? value : null;
+    console.error("Auth email delivery failed", {
+      ...diagnostics,
+      code: safe(detail?.code),
+      responseCode: typeof detail?.responseCode === "number" ? detail.responseCode : null,
+      command: safe(detail?.command),
+    });
     throw new RegistrationEmailUnavailable();
   }
 }
