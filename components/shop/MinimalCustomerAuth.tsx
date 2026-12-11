@@ -26,7 +26,7 @@ type AuthConfig = {
 };
 type AuthMode = "login" | "register" | "forgot";
 type RegistrationStage = "contact" | "password" | "verify" | "success";
-type ForgotStage = "request" | "reset" | "done";
+type ForgotStage = "request" | "code" | "reset" | "done";
 type FieldAvailabilityStatus = AvailabilityStatus | "invalid";
 // Enable the form only after its client handlers attach. POST also keeps the
 // browser's native fallback from placing credentials in the address bar.
@@ -96,7 +96,7 @@ export function MinimalCustomerAuth(config: AuthConfig) {
         <div className={styles.cardEntrance}>
           <section className={styles.card} aria-label={cardLabel}>
           <DocumentCorners />
-          <div className={styles.cardTopline}><span aria-hidden="true">✦</span> {cardTopline} <span aria-hidden="true">✦</span></div>
+          <div className={styles.cardTopline} data-mode={mode}><span aria-hidden="true">✦</span> {cardTopline} <span aria-hidden="true">✦</span></div>
           {forgot
             ? <ForgotPasswordForm key="forgot" {...config} />
             : <CustomerAuthForm key={mode} register={register} {...config} />}
@@ -286,11 +286,13 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
   return (
     <div className={styles.formSurface}>
       <div className={styles.flow} data-stage={register ? stage : "login"}>
-        <header key={register ? `heading-${stage}` : "login-heading"} className={styles.header} data-register-stage={register ? stage : undefined}>
-          <p className={styles.formEyebrow}>{register ? "CÙNG BẮT ĐẦU" : "CHÀO MỪNG TRỞ LẠI"}</p>
-          <h1 className={styles.heading}>{title}</h1>
-          <p className={styles.description}>{description || (register ? "Tạo không gian riêng của bạn cùng AccRe." : "Đăng nhập để tiếp tục trải nghiệm của bạn.")}</p>
-        </header>
+        {register ? (
+          <header key={`heading-${stage}`} className={styles.header} data-register-stage={stage}>
+            <p className={styles.formEyebrow}>CÙNG BẮT ĐẦU</p>
+            <h1 className={styles.heading}>{title}</h1>
+            <p className={styles.description}>{description || "Tạo không gian riêng của bạn cùng AccRe."}</p>
+          </header>
+        ) : <h1 className={styles.srOnly}>{title}</h1>}
         {register && (
           <ol className={styles.steps} aria-label="Tiến trình đăng ký"
             style={{ "--step-progress": success ? 1 : Math.min(activeStep, totalSteps - 1) / (totalSteps - 1) } as React.CSSProperties}>
@@ -440,7 +442,7 @@ function ForgotPasswordForm({
 
   useEffect(() => () => requestController.current?.abort(), []);
   useEffect(() => {
-    if (stage === "reset") firstField.current?.focus({ preventScroll: true });
+    if (stage === "code" || stage === "reset") firstField.current?.focus({ preventScroll: true });
   }, [stage]);
   useEffect(() => {
     if (retryAfter <= 0) return;
@@ -477,7 +479,8 @@ function ForgotPasswordForm({
     const result = await post("/api/auth/forgot-password", { identifier: identifier.trim() });
     setRetryAfter(result.retryAfter || 60);
     setNotice(result.message || "Đã gửi mã xác thực 6 số tới email của tài khoản. Kiểm tra cả thư rác.");
-    setStage("reset");
+    setCode("");
+    setStage("code");
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -492,6 +495,10 @@ function ForgotPasswordForm({
     try {
       if (stage === "request") {
         await requestCode();
+      } else if (stage === "code") {
+        await post("/api/auth/reset-password/verify", { code: code.trim() });
+        setNotice("");
+        setStage("reset");
       } else if (stage === "reset") {
         await post("/api/auth/reset-password", { code: code.trim(), password });
         setStage("done");
@@ -517,13 +524,15 @@ function ForgotPasswordForm({
   }
 
   const done = stage === "done";
-  const activeStep = stage === "request" ? 0 : 1;
+  const activeStep = stage === "reset" ? 1 : 0;
   const requiredMark = <span className={styles.required} aria-hidden="true">{"\u00a0*"}</span>;
-  const title = done ? "Đặt lại mật khẩu thành công" : stage === "reset" ? "Đặt mật khẩu mới" : "Quên mật khẩu";
+  const title = done ? "Đặt lại mật khẩu thành công" : stage === "reset" ? "Đặt mật khẩu mới" : stage === "code" ? "Nhập mã xác thực" : "Quên mật khẩu";
   const description = done
     ? "Mật khẩu mới đã sẵn sàng."
     : stage === "reset"
-      ? "Nhập mã 6 số vừa gửi qua email và chọn mật khẩu mới."
+      ? "Mã đã đúng. Chọn mật khẩu mới cho tài khoản của bạn."
+      : stage === "code"
+        ? "Nhập mã 6 số vừa gửi qua email để tiếp tục."
       : otpPortal
         ? "Mã xác thực 6 số sẽ gửi về email đã gắn với tài khoản (không gửi qua SMS)."
         : "Nhập email đã đăng ký để nhận mã xác thực 6 số.";
@@ -567,17 +576,18 @@ function ForgotPasswordForm({
                     </span>
                   </label>
                 </div>
+              ) : stage === "code" ? (
+                <label className={styles.label}>Mã xác thực 6 số{requiredMark}
+                  <input ref={firstField} name="code" type="text" inputMode="numeric" pattern="[0-9]{6}"
+                    minLength={6} maxLength={6} autoComplete="one-time-code" required
+                    className={`${styles.input} ${styles.codeInput}`} placeholder="000000"
+                    value={code} onChange={event => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))} />
+                </label>
               ) : (
                 <>
-                  <label className={styles.label}>Mã xác thực 6 số{requiredMark}
-                    <input ref={firstField} name="code" type="text" inputMode="numeric" pattern="[0-9]{6}"
-                      minLength={6} maxLength={6} autoComplete="one-time-code" required
-                      className={`${styles.input} ${styles.codeInput}`} placeholder="000000"
-                      value={code} onChange={event => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))} />
-                  </label>
                   <div className={styles.passwordRow}>
                     <PasswordField value={password} show={showPassword} onShow={() => setShowPassword(value => !value)}
-                      register onChange={setPassword} />
+                      register onChange={setPassword} inputRef={firstField} />
                     <label className={styles.label}>Nhập lại mật khẩu{requiredMark}
                       <input name="confirm" type={showPassword ? "text" : "password"} minLength={12} maxLength={128}
                         required autoComplete="new-password" className={styles.input} placeholder="Nhập lại mật khẩu mới"
@@ -587,10 +597,10 @@ function ForgotPasswordForm({
                 </>
               )}
             </fieldset>
-            {stage === "reset" && notice && <p role="status" className={styles.notice}>{notice}</p>}
+            {stage === "code" && notice && <p role="status" className={styles.notice}>{notice}</p>}
             {emailPreview && stage === "request" && <p className={styles.notice}>Bản thử: mã đặt lại mật khẩu gửi vào hộp thư giả.</p>}
             <button disabled={!hydrated || busy} className={styles.action}>
-              <span>{busy ? "Đang xử lý…" : stage === "request" ? "Gửi mã xác thực" : "Đặt lại mật khẩu"}</span>
+              <span>{busy ? "Đang xử lý…" : stage === "request" ? "Gửi mã xác thực" : stage === "code" ? "Xác nhận mã" : "Đặt lại mật khẩu"}</span>
               {busy ? <LoaderCircle size={18} className={styles.spinner} aria-hidden="true" /> : <ArrowRight size={18} aria-hidden="true" />}
             </button>
             {stage === "request" ? (
@@ -612,7 +622,7 @@ function ForgotPasswordForm({
               </>
             ) : (
               <div className={styles.codeActions}>
-                <button type="button" disabled={busy} className={styles.textButton} onClick={() => { setStage("request"); setNotice(""); setCode(""); }}><ArrowLeft size={15} /> Sửa thông tin</button>
+                <button type="button" disabled={busy} className={styles.textButton} onClick={() => { setStage("request"); setNotice(""); setCode(""); setPassword(""); setConfirm(""); }}><ArrowLeft size={15} /> Sửa thông tin</button>
                 <button type="button" disabled={busy || retryAfter > 0} className={styles.textButton} onClick={resend}>
                   {retryAfter > 0 ? `Gửi lại sau ${retryAfter}s` : "Gửi lại mã"}
                 </button>

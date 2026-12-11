@@ -96,6 +96,46 @@ export async function issuePasswordResetEmail(identifier: string, previousToken:
   return { token, customerId: customer.id };
 }
 
+type ResetTx = Parameters<Parameters<typeof withTransaction>[0]>[0];
+
+// Validates the emailed code inside a transaction. A wrong code costs one attempt;
+// the caller must return (not throw) the error so the attempt is committed.
+async function checkResetChallenge(tx: ResetTx, token: string, code: string):
+  Promise<{ customer_id: string } | { error: string }> {
+  const tokenHash = hashToken(token);
+  const [challenge] = await tx<{
+    customer_id: string;
+    code_hash: string;
+    attempts: number;
+    usable: boolean;
+  }[]>`
+    select customer_id, code_hash, attempts,
+      (expires_at > now() and sent_at is not null and consumed_at is null) as usable
+    from private.password_reset_challenges
+    where token_hash = ${tokenHash}
+    for update`;
+  if (!challenge?.usable || challenge.attempts >= PASSWORD_RESET_MAX_ATTEMPTS) {
+    return { error: "Mã đã hết hạn hoặc không còn hiệu lực. Vui lòng gửi lại mã." };
+  }
+  if (!safeEqual(hashToken(`${token}:${code}`), challenge.code_hash)) {
+    await tx`
+      update private.password_reset_challenges
+      set attempts = attempts + 1
+      where token_hash = ${tokenHash}`;
+    return { error: "Mã xác thực chưa đúng. Vui lòng kiểm tra lại email." };
+  }
+  return { customer_id: challenge.customer_id };
+}
+
+/** Checks the emailed code without consuming it, so the form can unlock the password step. */
+export async function verifyPasswordResetCode(input: { code: string; token: string }): Promise<void> {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(input.token) || !/^\d{6}$/.test(input.code)) {
+    throw new PortalInputError("Nhập mã xác thực gồm 6 chữ số đã gửi tới email.");
+  }
+  const result = await withTransaction(tx => checkResetChallenge(tx, input.token, input.code));
+  if ("error" in result) throw new PortalInputError(result.error);
+}
+
 export async function completePasswordReset(input: {
   code: string;
   newPassword: string;
@@ -107,34 +147,14 @@ export async function completePasswordReset(input: {
   if (!/^[A-Za-z0-9_-]{43}$/.test(input.token) || !/^\d{6}$/.test(input.code)) {
     throw new PortalInputError("Nhập mã xác thực gồm 6 chữ số đã gửi tới email.");
   }
-  const tokenHash = hashToken(input.token);
   const result = await withTransaction(async tx => {
-    const [challenge] = await tx<{
-      customer_id: string;
-      code_hash: string;
-      attempts: number;
-      usable: boolean;
-    }[]>`
-      select customer_id, code_hash, attempts,
-        (expires_at > now() and sent_at is not null and consumed_at is null) as usable
-      from private.password_reset_challenges
-      where token_hash = ${tokenHash}
-      for update`;
-    if (!challenge?.usable || challenge.attempts >= PASSWORD_RESET_MAX_ATTEMPTS) {
-      return { error: "Mã đã hết hạn hoặc không còn hiệu lực. Vui lòng gửi lại mã." };
-    }
-    if (!safeEqual(hashToken(`${input.token}:${input.code}`), challenge.code_hash)) {
-      // Return error and throw AFTER commit so failed attempts cannot roll back.
-      await tx`
-        update private.password_reset_challenges
-        set attempts = attempts + 1
-        where token_hash = ${tokenHash}`;
-      return { error: "Mã xác thực chưa đúng. Vui lòng kiểm tra lại email." };
-    }
+    const checked = await checkResetChallenge(tx, input.token, input.code);
+    if ("error" in checked) return checked;
+    const challenge = checked;
     const [customer] = await tx<{ id: string; is_active: boolean }[]>`
       select id, is_active from private.customers where id = ${challenge.customer_id} for update`;
     if (!customer?.is_active) {
-      return { error: "Tài khoản không khả dụng. Vui lòng liên hệ shop để được hỗ trợ." };
+      return { error: "Tài khoản không khả dụng. Vui lòng liên hệ shop để được hỗ trợ." } as const;
     }
     const passwordHash = await hashPassword(input.newPassword);
     await tx`
@@ -151,6 +171,6 @@ export async function completePasswordReset(input: {
       where customer_id = ${customer.id} and consumed_at is null`;
     return { customerId: customer.id };
   });
-  if (result.error) throw new PortalInputError(result.error);
-  return { customerId: result.customerId! };
+  if ("error" in result) throw new PortalInputError(result.error);
+  return { customerId: result.customerId };
 }
