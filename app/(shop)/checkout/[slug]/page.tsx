@@ -3,6 +3,7 @@ import { CheckoutForm } from "@/components/shop/CheckoutForm";
 import { MaintenanceBanner } from "@/components/shop/MaintenanceBanner";
 import { OrderSummary } from "@/components/shop/OrderSummary";
 import { ShopContactFooter } from "@/components/shop/ShopContactFooter";
+import { getCustomerSession } from "@/lib/auth/session";
 import { getPaymentSettings, getProductBySlug, getSettings } from "@/lib/db";
 import styles from "@/components/shop/checkout.module.css";
 import { VintageFrame } from "@/components/vintage/VintageFrame";
@@ -13,10 +14,11 @@ export default async function CheckoutPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const [product, settings, support] = await Promise.all([
+  const [product, settings, support, customer] = await Promise.all([
     getProductBySlug(slug),
     getSettings(),
     getPaymentSettings(),
+    getCustomerSession(),
   ]);
 
   if (!product) {
@@ -37,8 +39,12 @@ export default async function CheckoutPage({
       <div className={styles.viewport}>
       <MaintenanceBanner settings={settings} />
       <section className={styles.layout}>
-        <CheckoutForm disabledReason={disabledReason} product={product} />
         <OrderSummary product={product} />
+        <CheckoutForm
+          customer={customer ? { name: customer.name, email: customer.email } : null}
+          disabledReason={disabledReason}
+          product={product}
+        />
       </section>
       <ShopContactFooter compact support={support} />
       </div>

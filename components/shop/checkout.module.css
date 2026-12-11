@@ -31,9 +31,9 @@
   display: grid;
   width: min(1120px, 100%);
   margin-inline: auto;
-  grid-template-columns: minmax(0, 1.12fr) minmax(300px, 0.88fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: clamp(20px, 2.8vw, 40px);
-  align-items: start;
+  align-items: stretch;
 }
 
 /* ---------- shared paper ---------- */
@@ -539,8 +539,6 @@
 /* ---------- the envelope receipt ---------- */
 
 .receipt {
-  position: sticky;
-  top: 24px;
   background-color: var(--envelope-back);
   background-image:
     linear-gradient(rgba(235, 210, 170, 0.74), rgba(226, 195, 148, 0.74)),
@@ -644,55 +642,45 @@
   -webkit-line-clamp: 3;
 }
 
-.receiptDescription {
-  display: -webkit-box;
-  overflow: hidden;
-  margin-top: 20px;
-  padding-top: 14px;
-  border-top: 1px solid rgba(83, 58, 39, 0.3);
-  color: #584638;
-  font-size: 0.9rem;
-  font-style: italic;
-  line-height: 1.55;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-}
-
-.priceLedger {
-  display: grid;
-  gap: 10px;
-  margin-top: 18px;
-}
-
-.ledgerRow {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  color: #5c493a;
-  font-size: 0.9rem;
-}
-
-.ledgerLabel {
+.receiptMeta {
+  margin-top: 8px;
+  color: #6b5745;
   font-family: var(--font-vintage-heading), Georgia, serif;
-  white-space: nowrap;
+  font-size: 0.92rem;
+  font-style: italic;
 }
 
-.ledgerLeader {
-  flex: 1 1 auto;
-  min-width: 16px;
-  border-bottom: 1.5px dotted rgba(83, 58, 39, 0.42);
+.receiptDescription {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(83, 58, 39, 0.3);
+  color: #4a392c;
+  font-size: 0.92rem;
+  line-height: 1.6;
 }
 
-.ledgerValue {
-  color: var(--ink);
+.noteTitle {
+  margin-bottom: 10px;
+  color: var(--rust);
   font-family: var(--font-vintage-mono), Consolas, monospace;
-  font-size: 0.8rem;
+  font-size: 0.68rem;
   font-weight: 700;
-  white-space: nowrap;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 
-.ledgerMuted { color: var(--ink-muted); text-decoration: line-through; }
-.ledgerSaving { color: var(--success); }
+.noteBody { overflow-wrap: anywhere; }
+.noteBody :where(p, ul, ol) + :where(p, ul, ol) { margin-top: 8px; }
+.noteBody :where(ul, ol) { padding-left: 1.2em; }
+.noteBody li + li { margin-top: 3px; }
+.noteBody li::marker { color: var(--rust); }
+.noteBody p > span > strong:only-child {
+  color: var(--rust);
+  font-family: var(--font-vintage-mono), Consolas, monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+}
+
 
 /* Tear-off line with notches cut out of both edges. */
 .perforation {
@@ -716,35 +704,16 @@
 
 .receiptPrice { font-size: clamp(1.95rem, 3.2vw, 2.6rem); }
 
-.facts {
-  display: grid;
-  gap: 8px;
-  margin-top: 18px;
-  padding: 0;
-  list-style: none;
-}
-
-.fact {
-  display: flex;
-  align-items: flex-start;
+.receiptPrices {
+  display: inline-flex;
+  align-items: baseline;
   gap: 10px;
-  color: var(--ink);
-  font-size: 0.82rem;
-  font-weight: 600;
-  line-height: 1.45;
 }
 
-.factIcon {
-  display: grid;
-  width: 20px;
-  height: 20px;
-  flex: 0 0 auto;
-  place-items: center;
-  margin-top: -1px;
-  border: 1px solid rgba(132, 63, 52, 0.5);
-  border-radius: 50%;
-  background: rgba(255, 247, 231, 0.55);
-  color: var(--rust);
+.receiptWas {
+  color: var(--ink-muted);
+  font-family: var(--font-vintage-mono), Consolas, monospace;
+  font-size: 0.8rem;
 }
 
 .unavailable {
@@ -761,7 +730,7 @@
 }
 
 @keyframes receiptIn {
-  from { opacity: 0; transform: translate(34px, 12px) rotate(2.5deg); }
+  from { opacity: 0; transform: translate(-34px, 12px) rotate(-2.5deg); }
   to { opacity: 1; transform: none; }
 }
 
@@ -779,7 +748,6 @@
 
 @media (max-width: 900px) {
   .layout { grid-template-columns: 1fr; }
-  .receipt { position: static; }
 }
 
 @media (max-width: 600px) {
@@ -826,12 +794,21 @@
     scrollbar-width: thin;
     scrollbar-color: #8d6a4466 transparent;
   }
-  .receipt { position: relative; top: auto; }
+  /* Order sheet: header and total stay put, the package details scroll between them. */
+  .receipt { overflow: hidden; }
+  .receiptContent { display: flex; height: 100%; flex-direction: column; }
+  .receiptDescription {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 6px;
+    scrollbar-width: thin;
+    scrollbar-color: #8d6a4466 transparent;
+  }
   .formTop { margin-bottom: clamp(12px, 2.2vh, 22px); }
   .title { font-size: clamp(28px, 4vh, 40px); }
   .fields { gap: clamp(12px, 2vh, 20px); margin-top: clamp(14px, 2.2vh, 22px); }
   .textarea { height: 56px; min-height: 56px; resize: none; }
-  .receiptDescription { -webkit-line-clamp: 3; font-size: 13px; }
   .confirmList { margin-top: 14px; }
   .definition { padding-block: 8px; }
 }
@@ -846,9 +823,6 @@
   .primaryButton { min-height: 46px; }
   .secondaryButton, .voucherButton { min-height: 42px; }
   .voucherInput { height: 42px; }
-  .receiptDescription { -webkit-line-clamp: 2; margin-top: 14px; padding-top: 10px; }
-  .priceLedger { margin-top: 12px; gap: 7px; }
-  .facts { margin-top: 12px; gap: 6px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

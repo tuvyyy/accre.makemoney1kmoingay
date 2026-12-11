@@ -1,9 +1,9 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element */
-import { Check, Shield, Zap } from "lucide-react";
+import { FormattedProductDescription } from "@/components/shop/FormattedProductDescription";
 import { resolveProductArtwork } from "@/components/shop/ProductArtwork";
-import { formatCurrency, getShortDescription, getStockStatusLabel } from "@/lib/utils";
+import { formatCurrency } from "@/lib/utils";
 import type { Product } from "@/types";
 import styles from "@/components/shop/checkout.module.css";
 
@@ -11,20 +11,11 @@ export function OrderSummary({ product }: { product: Product }) {
   const originalPrice = product.compare_at_price && product.compare_at_price > product.sell_price
     ? product.compare_at_price
     : 0;
-  const discount =
-    originalPrice > product.sell_price
-      ? Math.round(((originalPrice - product.sell_price) / originalPrice) * 100)
-      : 0;
   const artwork = resolveProductArtwork(product);
   const handling = product.stock_status === "CONTACT"
     ? "Admin xử lý"
     : product.fulfillment_type === "API" ? "Tự động" : "Shop xử lý";
-
-  const ledger: Array<{ label: string; value: string; muted?: boolean; saving?: boolean }> = [
-    { label: originalPrice ? "Giá gốc" : "Giá sản phẩm", value: formatCurrency(originalPrice || product.sell_price), muted: Boolean(originalPrice) },
-    ...(discount ? [{ label: `Giảm ${discount}%`, value: `-${formatCurrency(originalPrice - product.sell_price)}`, saving: true }] : []),
-    { label: "Phí xử lý", value: "Miễn phí" },
-  ];
+  const description = product.description?.trim();
 
   return (
     <aside className={styles.receipt}>
@@ -41,45 +32,47 @@ export function OrderSummary({ product }: { product: Product }) {
             <span>{handling}</span>
           </span>
           <div className={styles.receiptHeading}>
-            <p className={styles.receiptEyebrow}>Tóm tắt đơn</p>
             <h2 className={styles.receiptTitle} title={product.name}>{product.name}</h2>
+            {product.warranty_policy ? <p className={styles.receiptMeta}>{product.warranty_policy}</p> : null}
           </div>
         </div>
 
-        <p className={styles.receiptDescription}>{getShortDescription(product)}</p>
-
-        <div className={styles.priceLedger}>
-          {ledger.map(({ label, value, muted, saving }) => (
-            <div className={styles.ledgerRow} key={label}>
-              <span className={styles.ledgerLabel}>{label}</span>
-              <span aria-hidden="true" className={styles.ledgerLeader} />
-              <span className={`${styles.ledgerValue} ${muted ? styles.ledgerMuted : ""} ${saving ? styles.ledgerSaving : ""}`}>{value}</span>
-            </div>
-          ))}
-        </div>
+        <section aria-label="Chi tiết gói" className={styles.receiptDescription}>
+          <p className={styles.noteTitle}>Chi tiết gói</p>
+          <div className={styles.noteBody}>
+            <FormattedProductDescription fallback="Thông tin gói sẽ được shop xác nhận khi xử lý đơn." value={description ? structureProductNote(description) : null} />
+          </div>
+        </section>
 
         <div className={styles.perforation} aria-hidden="true" />
 
         <div className={styles.receiptTotal}>
-          <span className={styles.totalLabel}>Tổng thanh toán</span>
-          <span className={styles.receiptPrice}>{formatCurrency(product.sell_price)}</span>
+          <span className={styles.totalLabel}>Thanh toán</span>
+          <span className={styles.receiptPrices}>
+            {originalPrice ? <s className={styles.receiptWas}>{formatCurrency(originalPrice)}</s> : null}
+            <span className={styles.receiptPrice}>{formatCurrency(product.sell_price)}</span>
+          </span>
         </div>
-
-        <ul className={styles.facts}>
-          {[
-            { icon: Check, text: getStockStatusLabel(product.stock_status) },
-            { icon: Zap, text: product.stock_status === "CONTACT"
-              ? "Thanh toán trước, admin chuẩn bị và giao sau"
-              : product.fulfillment_type === "API" ? "Giao tự động sau thanh toán" : "Shop trực tiếp xử lý" },
-            { icon: Shield, text: product.warranty_policy ?? "Bảo hành theo chính sách shop" },
-          ].map(({ icon: Icon, text }) => (
-            <li className={styles.fact} key={text}>
-              <span className={styles.factIcon}><Icon size={12} /></span>
-              {text}
-            </li>
-          ))}
-        </ul>
       </div>
     </aside>
   );
+}
+
+/**
+ * Shop descriptions are often written inline as "✦ HEADING • item • item ✦ …".
+ * Turn that into a heading plus a bullet list so it reads as a note.
+ */
+export function structureProductNote(text: string) {
+  if (!text.includes("•")) return text;
+  return text
+    .split(/\s*✦\s*/)
+    .map((section) => section.trim())
+    .filter(Boolean)
+    .map((section) => {
+      const [head, ...items] = section.split(/\s*•\s*/).map((part) => part.trim()).filter(Boolean);
+      if (!items.length) return head;
+      const heading = head !== head.toLocaleUpperCase("vi") || head.length > 40 ? `- ${head}` : `**${head}**`;
+      return [heading, ...items.map((item) => `- ${item}`)].join("\n");
+    })
+    .join("\n\n");
 }

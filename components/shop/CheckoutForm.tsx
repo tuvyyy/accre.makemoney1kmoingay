@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Mail, ShieldCheck, TicketPercent, UserRound, X } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, ShieldCheck, X } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -21,11 +21,22 @@ type VoucherPreview = {
   final_amount: number;
 };
 
-export function CheckoutForm({ product, disabledReason }: { product: Product; disabledReason?: string }) {
+type CheckoutCustomer = { name: string | null; email: string | null };
+
+export function CheckoutForm({
+  product,
+  disabledReason,
+  customer = null,
+}: {
+  product: Product;
+  disabledReason?: string;
+  /** Signed-in customer: their account fills in the recipient fields. */
+  customer?: CheckoutCustomer | null;
+}) {
   const router = useRouter();
   const [step, setStep] = useState<"DETAILS" | "CONFIRM">("DETAILS");
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [name, setName] = useState(customer?.name?.trim() ?? "");
+  const [email, setEmail] = useState(customer?.email?.trim() ?? "");
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [touched, setTouched] = useState({ name: false, email: false });
@@ -140,26 +151,25 @@ export function CheckoutForm({ product, disabledReason }: { product: Product; di
         <div>
           {step === "DETAILS" ? (
             <div>
-              <p className={styles.eyebrow}>Phiếu đặt hàng · Bước I</p>
               <h1 className={styles.title} style={{ fontFamily: SERIF }}>Thông tin nhận hàng</h1>
               <span aria-hidden="true" className={styles.flourish}><i /><b>✦</b><i /></span>
               <div className={styles.fields}>
                 <div>
-                  <label htmlFor="checkout-name" className={styles.fieldLabel}><UserRound size={16} aria-hidden="true" />Tên người nhận</label>
+                  <label htmlFor="checkout-name" className={styles.fieldLabel}>Tên hoặc SĐT người nhận</label>
                   <div className={styles.validatedField} data-state={nameState}>
-                    <input ref={nameInput} id="checkout-name" autoComplete="name" placeholder="Nguyễn Văn A" className={styles.input} maxLength={100} aria-invalid={nameState === "invalid"} aria-describedby={nameState === "invalid" ? "checkout-name-error" : undefined} onBlur={() => setTouched(value => ({ ...value, name: true }))} onChange={(event) => setName(event.target.value)} value={name} />
+                    <input ref={nameInput} id="checkout-name" autoComplete="name" placeholder="Nguyễn Văn A hoặc 09xx xxx xxx" className={styles.input} maxLength={100} aria-invalid={nameState === "invalid"} aria-describedby={nameState === "invalid" ? "checkout-name-error" : undefined} onBlur={() => setTouched(value => ({ ...value, name: true }))} onChange={(event) => setName(event.target.value)} value={name} />
                     {nameState && (nameValid ? <CheckCircle2 className={styles.fieldCheck} size={18} aria-hidden="true" /> : <AlertCircle className={styles.fieldAlert} size={18} aria-hidden="true" />)}
                   </div>
-                  {nameState === "invalid" && <p id="checkout-name-error" className={styles.fieldError} role="alert">Nhập tên người nhận từ 2 ký tự.</p>}
+                  {nameState === "invalid" && <p id="checkout-name-error" className={styles.fieldError} role="alert">Nhập tên hoặc số điện thoại người nhận.</p>}
                 </div>
                 <div>
-                  <label htmlFor="checkout-email" className={styles.fieldLabel}><Mail size={16} aria-hidden="true" />Email nhận hàng</label>
+                  <label htmlFor="checkout-email" className={styles.fieldLabel}>Email nhận hàng</label>
                   <div className={styles.validatedField} data-state={emailState}>
                     <input ref={emailInput} id="checkout-email" autoComplete="email" placeholder="ten@gmail.com" className={styles.input} inputMode="email" maxLength={100} aria-invalid={emailState === "invalid"} aria-describedby={`checkout-email-help${emailState === "invalid" ? " checkout-email-error" : ""}`} onBlur={() => setTouched(value => ({ ...value, email: true }))} onChange={(event) => setEmail(event.target.value)} type="email" value={email} />
                     {emailState && (emailValid ? <CheckCircle2 className={styles.fieldCheck} size={18} aria-hidden="true" /> : <AlertCircle className={styles.fieldAlert} size={18} aria-hidden="true" />)}
                   </div>
                   {emailState === "invalid" && <p id="checkout-email-error" className={styles.fieldError} role="alert">{email.trim() ? "Email chưa đúng định dạng, ví dụ ten@gmail.com." : "Vui lòng nhập email nhận hàng."}</p>}
-                  <p id="checkout-email-help" className={styles.fieldHelp}>Dùng email chính chủ của bạn. Shop sẽ cấp quyền vào đúng email này; kiểm tra kỹ trước khi thanh toán.</p>
+                  <p id="checkout-email-help" className={styles.fieldHelp}>Shop cấp quyền vào đúng email này, kiểm tra kỹ nhé.</p>
                 </div>
                 <label><span className={styles.fieldLabel}>Ghi chú <span className={styles.optional}>(không bắt buộc)</span></span><textarea className={styles.textarea} maxLength={500} placeholder="Lời nhắn cho shop, nếu có..." onChange={(event) => setNote(event.target.value)} value={note} /></label>
                 {error ? <p className={styles.error}><AlertCircle size={16} /> {error}</p> : null}
@@ -168,7 +178,6 @@ export function CheckoutForm({ product, disabledReason }: { product: Product; di
             </div>
           ) : (
             <div>
-              <p className={styles.eyebrow}>Phiếu đặt hàng · Bước II</p>
               <h1 className={styles.title} style={{ fontFamily: SERIF }}>Kiểm tra đơn hàng</h1>
               <span aria-hidden="true" className={styles.flourish}><i /><b>✦</b><i /></span>
               <dl className={styles.confirmList}>
@@ -183,7 +192,7 @@ export function CheckoutForm({ product, disabledReason }: { product: Product; di
                 </div>
               </dl>
               <div className={styles.voucherBox}>
-                <label className={styles.fieldLabel}><TicketPercent size={15} />Mã giảm giá</label>
+                <label className={styles.fieldLabel}>Mã giảm giá</label>
                 <div className={styles.voucherRow}>
                   <input
                     className={styles.voucherInput}
