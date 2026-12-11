@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, ShieldCheck, X } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, ShieldCheck, X } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -27,11 +27,14 @@ export function CheckoutForm({
   product,
   disabledReason,
   customer = null,
+  supportHref,
 }: {
   product: Product;
   disabledReason?: string;
   /** Signed-in customer: their account fills in the recipient fields. */
   customer?: CheckoutCustomer | null;
+  /** Zalo link for the "P.S." help line at the foot of the form. */
+  supportHref?: string;
 }) {
   const router = useRouter();
   const [step, setStep] = useState<"DETAILS" | "CONFIRM">("DETAILS");
@@ -219,6 +222,16 @@ export function CheckoutForm({
           )}
         </div>
       )}
+      {supportHref ? (
+        <p className={styles.postscript}>
+          <b>P.S.</b>
+          Cần giúp đỡ?
+          <span className={styles.postscriptLinks}>
+            <a className={styles.postscriptLink} href={supportHref} rel="noopener noreferrer" target="_blank">Nhắn Zalo Admin <ArrowUpRight aria-hidden="true" size={13} /></a>
+            <Link className={styles.postscriptLink} href="/#lookup">Tra cứu đơn hàng</Link>
+          </span>
+        </p>
+      ) : null}
       </div>
     </div>
   );

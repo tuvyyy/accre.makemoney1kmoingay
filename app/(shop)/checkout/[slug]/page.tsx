@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { CheckoutForm } from "@/components/shop/CheckoutForm";
 import { MaintenanceBanner } from "@/components/shop/MaintenanceBanner";
 import { OrderSummary } from "@/components/shop/OrderSummary";
-import { ShopContactFooter } from "@/components/shop/ShopContactFooter";
+import { supportZaloHref } from "@/components/shop/ShopContactFooter";
 import { getCustomerSession } from "@/lib/auth/session";
 import { getPaymentSettings, getProductBySlug, getSettings } from "@/lib/db";
 import styles from "@/components/shop/checkout.module.css";
@@ -44,9 +44,9 @@ export default async function CheckoutPage({
           customer={customer ? { name: customer.name, email: customer.email } : null}
           disabledReason={disabledReason}
           product={product}
+          supportHref={supportZaloHref(support)}
         />
       </section>
-      <ShopContactFooter compact support={support} />
       </div>
     </div>
   );

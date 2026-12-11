@@ -3,6 +3,17 @@ import Link from "next/link";
 import styles from "@/components/shop/shop-contact-footer.module.css";
 import type { PaymentSettings } from "@/types";
 
+/** Where "Nhắn Zalo Admin" should go, from the shop payment settings. */
+export function supportZaloHref(support?: PaymentSettings | null) {
+  const rawPhone = (support?.support_zalo_phone?.trim() || "").replace(/\D/g, "");
+  return (
+    support?.support_zalo_url ||
+    (rawPhone ? `https://zalo.me/${rawPhone}` : null) ||
+    support?.support_zalo_qr_image ||
+    "https://zalo.me"
+  );
+}
+
 export function ShopContactFooter({
   support,
   compact = false,
@@ -12,12 +23,7 @@ export function ShopContactFooter({
 }) {
   const adminName = support?.support_zalo_name?.trim() || "Admin hỗ trợ";
   const phone = support?.support_zalo_phone?.trim() || "";
-  const rawPhone = phone.replace(/\D/g, "");
-  const zaloHref =
-    support?.support_zalo_url ||
-    (rawPhone ? `https://zalo.me/${rawPhone}` : null) ||
-    support?.support_zalo_qr_image ||
-    "https://zalo.me";
+  const zaloHref = supportZaloHref(support);
 
   return (
     <footer className={`${styles.footerWrapper}${compact ? ` ${styles.compact}` : ""}`}>
