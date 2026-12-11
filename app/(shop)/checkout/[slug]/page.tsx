@@ -1,3 +1,5 @@
+import { ArrowUpRight } from "lucide-react";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CheckoutForm } from "@/components/shop/CheckoutForm";
 import { MaintenanceBanner } from "@/components/shop/MaintenanceBanner";
@@ -44,9 +46,16 @@ export default async function CheckoutPage({
           customer={customer ? { name: customer.name, email: customer.email } : null}
           disabledReason={disabledReason}
           product={product}
-          supportHref={supportZaloHref(support)}
         />
       </section>
+      <p className={styles.postscript}>
+        <b>P.S.</b>
+        Cần giúp đỡ?
+        <span className={styles.postscriptLinks}>
+          <a className={styles.postscriptLink} href={supportZaloHref(support)} rel="noopener noreferrer" target="_blank">Nhắn Zalo Admin <ArrowUpRight aria-hidden="true" size={13} /></a>
+          <Link className={styles.postscriptLink} href="/#lookup">Tra cứu đơn hàng</Link>
+        </span>
+      </p>
       </div>
     </div>
   );
