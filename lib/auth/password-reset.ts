@@ -60,6 +60,11 @@ export async function issuePasswordResetEmail(identifier: string, previousToken:
   const email = customer ? usableCustomerEmail(customer.email) : null;
   // Anti-enumeration: silently skip non-existent, unemailed/placeholder, inactive, or rejected accounts.
   if (!customer || !email || !customer.is_active || customer.approval_status === "REJECTED") {
+    // Server-only log so admins can see why no email went out; the client still gets the generic reply.
+    console.warn("Password reset email skipped", {
+      reason: !customer ? "NO_CUSTOMER" : !email ? "NO_USABLE_EMAIL" : !customer.is_active ? "INACTIVE" : "REJECTED",
+      lookup: normalizeRegistrationEmail(identifier) ? "EMAIL" : "PHONE",
+    });
     return { token: null, customerId: null };
   }
   const token = randomToken();
