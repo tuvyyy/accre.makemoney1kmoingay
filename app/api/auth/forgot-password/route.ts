@@ -42,9 +42,9 @@ export async function POST(request: Request) {
     const ip = clientAddress(request);
     const userAgent = request.headers.get("user-agent");
     for (const limit of [
-      { scope: "password-reset-ip", subject: ip, limit: 10, windowSeconds: 3600 },
-      { scope: "password-reset-identifier", subject: normalized, limit: 5, windowSeconds: 3600 },
-      { scope: "password-reset-cooldown", subject: normalized, limit: 1, windowSeconds: 60 },
+      // Testing mode: per-email cooldown and hourly cap removed; only a per-IP cap
+      // remains so the shop's Gmail sender can't be used to spam customers.
+      { scope: "password-reset-ip", subject: ip, limit: 30, windowSeconds: 3600 },
     ]) {
       const result = await consumeRateLimit(limit);
       if (!result.allowed) {
