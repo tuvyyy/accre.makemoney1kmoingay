@@ -14,10 +14,10 @@ const issueRoute = read("app/api/admin/products/[id]/inventory/[itemId]/issue/ro
 const manager = read("components/admin/products/ProductInventoryManager.tsx");
 const migration = read("supabase/migrations/046_inventory_management_permissions.sql");
 
-function section(from: string, to: string) {
+function section(from: string, to?: string) {
   const start = service.indexOf(from);
-  const end = service.indexOf(to, start + from.length);
-  return service.slice(start, end < 0 ? undefined : end);
+  const end = to ? service.indexOf(to, start + from.length) : undefined;
+  return service.slice(start, end);
 }
 
 describe("inventory status policy", () => {
@@ -89,7 +89,7 @@ describe("inventory correction and deletion safety", () => {
 describe("delivered inventory correction flow", () => {
   it("routes delivered issues through immutable support/replacement history", () => {
     expect(issueRoute).toContain('requireAdminApi(request, { permission: "catalog.write", mutation: true, reauth: true })');
-    const issue = section("export async function createAdminInventoryIssue", "export const disableProductInventoryItem");
+    const issue = section("export async function createAdminInventoryIssue");
     expect(issue).toContain('item.status !== "DELIVERED"');
     expect(issue).toContain("target_fulfillment_record_id");
     expect(issue).toContain("insertSupportCase");

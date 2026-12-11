@@ -22,8 +22,6 @@ import loginStyles from "@/components/shop/login-screen.module.css";
 import { csrfHeader } from "@/lib/client/csrf";
 import { cn } from "@/lib/utils";
 
-export const dynamic = "force-dynamic";
-
 export default function PublicOtpLookupPage({
   authenticated = false,
   maintenancePreview = false,

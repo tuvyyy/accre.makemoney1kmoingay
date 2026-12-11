@@ -8,7 +8,7 @@ function SkeletonLine({
   return <span aria-hidden="true" className={`${styles.skeletonLine} ${className}`.trim()} />;
 }
 
-export function ProductCardSkeleton() {
+function ProductCardSkeleton() {
   return (
     <article aria-hidden="true" className={styles.productSkeletonCard}>
       <div className={`${styles.productSkeletonMedia} ${styles.skeletonBlock}`}>
@@ -55,38 +55,6 @@ export function ProductGridSkeleton({
         <ProductCardSkeleton key={index} />
       ))}
     </div>
-  );
-}
-
-export function CatalogueSkeleton() {
-  return (
-    <main
-      aria-label="Đang tải cửa hàng"
-      aria-live="polite"
-      className={`${styles.loadingTheme} ${styles.skeletonSurface}`}
-      role="status"
-    >
-      <div className={styles.skeletonContainer}>
-        <div className={styles.skeletonHeader}>
-          <span className={styles.skeletonBrand} />
-          <span className={styles.skeletonNav} />
-        </div>
-        <section className={styles.skeletonHero}>
-          <div className={styles.skeletonHeroCopy}>
-            <SkeletonLine className={styles.skeletonLineShort} />
-            <span className={`${styles.skeletonHeading} ${styles.skeletonBlock}`} />
-            <SkeletonLine className={styles.skeletonLineLong} />
-            <SkeletonLine className={styles.skeletonLineMedium} />
-          </div>
-          <span className={`${styles.skeletonSummary} ${styles.skeletonBlock}`} />
-        </section>
-        <div className={styles.skeletonToolbar}>
-          <span className={`${styles.skeletonToolbarTitle} ${styles.skeletonBlock}`} />
-          <span className={`${styles.skeletonToolbarSearch} ${styles.skeletonBlock}`} />
-        </div>
-        <ProductGridSkeleton />
-      </div>
-    </main>
   );
 }
 

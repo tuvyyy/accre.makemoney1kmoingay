@@ -503,8 +503,3 @@ export async function createAdminInventoryIssue(input: {
     return { supportCase, duplicate: false };
   });
 }
-
-export const disableProductInventoryItem = (input: {
-  shopProductId: string;
-  inventoryItemId: string;
-} & InventoryAdminContext) => setProductInventoryItemEnabled({ ...input, enabled: false });

@@ -180,14 +180,13 @@ describe("voucher reservation state and concurrency", () => {
   });
 
   it("serializes the last slot by locking the voucher before count and insert", () => {
-    const lockIndex = voucherService.indexOf("lockVoucherByNormalizedCode");
+    const lockIndex = voucherService.indexOf("lockVoucherByNormalizedCode(tx");
     const countIndex = voucherService.indexOf("getVoucherUsage(tx");
     const insertIndex = voucherService.indexOf("insertVoucherReservation(tx");
     expect(voucherDb).toMatch(/select \* from private\.vouchers[\s\S]*for update/);
     expect(lockIndex).toBeGreaterThan(-1);
     expect(countIndex).toBeGreaterThan(lockIndex);
     expect(insertIndex).toBeGreaterThan(countIndex);
-    expect(voucherService).toContain("withTransaction(async (tx)");
     expect(voucherService).not.toContain("Mutex");
   });
 
@@ -205,10 +204,14 @@ describe("voucher reservation state and concurrency", () => {
   });
 
   it("keeps reservation inside the existing order transaction", () => {
-    const reserveIndex = orderFlow.indexOf("reserveVoucherInTransaction(tx");
+    const createOrder = orderFlow.indexOf("export async function createOrder");
+    const transactionIndex = orderFlow.indexOf("return withTransaction(async (tx)", createOrder);
+    const reserveIndex = orderFlow.indexOf("reserveVoucherInTransaction(tx", transactionIndex);
     const orderInsertIndex = orderFlow.indexOf("insert into private.orders", reserveIndex);
     const linkIndex = orderFlow.indexOf("linkVoucherReservation(tx", orderInsertIndex);
-    expect(reserveIndex).toBeGreaterThan(-1);
+    expect(createOrder).toBeGreaterThan(-1);
+    expect(transactionIndex).toBeGreaterThan(createOrder);
+    expect(reserveIndex).toBeGreaterThan(transactionIndex);
     expect(orderInsertIndex).toBeGreaterThan(reserveIndex);
     expect(linkIndex).toBeGreaterThan(orderInsertIndex);
   });

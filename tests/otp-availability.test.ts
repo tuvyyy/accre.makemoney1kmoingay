@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ publicOtp: vi.fn(), identity: vi.fn() }));
-vi.mock("@/lib/otp/authorization", () => ({
-  requestPublicOtp: mocks.publicOtp,
+const mocks = vi.hoisted(() => ({ requestOtp: vi.fn(), identity: vi.fn() }));
+vi.mock("@/lib/otp/portal-service", () => ({
+  requestPortalOtp: mocks.requestOtp,
 }));
 vi.mock("@/lib/otp/portal-http", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/otp/portal-http")>()),
@@ -32,7 +32,7 @@ describe("OTP always requires customer authentication", () => {
       const body = await response.json();
       expect(body.error).toBe("LOGIN_REQUIRED");
       expect(body.code).toBeUndefined();
-      expect(mocks.publicOtp).not.toHaveBeenCalled();
+      expect(mocks.requestOtp).not.toHaveBeenCalled();
       expect(response.headers.get("cache-control")).toBe("no-store");
     },
   );

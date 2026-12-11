@@ -174,26 +174,6 @@ export async function getAuthorizedSupportOrderId(input: {
   return row?.id ?? null;
 }
 
-export async function getCustomerSupportCases(customerId: string) {
-  return withDatabaseReadRetry(
-    (sql) => sql<SupportCase[]>`
-    select * from private.support_cases
-    where customer_id = ${customerId}
-    order by created_at desc limit 100
-  `,
-  );
-}
-
-export async function getSupportCasesByOrderId(orderId: string) {
-  return withDatabaseReadRetry(
-    (sql) => sql<SupportCase[]>`
-    select * from private.support_cases
-    where order_id = ${orderId}
-    order by created_at desc limit 100
-  `,
-  );
-}
-
 export async function getPublicSupportCaseRows(input: {
   customerId?: string | null;
   orderId?: string | null;
@@ -216,16 +196,6 @@ export async function getPublicSupportCaseRows(input: {
       and (${input.caseCode ?? null}::text is null or support_case.case_code = ${input.caseCode ?? null})
     order by support_case.created_at desc
     limit 100
-  `,
-  );
-}
-
-export async function getCustomerVisibleSupportEvents(caseId: string) {
-  return withDatabaseReadRetry(
-    (sql) => sql<SupportCaseEvent[]>`
-    select * from private.support_case_events
-    where case_id = ${caseId} and visibility = 'CUSTOMER'
-    order by created_at, id
   `,
   );
 }

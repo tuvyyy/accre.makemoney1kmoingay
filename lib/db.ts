@@ -1,15 +1,13 @@
-import { ensureConfiguredSunnycapcut } from "@/lib/product-providers/configured-sunnycapcut";
-import { ensureConfiguredRoboticvn } from "@/lib/product-providers/configured-roboticvn";
 import "server-only";
 import { cache } from "react";
-import { fallbackProducts, fallbackProviders, fallbackSettings } from "@/lib/constants";
+import { fallbackProducts, fallbackSettings } from "@/lib/constants";
 import { database, hasDatabaseConfig, withDatabaseReadRetry, withTransaction } from "@/lib/database";
 import { generateOrderCode } from "@/lib/order";
 import { ORDER_PAYMENT_HOLD_TTL_SECONDS } from "@/lib/order-expiration-policy";
 import { decryptDeliveryData, hashToken, randomToken } from "@/lib/security/crypto";
 import { maskContact } from "@/lib/utils";
 import type { CreateOrderInput } from "@/lib/validations/order";
-import type { AdminCustomer, AdminCustomerSummary, AdminProductListQuery, AdminProductListResult, AppSettings, FulfillmentJob, Order, PaymentEvent, PaymentSettings, Product, Provider, PublicOrder, Setting, TrackingContext } from "@/types";
+import type { AdminCustomer, AppSettings, Order, PaymentSettings, Product, PublicOrder, Setting, TrackingContext } from "@/types";
 import { hasCustomerApprovalSchema } from "@/lib/auth/customer-approval-schema";
 import { writeAuditLog } from "@/lib/security/audit";
 import { writeActivityEvent } from "@/lib/tracking/events";
@@ -42,17 +40,6 @@ type EncryptedOrderRow = Order & {
   delivery_iv?: Buffer | null;
   delivery_auth_tag?: Buffer | null;
   delivery_key_version?: number | null;
-};
-
-type AdminProductListRow = Omit<Product, "provider" | "provider_product"> & {
-  provider_code: string | null;
-  provider_name: string | null;
-  provider_type: Provider["type"] | null;
-  provider_is_active: boolean | null;
-  provider_product_name: string | null;
-  provider_product_is_active: boolean | null;
-  provider_product_created_at: string | null;
-  provider_product_updated_at: string | null;
 };
 
 function toNumber(value: unknown) {
@@ -92,19 +79,6 @@ function normalizePublicProduct(row: PublicShopProductRow): Product {
     max_purchase_quantity: row.max_purchase_quantity ?? 10,
     created_at: row.created_at, updated_at: row.updated_at,
   } as Product;
-}
-
-function normalizeProduct(row: Product): Product {
-  return {
-    ...row,
-    sell_price: toNumber(row.sell_price),
-    compare_at_price: row.compare_at_price == null ? null : toNumber(row.compare_at_price),
-    cost_price: toNumber(row.cost_price),
-    cost_price_known: row.cost_price_known ?? row.cost_price != null,
-    provider_id: row.provider_product?.provider_id ?? row.provider_id ?? null,
-    external_product_id: row.provider_product?.external_product_id ?? row.external_product_id ?? null,
-    fulfillment_type: row.fulfillment_type ?? "API",
-  };
 }
 
 function normalizeOrder(row: EncryptedOrderRow, decryptDelivery = false): Order {
@@ -351,7 +325,7 @@ async function getActiveProductsForChannel(channel: ProductSalesChannel, filter?
   }
 }
 
-export function getActiveProductsForWeb() {
+export function getActiveProducts() {
   return getActiveProductsForChannel("WEB");
 }
 
@@ -359,10 +333,8 @@ export function getActiveProductsForTelegram() {
   return getActiveProductsForChannel("TELEGRAM");
 }
 
-export const getActiveProducts = getActiveProductsForWeb;
-
 export async function getProductBySlug(slug: string) {
-  const products = await getActiveProductsForWeb();
+  const products = await getActiveProducts();
   return products.find((product) => product.slug === slug) ?? null;
 }
 
@@ -382,8 +354,6 @@ export async function getSettings(): Promise<AppSettings> {
   try { return settingsRowsToObject(await readSettingsRows()); }
   catch (error) { logDbFallback("getSettings", error); return fallbackSettings; }
 }
-
-export const getPublicSettings = getSettings;
 
 export async function getPaymentSettings(): Promise<PaymentSettings> {
   const fallback: PaymentSettings = {
@@ -416,347 +386,6 @@ export async function getPaymentSettings(): Promise<PaymentSettings> {
     support_zalo_phone: read("support_zalo_phone"),
     support_zalo_url: read("support_zalo_url"),
     support_zalo_qr_image: read("support_zalo_qr_image"),
-  };
-}
-
-export async function getProviders(): Promise<Provider[]> {
-  if (!hasDatabaseConfig()) return fallbackProviders;
-  try { await ensureConfiguredSunnycapcut(); await ensureConfiguredRoboticvn(); return await withDatabaseReadRetry((sql) => sql<Provider[]>`select * from private.providers where archived_at is null and code not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO', 'API_B', 'MANUAL') and upper(code) not in ('SUMISTORE', 'HATDE', 'HATDESHOP', 'GPT_GIA_RE', 'HIT_MEOW', 'LEHAI_PREMIUM', 'BLACKHATWORLD', 'BHW', 'VIOTP', 'API_B', 'MANUAL') order by created_at`); }
-  catch (error) { logDbFallback("getProviders", error); return fallbackProviders; }
-}
-
-export async function getAdminProviders(): Promise<Provider[]> {
-  if (!hasDatabaseConfig()) return fallbackProviders;
-  try {
-    await ensureConfiguredSunnycapcut();
-    await ensureConfiguredRoboticvn();
-    return await withDatabaseReadRetry((sql) => sql<Provider[]>`
-      select * from private.providers
-      where code not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO', 'API_B', 'MANUAL') and upper(code) not in ('SUMISTORE', 'HATDE', 'HATDESHOP', 'GPT_GIA_RE', 'HIT_MEOW', 'LEHAI_PREMIUM', 'BLACKHATWORLD', 'BHW', 'VIOTP', 'API_B', 'MANUAL')
-      order by archived_at nulls first, created_at
-    `);
-  } catch (error) {
-    logDbFallback("getAdminProviders", error);
-    return fallbackProviders;
-  }
-}
-
-export async function getAdminProductProviderSummary() {
-  if (!hasDatabaseConfig()) {
-    const counts = new Map<string, { code: string; count: number; name: string }>();
-    for (const product of fallbackProducts) {
-      const code = product.provider?.code ?? "UNKNOWN";
-      const name = product.provider?.name ?? "Không rõ kho";
-      const current = counts.get(code);
-      counts.set(code, { code, name, count: (current?.count ?? 0) + 1 });
-    }
-    return Array.from(counts.values());
-  }
-
-  return withDatabaseReadRetry((sql) => sql<Array<{ code: string; count: number; name: string }>>`
-    select coalesce(p.code, 'UNKNOWN') as code,
-      coalesce(p.name, 'Không rõ kho') as name,
-      count(*)::int as count
-    from public.shop_products sp
-    left join private.provider_products pp on pp.id = sp.provider_product_id
-    left join private.providers p on p.id = pp.provider_id
-    where coalesce(p.code, '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO', 'SUMISTORE', 'HATDE', 'HATDESHOP', 'GPT_GIA_RE', 'HIT_MEOW', 'LEHAI_PREMIUM', 'BLACKHATWORLD', 'BHW', 'VIOTP', 'API_B', 'MANUAL')
-    group by p.code, p.name
-    order by p.name
-  `);
-}
-
-function adminProductNeedsAttention(product: Product) {
-  return product.is_active && (
-    product.stock_status === "OUT_OF_STOCK"
-    || product.stock_status === "DISABLED"
-    || (product.cost_price_known === true && product.sell_price <= product.cost_price)
-    || !product.provider
-    || !product.provider_product
-    || product.provider.is_active === false
-    || product.provider_product.is_active === false
-  );
-}
-
-function fallbackAdminProductsPage(query: AdminProductListQuery): AdminProductListResult {
-  const providerCode = query.providerCode?.toUpperCase() ?? null;
-  const needle = query.query.trim().toLocaleLowerCase("vi");
-  const base = fallbackProducts.filter((product) => {
-    if (["HSOULZ", "QUAN_CANBOSO", "VH_CANBOSO"].includes(product.provider?.code?.toUpperCase() ?? "")) return false;
-    if (providerCode && product.provider?.code?.toUpperCase() !== providerCode) return false;
-    if (!needle) return true;
-    return [product.name, product.slug, product.external_product_id, product.provider_product?.name]
-      .some((value) => value?.toLocaleLowerCase("vi").includes(needle));
-  });
-  const counts = {
-    all: base.length,
-    active: base.filter((product) => product.is_active).length,
-    hidden: base.filter((product) => !product.is_active).length,
-    outOfStock: base.filter((product) => product.stock_status === "OUT_OF_STOCK").length,
-    attention: base.filter(adminProductNeedsAttention).length,
-  };
-  const recentThreshold = Date.now() - (7 * 24 * 60 * 60 * 1000);
-  const filtered = base.filter((product) => {
-    if (query.status === "ALL") return true;
-    if (query.status === "ACTIVE") return product.is_active;
-    if (query.status === "HIDDEN") return !product.is_active;
-    if (query.status === "OUT_OF_STOCK") return product.stock_status === "OUT_OF_STOCK";
-    if (query.status === "AVAILABLE") return product.stock_status === "AVAILABLE";
-    if (query.status === "ATTENTION") return adminProductNeedsAttention(product);
-    return Date.parse(product.updated_at) >= recentThreshold;
-  });
-  const sorted = [...filtered].sort((left, right) => {
-    if (query.view === "SOURCE") {
-      return (left.provider_product?.name ?? left.name).localeCompare(right.provider_product?.name ?? right.name, "vi");
-    }
-    return Number(right.is_active) - Number(left.is_active)
-      || Number(right.is_featured) - Number(left.is_featured)
-      || left.name.localeCompare(right.name, "vi");
-  });
-  const page = Math.max(1, query.page);
-  const pageSize = Math.min(100, Math.max(1, query.pageSize));
-  const start = (page - 1) * pageSize;
-  return { items: sorted.slice(start, start + pageSize), page, pageSize, total: sorted.length, counts };
-}
-
-export async function getAdminProductsPage(input: AdminProductListQuery): Promise<AdminProductListResult> {
-  const query: AdminProductListQuery = {
-    page: Math.max(1, Math.trunc(input.page)),
-    pageSize: Math.min(100, Math.max(1, Math.trunc(input.pageSize))),
-    providerCode: input.providerCode?.trim().toUpperCase() || null,
-    view: input.view === "SOURCE" ? "SOURCE" : "SHOP",
-    status: input.status,
-    query: input.query.trim().slice(0, 120),
-  };
-  if (!hasDatabaseConfig()) return fallbackAdminProductsPage(query);
-  const offset = (query.page - 1) * query.pageSize;
-  const searchPattern = `%${query.query.replace(/[\\%_]/g, "\\$&")}%`;
-  const [result] = await withDatabaseReadRetry((sql) => sql<Array<{
-    counts: { active?: number; all?: number; attention?: number; hidden?: number; out_of_stock?: number } | null;
-    items: AdminProductListRow[] | null;
-    total: number;
-  }>>`
-    with source as (
-      select
-        sp.id, sp.provider_product_id, sp.slug, sp.name, sp.sell_price,
-        sp.compare_at_price, sp.description, sp.warranty_policy, sp.support_level,
-        sp.is_active, sp.created_at, sp.updated_at,
-        pp.provider_id, pp.external_product_id, pp.cost_price,
-        (pp.id is not null and pp.cost_price is not null) as cost_price_known,
-        coalesce(pp.raw_data->>'category_name', pp.raw_data->>'category') as category,
-        coalesce(pp.raw_data->>'image_url', pp.raw_data->>'thumbnail_url') as image_url,
-        sp.fulfillment_mode,
-        coalesce(sp.fulfillment_mode, pp.raw_data->>'fulfillment_type', 'API') as fulfillment_type,
-        coalesce(pp.raw_data->>'stock', pp.raw_data->>'quantity', pp.raw_data->'stats'->>'available', pp.raw_data->>'available', '') as stock_raw,
-        lower(coalesce(pp.raw_data->>'inStock', pp.raw_data->>'in_stock', pp.raw_data->>'available', '')) as stock_boolean_raw,
-        lower(coalesce(pp.raw_data->>'api_enabled', 'true')) as api_enabled_raw,
-        pp.id as provider_product_record_id,
-        pp.name as provider_product_name,
-        pp.is_active as provider_product_is_active,
-        pp.created_at as provider_product_created_at,
-        pp.updated_at as provider_product_updated_at,
-        p.code as provider_code, p.name as provider_name, p.type as provider_type,
-        p.is_active as provider_is_active,
-        exists (
-          select 1 from private.settings featured
-          where featured.key = 'featured_product_ids' and featured.value ? sp.id::text
-        ) as is_featured
-      from public.shop_products sp
-      left join private.provider_products pp on pp.id = sp.provider_product_id
-      left join private.providers p on p.id = pp.provider_id
-      where coalesce(upper(p.code), '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO', 'API_B', 'MANUAL')
-        and (${query.providerCode}::text is null or upper(p.code) = ${query.providerCode})
-        and (${query.query} = '' or sp.name ilike ${searchPattern} escape '\\'
-          or sp.slug ilike ${searchPattern} escape '\\'
-          or coalesce(pp.name, '') ilike ${searchPattern} escape '\\'
-          or coalesce(pp.external_product_id, '') ilike ${searchPattern} escape '\\')
-    ), resolved as (
-      select source.*,
-        case when stock_raw ~ '^-?[0-9]+([.][0-9]+)?$' then stock_raw::numeric else null end as stock_quantity,
-        (stock_raw ~ '^-?[0-9]+([.][0-9]+)?$' or stock_boolean_raw in ('true', 'false')) as stock_known,
-        case
-          when api_enabled_raw = 'false' then 'DISABLED'
-          when provider_product_record_id is not null and provider_product_is_active = false then 'OUT_OF_STOCK'
-          when stock_raw ~ '^-?[0-9]+([.][0-9]+)?$' and stock_raw::numeric <= 0 then 'OUT_OF_STOCK'
-          when stock_boolean_raw = 'false' then 'OUT_OF_STOCK'
-          when stock_raw ~ '^-?[0-9]+([.][0-9]+)?$' or stock_boolean_raw = 'true' then 'AVAILABLE'
-          else 'UNKNOWN'
-        end as stock_status
-      from source
-    ), base as (
-      select resolved.*,
-        (resolved.is_active and (
-          resolved.stock_status in ('OUT_OF_STOCK', 'DISABLED')
-          or (resolved.cost_price_known and resolved.sell_price <= resolved.cost_price)
-          or resolved.provider_record_id is null
-          or resolved.provider_product_record_id is null
-          or resolved.provider_is_active = false
-          or resolved.provider_product_is_active = false
-        )) as needs_attention
-      from (
-        select resolved.*, p2.id as provider_record_id
-        from resolved
-        left join private.providers p2 on p2.code = resolved.provider_code
-      ) resolved
-    ), filtered as (
-      select * from base
-      where ${query.status} = 'ALL'
-        or (${query.status} = 'ACTIVE' and is_active)
-        or (${query.status} = 'HIDDEN' and not is_active)
-        or (${query.status} = 'OUT_OF_STOCK' and stock_status = 'OUT_OF_STOCK')
-        or (${query.status} = 'AVAILABLE' and stock_status = 'AVAILABLE')
-        or (${query.status} = 'ATTENTION' and needs_attention)
-        or (${query.status} = 'RECENT' and greatest(updated_at, coalesce(provider_product_updated_at, updated_at)) >= now() - interval '7 days')
-    ), paged as (
-      select
-        id, provider_product_id, slug, name, sell_price, compare_at_price, description,
-        warranty_policy, support_level, is_active, created_at, updated_at,
-        provider_id, external_product_id, cost_price, cost_price_known, category, image_url,
-        fulfillment_mode, fulfillment_type, stock_quantity, stock_known, stock_status, is_featured,
-        provider_code, provider_name, provider_type, provider_is_active,
-        provider_product_name, provider_product_is_active,
-        provider_product_created_at, provider_product_updated_at
-      from filtered
-      order by
-        case when ${query.status} = 'RECENT' then greatest(updated_at, coalesce(provider_product_updated_at, updated_at)) end desc,
-        case when ${query.view} = 'SHOP' then is_active::int end desc,
-        case when ${query.view} = 'SHOP' then is_featured::int end desc,
-        case when ${query.view} = 'SOURCE' then lower(coalesce(provider_product_name, name)) end asc,
-        lower(name) asc,
-        id asc
-      limit ${query.pageSize} offset ${offset}
-    )
-    select
-      coalesce((select jsonb_agg(to_jsonb(paged)) from paged), '[]'::jsonb) as items,
-      (select count(*)::int from filtered) as total,
-      (select jsonb_build_object(
-        'all', count(*)::int,
-        'active', count(*) filter (where is_active)::int,
-        'hidden', count(*) filter (where not is_active)::int,
-        'out_of_stock', count(*) filter (where stock_status = 'OUT_OF_STOCK')::int,
-        'attention', count(*) filter (where needs_attention)::int
-      ) from base) as counts
-  `);
-  const rows = result?.items ?? [];
-  const items = rows.map((row) => {
-    const provider = row.provider_id && row.provider_code ? {
-      id: row.provider_id,
-      name: row.provider_name ?? row.provider_code,
-      code: row.provider_code,
-      type: row.provider_type ?? "API",
-      is_active: row.provider_is_active !== false,
-    } as Provider : null;
-    const providerProduct = row.provider_product_id ? {
-      id: row.provider_product_id,
-      provider_id: row.provider_id,
-      external_product_id: row.external_product_id,
-      name: row.provider_product_name ?? row.name,
-      cost_price: toNumber(row.cost_price),
-      is_active: row.provider_product_is_active !== false,
-      created_at: row.provider_product_created_at ?? row.created_at,
-      updated_at: row.provider_product_updated_at ?? row.updated_at,
-      provider,
-    } as Product["provider_product"] : null;
-    return normalizeProduct({ ...row, provider, provider_product: providerProduct } as Product);
-  });
-  return {
-    items,
-    page: query.page,
-    pageSize: query.pageSize,
-    total: Number(result?.total ?? 0),
-    counts: {
-      all: Number(result?.counts?.all ?? 0),
-      active: Number(result?.counts?.active ?? 0),
-      hidden: Number(result?.counts?.hidden ?? 0),
-      outOfStock: Number(result?.counts?.out_of_stock ?? 0),
-      attention: Number(result?.counts?.attention ?? 0),
-    },
-  };
-}
-
-export async function getAdminProductById(productId: string): Promise<Product | null> {
-  if (!hasDatabaseConfig()) return fallbackProducts.find((product) => product.id === productId) ?? null;
-  const [row] = await withDatabaseReadRetry((sql) => sql<Product[]>`
-    select sp.*,
-      pp.provider_id, pp.external_product_id, pp.cost_price,
-      (pp.id is not null and pp.cost_price is not null) as cost_price_known,
-      coalesce(pp.raw_data->>'category_name', pp.raw_data->>'category') as category,
-      coalesce(pp.raw_data->>'image_url', pp.raw_data->>'thumbnail_url') as image_url,
-      case
-        when coalesce(pp.raw_data->>'stock', pp.raw_data->>'quantity', pp.raw_data->'stats'->>'available', pp.raw_data->>'available', '') ~ '^-?[0-9]+([.][0-9]+)?$'
-          then coalesce(pp.raw_data->>'stock', pp.raw_data->>'quantity', pp.raw_data->'stats'->>'available', pp.raw_data->>'available')::numeric
-        else null
-      end as stock_quantity,
-      case
-        when coalesce(pp.raw_data->>'stock', pp.raw_data->>'quantity', pp.raw_data->'stats'->>'available', pp.raw_data->>'available', '') ~ '^-?[0-9]+([.][0-9]+)?$' then true
-        when lower(coalesce(pp.raw_data->>'inStock', pp.raw_data->>'in_stock', pp.raw_data->>'available', '')) in ('true', 'false') then true
-        else false
-      end as stock_known,
-      case when lower(coalesce(pp.raw_data->>'api_enabled', 'true')) = 'false' then 'DISABLED'
-        when pp.id is not null and pp.is_active = false then 'OUT_OF_STOCK'
-        when coalesce(pp.raw_data->>'stock', pp.raw_data->>'quantity', pp.raw_data->'stats'->>'available', pp.raw_data->>'available', '') ~ '^-?[0-9]+([.][0-9]+)?$'
-          and coalesce(pp.raw_data->>'stock', pp.raw_data->>'quantity', pp.raw_data->'stats'->>'available', pp.raw_data->>'available')::numeric <= 0 then 'OUT_OF_STOCK'
-        when lower(coalesce(pp.raw_data->>'inStock', pp.raw_data->>'in_stock', pp.raw_data->>'available', '')) = 'false' then 'OUT_OF_STOCK'
-        when coalesce(pp.raw_data->>'stock', pp.raw_data->>'quantity', pp.raw_data->'stats'->>'available', pp.raw_data->>'available', '') ~ '^-?[0-9]+([.][0-9]+)?$'
-          or lower(coalesce(pp.raw_data->>'inStock', pp.raw_data->>'in_stock', pp.raw_data->>'available', '')) = 'true' then 'AVAILABLE'
-        else 'UNKNOWN' end as stock_status,
-      sp.fulfillment_mode,
-      coalesce(sp.fulfillment_mode, pp.raw_data->>'fulfillment_type', 'API') as fulfillment_type,
-      exists (
-        select 1 from private.settings featured
-        where featured.key = 'featured_product_ids'
-          and featured.value ? sp.id::text
-      ) as is_featured,
-      jsonb_build_object('id', pp.id, 'provider_id', pp.provider_id, 'external_product_id', pp.external_product_id, 'name', pp.name, 'cost_price', pp.cost_price, 'raw_data', pp.raw_data, 'is_active', pp.is_active, 'created_at', pp.created_at, 'updated_at', pp.updated_at,
-        'provider', case when p.id is null then null else to_jsonb(p) end) as provider_product,
-      case when p.id is null then null else to_jsonb(p) end as provider
-    from public.shop_products sp
-    left join private.provider_products pp on pp.id = sp.provider_product_id
-    left join private.providers p on p.id = pp.provider_id
-    where sp.id = ${productId}
-      and coalesce(p.code, '') not in ('HSOULZ', 'QUAN_CANBOSO', 'VH_CANBOSO', 'API_B', 'MANUAL')
-    limit 1
-  `);
-  return row ? normalizeProduct(row) : null;
-}
-
-export async function getAdminOrders() {
-  if (!hasDatabaseConfig()) return [];
-  return (await withDatabaseReadRetry((sql) => sql<EncryptedOrderRow[]>`
-    select
-      id, order_code, customer_id, customer_name, customer_contact, customer_note,
-      product_id, shop_product_id, provider_product_id, provider_id, external_product_id,
-      product_name, sell_price, cost_price, profit, warranty_policy_snapshot,
-      payment_content, payment_provider, payment_status, paid_amount, paid_at,
-      status, fulfillment_type, note, created_at, updated_at
-    from private.orders
-    order by created_at desc
-    limit 500
-  `)).map((row) => normalizeOrder(row, false));
-}
-
-export async function getAdminOrderSummary() {
-  if (!hasDatabaseConfig()) return { attention: 0, latestCreatedAt: null, latestUpdatedAt: null, total: 0 };
-  const [summary] = await withDatabaseReadRetry((sql) => sql<Array<{
-    attention: number;
-    latest_created_at: string | null;
-    latest_updated_at: string | null;
-    total: number;
-  }>>`
-    select count(*)::int as total,
-      count(*) filter (
-        where status in ('DA_THANH_TOAN', 'DANG_XU_LY', 'DANG_GOI_API', 'LOI_API', 'CHO_XU_LY_THU_CONG')
-          or payment_review_required = true
-      )::int as attention,
-      max(created_at)::text as latest_created_at,
-      max(updated_at)::text as latest_updated_at
-    from private.orders
-  `);
-  return {
-    attention: Number(summary?.attention ?? 0),
-    latestCreatedAt: summary?.latest_created_at ?? null,
-    latestUpdatedAt: summary?.latest_updated_at ?? null,
-    total: Number(summary?.total ?? 0),
   };
 }
 
@@ -819,52 +448,7 @@ export async function getAdminCustomers(): Promise<AdminCustomer[]> {
   }
 }
 
-export async function getAdminCustomerSummary(): Promise<AdminCustomerSummary> {
-  if (!hasDatabaseConfig()) return { total: 0, pending: 0 };
-  let summary: { total: number; pending: number } | undefined;
-  if (await hasCustomerApprovalSchema()) {
-    [summary] = await withDatabaseReadRetry((sql) => sql<Array<{ total: number; pending: number }>>`
-      select count(*)::int as total, count(*) filter (where approval_status = 'PENDING')::int as pending
-      from private.customers where password_hash is not null
-    `);
-  } else {
-    [summary] = await withDatabaseReadRetry((sql) => sql<Array<{ total: number; pending: number }>>`
-      select count(*)::int as total, count(*) filter (where is_active = false)::int as pending
-      from private.customers where password_hash is not null
-    `);
-  }
-  return {
-    total: Number(summary?.total ?? 0),
-    pending: Number(summary?.pending ?? 0),
-  };
-}
-
-export async function getAdminPaymentEvents() {
-  if (!hasDatabaseConfig()) return [];
-  return (await withDatabaseReadRetry((sql) => sql<PaymentEvent[]>`select * from private.payment_events order by created_at desc limit 200`)).map((row) => ({ ...row, amount: toNumber(row.amount), payos_order_code: row.payos_order_code == null ? null : toNumber(row.payos_order_code) }));
-}
-
-export async function getAdminPaymentEventsForOrder(order: Order) {
-  if (!hasDatabaseConfig()) return [];
-  return (await withDatabaseReadRetry((sql) => sql<PaymentEvent[]>`
-    select * from private.payment_events
-    where order_code = ${order.order_code} or matched_order_id = ${order.id}
-      or (${order.payos_order_code}::bigint is not null and payos_order_code = ${order.payos_order_code})
-    order by created_at desc limit 50
-  `)).map((row) => ({ ...row, amount: toNumber(row.amount) }));
-}
-
-export async function getAdminFulfillmentJobs() {
-  if (!hasDatabaseConfig()) return [];
-  return (await withDatabaseReadRetry((sql) => sql<FulfillmentJob[]>`select * from private.fulfillment_jobs order by created_at desc limit 200`)).map((row) => ({ ...row, attempts: toNumber(row.attempts), max_attempts: toNumber(row.max_attempts) }));
-}
-
-export async function getAdminFulfillmentJobsForOrder(orderId: string) {
-  if (!hasDatabaseConfig()) return [];
-  return withDatabaseReadRetry((sql) => sql<FulfillmentJob[]>`select * from private.fulfillment_jobs where order_id = ${orderId} order by created_at desc limit 20`);
-}
-
-export async function getOrderByCode(code: string, decryptDelivery = false) {
+async function getOrderByCode(code: string, decryptDelivery = false) {
   if (!hasDatabaseConfig()) return null;
   const [row] = await withDatabaseReadRetry((sql) => sql<EncryptedOrderRow[]>`
     select
@@ -934,10 +518,6 @@ export async function getAccountOrderForCustomer(orderCode: string, customerId: 
   if (!row) return null;
   const order = normalizeOrder(row, ["DA_GIAO_HANG", "DANG_XU_LY"].includes(row.status));
   return toPublicOrder(order, true);
-}
-
-export async function getAdminOrderByCode(code: string) {
-  return getOrderByCode(code, false);
 }
 
 export async function createOrder(

@@ -5,9 +5,6 @@ import type { AnalyticsSummary } from "@/types/tracking";
 
 export type AnalyticsRange = { from: Date; to: Date; excludeBots?: boolean };
 export type AnalyticsBreakdownRow = { label: string; count: number };
-export type AnalyticsTopPage = { path: string; views: number; visitors: number };
-export type AnalyticsTopProduct = { productId: string; name: string; views: number; buyClicks: number };
-
 function numberValue(value: unknown) {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
@@ -52,36 +49,6 @@ export async function getAnalyticsSummary(range: AnalyticsRange): Promise<Analyt
     visitorToOrderRate: uniqueVisitors ? orderingVisitors / uniqueVisitors : 0,
     checkoutToPaidRate: checkoutStarts ? paymentSuccesses / checkoutStarts : 0,
   };
-}
-
-export async function getAnalyticsTopPages(range: AnalyticsRange, limit = 20): Promise<AnalyticsTopPage[]> {
-  const rows = await database()<Array<{ path: string; views: string; visitors: string }>>`
-    select event.path, count(*)::bigint as views, count(distinct event.visitor_id)::bigint as visitors
-    from private.activity_events event
-    join private.visitor_sessions session on session.id = event.session_id
-    where event.event_type = 'PAGE_VIEW' and event.path is not null
-      and event.occurred_at >= ${range.from} and event.occurred_at < ${range.to}
-      and (${range.excludeBots !== false} = false or session.is_bot = false)
-    group by event.path order by views desc limit ${Math.min(Math.max(limit, 1), 100)}
-  `;
-  return rows.map((row) => ({ path: row.path, views: numberValue(row.views), visitors: numberValue(row.visitors) }));
-}
-
-export async function getAnalyticsTopProducts(range: AnalyticsRange, limit = 20): Promise<AnalyticsTopProduct[]> {
-  const rows = await database()<Array<{ product_id: string; name: string; views: string; buy_clicks: string }>>`
-    select event.shop_product_id as product_id, product.name,
-      count(*) filter (where event.event_type = 'PRODUCT_VIEW')::bigint as views,
-      count(*) filter (where event.event_type = 'BUY_CLICK')::bigint as buy_clicks
-    from private.activity_events event
-    join private.visitor_sessions session on session.id = event.session_id
-    join public.shop_products product on product.id = event.shop_product_id
-    where event.event_type in ('PRODUCT_VIEW', 'BUY_CLICK')
-      and event.occurred_at >= ${range.from} and event.occurred_at < ${range.to}
-      and (${range.excludeBots !== false} = false or session.is_bot = false)
-    group by event.shop_product_id, product.name
-    order by views desc, buy_clicks desc limit ${Math.min(Math.max(limit, 1), 100)}
-  `;
-  return rows.map((row) => ({ productId: row.product_id, name: row.name, views: numberValue(row.views), buyClicks: numberValue(row.buy_clicks) }));
 }
 
 export async function getAnalyticsBreakdowns(range: AnalyticsRange) {

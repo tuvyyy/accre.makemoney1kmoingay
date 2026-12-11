@@ -253,19 +253,6 @@ export async function insertVoucherReservation(
   return mapRedemption(row);
 }
 
-export async function lockVoucherRedemption(
-  tx: DatabaseTransaction,
-  reservationId: string,
-) {
-  const rows = await tx<VoucherRedemptionDbRow[]>`
-    select * from private.voucher_redemptions
-    where id = ${reservationId}
-    limit 1
-    for update
-  `;
-  return rows[0] ? mapRedemption(rows[0]) : null;
-}
-
 export async function lockVoucherRedemptionByOrderId(
   tx: DatabaseTransaction,
   orderId: string,

@@ -84,23 +84,6 @@ export function normalizeAdminOrder(row: EncryptedOrderRow, decryptDelivery = fa
   };
 }
 
-export async function getAdminOrders() {
-  if (!hasDatabaseConfig()) return [];
-  return (await withDatabaseReadRetry((sql) => sql<EncryptedOrderRow[]>`
-    select
-      id, order_code, customer_id, customer_name, customer_contact, customer_note,
-      product_id, shop_product_id, provider_product_id, provider_id, external_product_id,
-      product_name, quantity, list_price_snapshot, discount_amount, voucher_id,
-      voucher_code_snapshot, sell_price, cost_price, profit, warranty_policy_snapshot,
-      payment_content, payment_provider, payment_status, payment_review_required, payment_review_reason, paid_amount, paid_at,
-      status, fulfillment_type, note, delivered_at, warranty_started_at,
-      warranty_expires_at, created_at, updated_at
-    from private.orders
-    order by created_at desc
-    limit 500
-  `)).map((row) => normalizeAdminOrder(row, false));
-}
-
 export async function getAdminOrdersPage(query: AdminOrderListQuery): Promise<AdminOrderListResult> {
   const empty: AdminOrderListResult = {
     counts: { all: 0, attention: 0, delivered: 0, fulfillmentRisk: 0, manualDelivery: 0, paidWaiting: 0, paymentReview: 0, revenueOrdersToday: 0, revenueToday: 0 },

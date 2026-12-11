@@ -57,18 +57,6 @@ export function getOrderStatusTone(status: OrderStatus): "green" | "blue" | "amb
   return "gray";
 }
 
-export function getStockStatusLabel(status: string) {
-  const labels: Record<string, string> = {
-    AVAILABLE: "Còn hàng",
-    CONTACT: "Nhận đơn, giao sau",
-    OUT_OF_STOCK: "Hết hàng",
-    DISABLED: "Đang cập nhật",
-    DRAFT: "Đang cập nhật",
-  };
-
-  return labels[status] ?? "Đang cập nhật";
-}
-
 export function getFulfillmentJobStatusLabel(status: string) {
   const labels: Record<string, string> = {
     PENDING: "Chờ xử lý",
@@ -80,19 +68,6 @@ export function getFulfillmentJobStatusLabel(status: string) {
     CANCELLED: "Đã hủy",
   };
   return labels[status] ?? status;
-}
-
-export function getProductAccent(product: Product) {
-  const accents: Record<string, string> = {
-    Gmail: "#0f9f7a",
-    ChatGPT: "#3563e9",
-    AI: "#3563e9",
-    Storage: "#8b5cf6",
-    Design: "#e85d3f",
-    Streaming: "#e85d3f",
-  };
-
-  return accents[product.category ?? ""] ?? "#18202f";
 }
 
 export function getShortDescription(product: Product) {

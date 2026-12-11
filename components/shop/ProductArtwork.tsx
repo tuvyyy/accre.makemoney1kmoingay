@@ -1,9 +1,3 @@
-"use client";
-
-/* eslint-disable @next/next/no-img-element */
-
-import { useState } from "react";
-import { cn } from "@/lib/utils";
 import type { Product } from "@/types";
 
 type Artwork = { src: string; label: string; kind: "logo" | "photo" };
@@ -57,40 +51,4 @@ export function resolveProductArtwork(product: Pick<Product, "name" | "category"
   const searchable = `${product.name} ${product.category ?? ""}`;
   const match = artworkRules.find((rule) => rule.pattern.test(searchable));
   return match ? { src: match.src, label: match.label, kind: "logo" } : FALLBACK_ARTWORK;
-}
-
-export function ProductArtwork({
-  className,
-  product,
-  tone = "overlay",
-}: {
-  className?: string;
-  product: Pick<Product, "name" | "category" | "image_url">;
-  tone?: "media" | "overlay";
-}) {
-  const primary = resolveProductArtwork(product);
-  const [failedSource, setFailedSource] = useState<string | null>(null);
-  const artwork = failedSource === primary.src ? FALLBACK_ARTWORK : primary;
-
-  return (
-    <div
-      className={cn(
-        "pointer-events-none absolute inset-0 overflow-hidden bg-[#d8d2c6]",
-        className,
-      )}
-    >
-      <img
-        alt={`${artwork.label} artwork`}
-        className={cn(
-          "h-full w-full transition duration-300 group-hover:scale-[1.012]",
-          artwork.kind === "logo" ? "object-contain p-[14%]" : "object-cover",
-        )}
-        decoding="async"
-        loading="lazy"
-        onError={() => setFailedSource(artwork.src)}
-        src={artwork.src}
-      />
-      <div className={tone === "media" ? "absolute inset-0 bg-[#0a0f1c]/[0.07]" : "absolute inset-0 bg-[linear-gradient(180deg,rgba(10,15,28,0.08)_0%,rgba(10,15,28,0.22)_42%,rgba(10,15,28,0.94)_100%)]"} />
-    </div>
-  );
 }

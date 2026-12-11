@@ -71,12 +71,3 @@ export async function changeCustomerPassword(customerId: string, currentPassword
   });
   return true;
 }
-
-export async function resetCustomerPassword(customerId: string, newPassword: string) {
-  if (!validatePassword(newPassword)) throw new Error("Password must be between 12 and 128 characters");
-  const passwordHash = await hashPassword(newPassword);
-  await withTransaction(async (tx) => {
-    await tx`update private.customers set password_hash = ${passwordHash}, password_changed_at = now(), updated_at = now() where id = ${customerId}`;
-    await tx`update private.customer_sessions set revoked_at = now() where customer_id = ${customerId} and revoked_at is null`;
-  });
-}

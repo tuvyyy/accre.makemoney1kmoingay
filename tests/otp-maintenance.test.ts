@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   admin: vi.fn(),
-  publicOtp: vi.fn(),
+  requestOtp: vi.fn(),
   csrf: vi.fn(),
 }));
 vi.mock("@/lib/auth/session", () => ({
@@ -13,8 +13,8 @@ vi.mock("@/lib/auth/session", () => ({
   createCustomerSession: vi.fn(),
   setSessionCookies: vi.fn(),
 }));
-vi.mock("@/lib/otp/authorization", () => ({
-  requestPublicOtp: mocks.publicOtp,
+vi.mock("@/lib/otp/portal-service", () => ({
+  requestPortalOtp: mocks.requestOtp,
 }));
 
 import {
@@ -86,7 +86,7 @@ describe("OTP maintenance access", () => {
         ok: false,
         error: "OTP_MAINTENANCE",
       });
-      expect(mocks.publicOtp).not.toHaveBeenCalled();
+      expect(mocks.requestOtp).not.toHaveBeenCalled();
       expect(mocks.csrf).not.toHaveBeenCalled();
     },
   );

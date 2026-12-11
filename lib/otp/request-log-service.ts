@@ -4,7 +4,7 @@ import { withDatabaseReadRetry } from "@/lib/database";
 
 // One read model for the old public endpoint and the authenticated customer
 // portal. Portal OTP requests are not duplicated into the old audit table.
-export function otpRequestEvents(sql: Sql) {
+function otpRequestEvents(sql: Sql) {
   return sql`
     select 'legacy:' || l.id::text as id, 'LEGACY'::text as source,
       l.event_type::text, l.outcome::text, l.created_at,

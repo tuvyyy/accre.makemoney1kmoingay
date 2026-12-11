@@ -1,13 +1,12 @@
 import "server-only";
 
-import { database, withTransaction } from "@/lib/database";
+import { database } from "@/lib/database";
 import {
   findVoucherByNormalizedCode,
   getVoucherUsage,
   insertVoucherReservation,
   linkVoucherReservationToOrder,
   lockVoucherByNormalizedCode,
-  lockVoucherRedemption,
   lockVoucherRedemptionByOrderId,
   markVoucherRedemptionRedeemed,
   markVoucherRedemptionReleased,
@@ -236,16 +235,6 @@ export async function validateVoucher(input: {
   return validateVoucherSnapshot({ ...input, voucher, usage });
 }
 
-export async function reserveVoucher(input: {
-  code: string;
-  subtotal: number;
-  customerId?: string | null;
-  identityHash?: string | null;
-  now?: Date;
-}): Promise<VoucherReservationResult> {
-  return withTransaction((tx) => reserveVoucherInTransaction(tx, input));
-}
-
 export async function reserveVoucherInTransaction(
   tx: DatabaseTransaction,
   input: {
@@ -338,58 +327,4 @@ export class VoucherOrderError extends Error {
     super(voucherPublicMessage(voucherCode));
     this.name = "VoucherOrderError";
   }
-}
-
-export async function redeemVoucherReservation(input: {
-  reservationId: string;
-  orderId: string;
-}): Promise<VoucherTransitionResult> {
-  try {
-    return await withTransaction(async (tx) => {
-      const reservation = await lockVoucherRedemption(tx, input.reservationId);
-      if (!reservation)
-        return { ok: false, reservation: null, errorCode: "RESERVATION_NOT_FOUND" };
-      const transition = resolveVoucherTransition(reservation.status, "REDEEM");
-      if (transition === "IDEMPOTENT") {
-        if (reservation.order_id !== input.orderId)
-          return { ok: false, reservation, errorCode: "ORDER_CONFLICT" };
-        return { ok: true, reservation, errorCode: null };
-      }
-      if (transition === "RESERVATION_RELEASED")
-        return { ok: false, reservation, errorCode: "RESERVATION_RELEASED" };
-      if (reservation.order_id && reservation.order_id !== input.orderId)
-        return { ok: false, reservation, errorCode: "ORDER_CONFLICT" };
-      const redeemed = await markVoucherRedemptionRedeemed(
-        tx,
-        reservation.id,
-        input.orderId,
-      );
-      return redeemed
-        ? { ok: true, reservation: redeemed, errorCode: null }
-        : { ok: false, reservation, errorCode: "ORDER_CONFLICT" };
-    });
-  } catch (error) {
-    if ((error as { code?: string }).code === "23505")
-      return { ok: false, reservation: null, errorCode: "ORDER_CONFLICT" };
-    throw error;
-  }
-}
-
-export async function releaseVoucherReservation(
-  reservationId: string,
-): Promise<VoucherTransitionResult> {
-  return withTransaction(async (tx) => {
-    const reservation = await lockVoucherRedemption(tx, reservationId);
-    if (!reservation)
-      return { ok: false, reservation: null, errorCode: "RESERVATION_NOT_FOUND" };
-    const transition = resolveVoucherTransition(reservation.status, "RELEASE");
-    if (transition === "IDEMPOTENT")
-      return { ok: true, reservation, errorCode: null };
-    if (transition === "RESERVATION_REDEEMED")
-      return { ok: false, reservation, errorCode: "RESERVATION_REDEEMED" };
-    const released = await markVoucherRedemptionReleased(tx, reservation.id);
-    return released
-      ? { ok: true, reservation: released, errorCode: null }
-      : { ok: false, reservation, errorCode: "RESERVATION_REDEEMED" };
-  });
 }

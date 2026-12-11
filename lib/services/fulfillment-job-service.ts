@@ -57,30 +57,6 @@ function readActualProviderCost(rawResponse: unknown, quantity = 1) {
   return Number.isFinite(cost) && cost >= 0 ? cost : null;
 }
 
-export async function createFulfillmentJobForOrder(order: Order) {
-  if (order.status !== "DA_THANH_TOAN") return { ok: false, code: "ORDER_NOT_PAID", message: "Order is not paid" };
-  if (order.fulfillment_type === "MANUAL") return { ok: false, code: "MANUAL_ORDER", message: "Manual orders do not create provider jobs" };
-  try {
-    if (order.fulfillment_type === "LOCAL_INVENTORY") {
-      const [job] = await database()<FulfillmentJob[]>`
-        insert into private.fulfillment_jobs (order_id, order_code, provider_code, idempotency_key, status, attempts, max_attempts, metadata)
-        values (${order.id}, ${order.order_code}, 'LOCAL_INVENTORY', ${`fulfillment:${order.id}`}, 'PENDING', 0, ${MAX_ATTEMPTS}, '{}'::jsonb)
-        on conflict do nothing returning *
-      `;
-      return job ? { ok: true, job } : { ok: true, code: "DUPLICATE", message: "Fulfillment job already exists" };
-    }
-    const [job] = await database()<FulfillmentJob[]>`
-      insert into private.fulfillment_jobs (order_id, order_code, provider_code, idempotency_key, status, attempts, max_attempts, metadata)
-      select ${order.id}, ${order.order_code}, p.code, ${`fulfillment:${order.id}`}, 'PENDING', 0, ${MAX_ATTEMPTS}, '{}'::jsonb
-      from private.providers p where p.id = ${order.provider_id}
-      on conflict do nothing returning *
-    `;
-    return job ? { ok: true, job } : { ok: true, code: "DUPLICATE", message: "Fulfillment job already exists" };
-  } catch (error) {
-    return { ok: false, code: "CREATE_FAILED", message: error instanceof Error ? error.message : "Could not create job" };
-  }
-}
-
 async function claimNextJob(workerId: string, jobId?: string) {
   return withTransaction(async (tx) => {
     const providerFilter = env.providerFulfillmentAllowedCodes.length > 0

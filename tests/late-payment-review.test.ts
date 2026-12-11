@@ -9,7 +9,7 @@ const fulfillmentService = read("lib/services/fulfillment-job-service.ts");
 const orderList = read("components/admin/AdminOrderTable.tsx");
 const orderOperations = read("lib/admin-order-operations.ts");
 const orderDetail = read("components/admin/AdminOrderDetail.tsx");
-const publicOrderView = read("components/shop/OrderProcessingView.tsx");
+const publicOrderView = read("app/(shop)/order/[code]/payment/page.tsx");
 
 describe("late PayOS payment review", () => {
   it("stores a reasoned and indexed review state", () => {
@@ -42,7 +42,11 @@ describe("late PayOS payment review", () => {
     expect(orderOperations).toContain("Đã khóa giao hàng");
     expect(orderDetail).toContain("Thanh toán sai số tiền");
     expect(orderDetail).toContain("Khách thanh toán nhiều lần");
-    expect(publicOrderView).toContain("Thanh toán cần đối soát");
-    expect(publicOrderView).toContain("giao dịch cần kiểm tra");
+  });
+
+  it("directs customers who transferred money for a cancelled order to support", () => {
+    expect(publicOrderView).toContain('order.status === "DA_HUY" ? (');
+    expect(publicOrderView).toContain("Vui lòng không chuyển khoản thêm lần nữa.");
+    expect(publicOrderView).toContain("Nếu bạn đã chuyển khoản, hãy liên hệ admin kèm mã đơn");
   });
 });
