@@ -17,6 +17,19 @@ const NAVIGATION = [
 ] as const;
 type NavigationSection = (typeof NAVIGATION)[number]["id"];
 
+// Page sections and the menu item each one belongs to. Order breaks ties between side-by-side
+// sections (lookup before support) when the URL hash does not pick one.
+const SECTION_MENU: { elementId: string; nav: NavigationSection }[] = [
+  { elementId: "home", nav: "home" },
+  { elementId: "best-sellers", nav: "products" },
+  { elementId: "categories", nav: "products" },
+  { elementId: "how-to-buy", nav: "home" },
+  { elementId: "products", nav: "products" },
+  { elementId: "service", nav: "lookup" },
+  { elementId: "lookup", nav: "lookup" },
+  { elementId: "support", nav: "support" },
+];
+
 function StoreSectionLinks({ activeSection, litSection, onClick, onHover }: {
   activeSection: NavigationSection;
   litSection?: NavigationSection;
@@ -56,9 +69,9 @@ export function VintageHeader({ customer }: { customer: HeaderCustomer | null })
     if (!scroller) return;
     const fallback: NavigationSection = window.location.pathname === "/" ? "home" : "products";
 
-    const sections = NAVIGATION.flatMap(({ id }) => {
-      const element = document.getElementById(id);
-      return element ? [{ id, element }] : [];
+    const sections = SECTION_MENU.flatMap(({ elementId, nav }, order) => {
+      const element = document.getElementById(elementId);
+      return element ? [{ element, nav, order }] : [];
     });
     let frame = 0;
 
@@ -68,23 +81,21 @@ export function VintageHeader({ customer }: { customer: HeaderCustomer | null })
       setScrolled(scrollTop > 12);
       const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
       const hash = window.location.hash.slice(1);
-      if (maxScroll <= 2) {
-        setActiveSection(sections.find(({ id }) => id === hash)?.id ?? fallback);
-        return;
-      }
-
+      // A section is current once its top passes 40% of the visible area; at the very bottom
+      // every section counts, so the last one wins.
+      const probe = scrollTop >= maxScroll - 2 ? Number.POSITIVE_INFINITY : scrollTop + scroller.clientHeight * 0.4;
       const scrollerTop = scroller.getBoundingClientRect().top;
-      const candidates = sections.map(({ id, element }) => {
-        const margin = Number.parseFloat(getComputedStyle(element).scrollMarginTop) || 0;
-        const naturalTop = Math.round(element.getBoundingClientRect().top - scrollerTop + scrollTop - margin);
-        const anchorTop = Math.min(maxScroll, Math.max(0, naturalTop));
-        return { id, naturalTop, anchorTop };
-      }).filter(({ anchorTop }) => anchorTop <= scrollTop + 2);
+      const candidates = sections
+        .map((section) => ({ ...section, top: Math.round(section.element.getBoundingClientRect().top - scrollerTop + scrollTop) }))
+        .filter(({ top }) => top <= probe);
 
-      // Side-by-side sections and anchors near the bottom can share a scroll position.
-      candidates.sort((a, b) => b.anchorTop - a.anchorTop ||
-        Number(b.id === hash) - Number(a.id === hash) || b.naturalTop - a.naturalTop);
-      setActiveSection(candidates[0]?.id ?? fallback);
+      // Side-by-side sections share a top: the one named in the URL hash wins, then list order.
+      candidates.sort((a, b) => (Math.abs(b.top - a.top) > 4 ? b.top - a.top : 0) ||
+        Number(b.element.id === hash) - Number(a.element.id === hash) || a.order - b.order);
+      // A hash pointing inside the current section (e.g. #support within the service page) wins.
+      const winner = candidates[0];
+      const hashed = sections.find(({ element }) => element.id === hash);
+      setActiveSection(winner && hashed && winner.element.contains(hashed.element) ? hashed.nav : winner?.nav ?? fallback);
     };
 
     const scheduleUpdate = () => {

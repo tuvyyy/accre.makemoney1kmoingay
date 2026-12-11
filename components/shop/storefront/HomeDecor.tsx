@@ -184,10 +184,13 @@ export function useStoryScroller() {
       const box = scroller.getBoundingClientRect();
       const viewTop = box.top + header;
       const viewHeight = Math.max(1, box.height - header);
-      scroller.querySelectorAll<HTMLElement>("#home, [data-story-page]").forEach((page) => {
+      const pages = scroller.querySelectorAll<HTMLElement>("#home, [data-story-page]");
+      pages.forEach((page, index) => {
         const rect = page.getBoundingClientRect();
         const enter = clamp((rect.top - viewTop) / viewHeight).toFixed(3);
-        const exit = clamp((viewTop + viewHeight - rect.bottom) / viewHeight).toFixed(3);
+        // The last page is followed by the footer, not another page, so it never sinks away.
+        const isLast = index === pages.length - 1;
+        const exit = isLast ? "0.000" : clamp((viewTop + viewHeight - rect.bottom) / viewHeight).toFixed(3);
         if (page.style.getPropertyValue("--enter") !== enter) page.style.setProperty("--enter", enter);
         if (page.style.getPropertyValue("--exit") !== exit) page.style.setProperty("--exit", exit);
       });
