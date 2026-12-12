@@ -11,7 +11,9 @@ npm ci
 npm run chatgpt:monitor
 ```
 
-Windows dùng Edge đã cài. Linux cần `npx playwright install chromium --with-deps` trước khi chạy. Tệp `.env.local` cần `DATABASE_URL`, `DELIVERY_ENCRYPTION_KEY_V1`, `OTP_ENCRYPTION_KEY_V1` khớp với website. Chạy thử một lượt với `npm run chatgpt:monitor -- --once`. Không chạy nhiều bản trên cùng máy.
+Cách khuyên dùng: `.env.local` chỉ cần `CHATGPT_MONITOR_API_URL=https://accre-shop.vercel.app` và `CHATGPT_MONITOR_WORKER_SECRET` (chuỗi ngẫu nhiên ≥ 32 ký tự, đặt cùng giá trị trong Vercel). Worker nhận việc và gửi kết quả qua `/api/cron/chatgpt-monitor/*`, mỗi request ký HMAC theo hành động, thời gian và nội dung; máy chạy worker không cần `DATABASE_URL` hay khoá mã hoá. Gói và ngày hết hạn được đọc từ dữ liệu tài khoản của chính acc trên chatgpt.com (nguồn của trang Billing), nếu không được mới đọc giao diện Settings.
+
+Không đặt `CHATGPT_MONITOR_API_URL` thì worker dùng kết nối DB trực tiếp như cũ. Windows dùng Edge đã cài. Linux cần `npx playwright install chromium --with-deps` trước khi chạy. Tệp `.env.local` cần `DATABASE_URL`, `DELIVERY_ENCRYPTION_KEY_V1`, `OTP_ENCRYPTION_KEY_V1` khớp với website. Chạy thử một lượt với `npm run chatgpt:monitor -- --once`. Không chạy nhiều bản trên cùng máy.
 
 Windows có thể chạy nền bằng `powershell -NoProfile -File scripts/start-chatgpt-monitor.ps1`. Log trạng thái nằm trong `.secrets/chatgpt-monitor.*.log`. Để tự bật lại sau khi khởi động máy, chạy một lần `powershell -NoProfile -File scripts/register-chatgpt-monitor-task.ps1`. Lệnh này tạo task "AccRe ChatGPT Monitor", chạy khi đăng nhập Windows và mỗi 15 phút; nếu worker đang chạy thì task bỏ qua.
 

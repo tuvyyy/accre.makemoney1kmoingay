@@ -5,7 +5,7 @@ import path from "node:path";
 import { chromium, type Browser } from "playwright";
 import { database } from "../lib/database";
 import { claimInteractiveMonitorJob, finishMonitorJob } from "../lib/chatgpt-monitor/service";
-import { readSettings } from "../lib/chatgpt-monitor/browser-check";
+import { readPlan } from "../lib/chatgpt-monitor/browser-check";
 import { parseInteractiveControl } from "../lib/chatgpt-monitor/interactive-control";
 
 async function main() {
@@ -53,7 +53,7 @@ async function main() {
       );
       if (!signedIn) { status("SIGN_IN_NOT_CONFIRMED"); continue; }
       status("READING_ACCOUNT_SETTINGS");
-      const observation = await readSettings(page, job);
+      const observation = await readPlan(page, job);
       if (!observation) { status("PLAN_NOT_RECOGNIZED"); continue; }
       const saved = await finishMonitorJob(job, { ok: true, observation, storageState: await context.storageState() });
       finished = true;

@@ -47,3 +47,37 @@ export function parsePlanEvidence(text: string, expectedEmail: string): PlanObse
 export function isPlanLost(previous: string | null, next: string) {
   return (previous === "PLUS" || previous === "PRO") && next === "FREE";
 }
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+// Reads the signed-in account's own entitlement JSON (the data behind Settings →
+// Account/Billing). Only a personal account whose session email matches counts;
+// anything unexpected returns null so the caller falls back to the settings UI.
+export function parseEntitlement(raw: unknown, expectedEmail: string): PlanObservation | null {
+  if (!isRecord(raw) || typeof raw.email !== "string" || raw.email.toLowerCase() !== expectedEmail.toLowerCase()) return null;
+  const accounts = isRecord(raw.accounts) && isRecord(raw.accounts.accounts) ? raw.accounts.accounts : null;
+  if (!accounts) return null;
+  const entries = Object.entries(accounts).filter((entry): entry is [string, Record<string, unknown>] => isRecord(entry[1]));
+  const personal = entries.filter(([, value]) => isRecord(value.account) && value.account.structure === "personal");
+  const chosen = (personal.length === 1 ? personal[0] : entries.find(([key]) => key === "default"))?.[1];
+  if (!chosen || !isRecord(chosen.account) || !isRecord(chosen.entitlement)) return null;
+  const planType = String(chosen.account.plan_type ?? "").toLowerCase();
+  const entitlement = chosen.entitlement;
+  const subscription = String(entitlement.subscription_plan ?? "").toLowerCase();
+  const active = entitlement.has_active_subscription;
+  if (typeof active !== "boolean") return null;
+  let plan: PlanObservation["plan"] | null = null;
+  if (active && (planType === "pro" || /pro/.test(subscription))) plan = "PRO";
+  else if (active && (planType === "plus" || /plus/.test(subscription))) plan = "PLUS";
+  else if (!active && (planType === "free" || planType === "")) plan = "FREE";
+  if (!plan) return null; // Team/enterprise/unknown plans are not guessed.
+  if (plan === "FREE") return { plan, periodEnd: null, periodKind: null };
+  const end = typeof entitlement.expires_at === "string" ? Date.parse(entitlement.expires_at) : NaN;
+  const renew = isRecord(chosen.last_active_subscription) ? chosen.last_active_subscription.will_renew : entitlement.will_renew;
+  return {
+    plan,
+    periodEnd: Number.isFinite(end) ? new Date(end).toISOString() : null,
+    periodKind: !Number.isFinite(end) ? null : renew === true ? "RENEWAL" : renew === false ? "EXPIRY" : null,
+  };
+}

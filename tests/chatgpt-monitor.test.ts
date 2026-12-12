@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseCredentialImport } from "@/lib/chatgpt-monitor/import";
-import { isPlanLost, parsePlanEvidence } from "@/lib/chatgpt-monitor/plan-evidence";
+import { isPlanLost, parseEntitlement, parsePlanEvidence } from "@/lib/chatgpt-monitor/plan-evidence";
 import { isTrustedLoginUrl } from "@/lib/chatgpt-monitor/browser-check";
 
 describe("ChatGPT batch credentials", () => {
@@ -43,5 +43,31 @@ describe("subscription evidence", () => {
   it("never fills credentials on an unexpected domain", () => {
     expect(isTrustedLoginUrl("https://auth.openai.com/log-in/password")).toBe(true);
     for (const url of ["https://chatgpt.com.attacker.invalid", "http://auth.openai.com", "https://openai.com.attacker.invalid", "https://accounts.google.com"]) expect(isTrustedLoginUrl(url)).toBe(false);
+  });
+});
+
+describe("account entitlement JSON", () => {
+  const email = "one@example.invalid";
+  const wrap = (account: Record<string, unknown>, entitlement: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    ({ email, accounts: { accounts: { default: { account: { structure: "personal", ...account }, entitlement, ...extra } } } });
+  it("reads Plus with its billing end date", () => {
+    expect(parseEntitlement(wrap({ plan_type: "plus" }, { has_active_subscription: true, subscription_plan: "chatgptplusplan", expires_at: "2027-01-12T10:00:00+00:00" },
+      { last_active_subscription: { will_renew: true } }), email))
+      .toEqual({ plan: "PLUS", periodEnd: "2027-01-12T10:00:00.000Z", periodKind: "RENEWAL" });
+    expect(parseEntitlement(wrap({ plan_type: "plus" }, { has_active_subscription: true, expires_at: "2027-01-12T10:00:00Z" },
+      { last_active_subscription: { will_renew: false } }), email)?.periodKind).toBe("EXPIRY");
+    expect(parseEntitlement(wrap({ plan_type: "pro" }, { has_active_subscription: true }), email)).toEqual({ plan: "PRO", periodEnd: null, periodKind: null });
+  });
+  it("reads Free and ignores leftover dates", () => {
+    expect(parseEntitlement(wrap({ plan_type: "free" }, { has_active_subscription: false, expires_at: "2026-01-01T00:00:00Z" }), email))
+      .toEqual({ plan: "FREE", periodEnd: null, periodKind: null });
+  });
+  it("fails closed on another email, team plans or unknown shapes", () => {
+    const plus = wrap({ plan_type: "plus" }, { has_active_subscription: true });
+    expect(parseEntitlement({ ...plus, email: "other@example.invalid" }, email)).toBeNull();
+    expect(parseEntitlement(wrap({ plan_type: "team" }, { has_active_subscription: true }), email)).toBeNull();
+    expect(parseEntitlement(wrap({ plan_type: "plus" }, {}), email)).toBeNull();
+    expect(parseEntitlement(null, email)).toBeNull();
+    expect(parseEntitlement({ email, accounts: null }, email)).toBeNull();
   });
 });

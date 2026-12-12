@@ -3,7 +3,7 @@ import type { Browser, BrowserContext, Locator, Page } from "playwright";
 import { generateTotpCode } from "@/lib/otp/totp-service";
 import type { MonitorJob } from "./service";
 import type { CheckResult, LoginDiagnostics } from "./types";
-import { parsePlanEvidence } from "./plan-evidence";
+import { parseEntitlement, parsePlanEvidence } from "./plan-evidence";
 
 export function isTrustedLoginUrl(raw: string) {
   try {
@@ -133,6 +133,25 @@ export async function readSettings(page: Page, job: MonitorJob) {
   return parsePlanEvidence(`${job.email}\n${await dialog.innerText()}`, job.email);
 }
 
+// The access token stays inside the page; only the email and entitlement JSON
+// come back to the worker. Read-only GET requests against the account itself.
+export async function readEntitlement(page: Page, job: MonitorJob) {
+  if (new URL(page.url()).origin !== "https://chatgpt.com") return null;
+  const raw = await page.evaluate(async () => {
+    const session = await fetch("/api/auth/session", { credentials: "include" }).then((r) => r.ok ? r.json() : null).catch(() => null);
+    if (!session?.accessToken) return null;
+    const accounts = await fetch("/backend-api/accounts/check/v4-2023-04-27", {
+      credentials: "include", headers: { Authorization: `Bearer ${session.accessToken}` },
+    }).then((r) => r.ok ? r.json() : null).catch(() => null);
+    return { email: session.user?.email ?? null, accounts };
+  }).catch(() => null);
+  return parseEntitlement(raw, job.email);
+}
+
+export async function readPlan(page: Page, job: MonitorJob) {
+  return await readEntitlement(page, job) ?? await readSettings(page, job);
+}
+
 export async function checkChatGptSubscription(browser: Browser, job: MonitorJob): Promise<CheckResult> {
   let context: BrowserContext | undefined;
   let deadline: ReturnType<typeof setTimeout> | undefined;
@@ -148,7 +167,7 @@ export async function checkChatGptSubscription(browser: Browser, job: MonitorJob
     const result = await login(page, job, diagnostics);
     if (result !== "OK") return { ok: false, error: result, diagnostics };
     diagnostics.stage = "SETTINGS";
-    const observation = await readSettings(page, job);
+    const observation = await readPlan(page, job);
     if (!observation) { diagnostics.reason = "PLAN_NOT_RECOGNIZED"; return { ok: false, error: "UNRECOGNIZED_PLAN", diagnostics }; }
     return { ok: true, observation, storageState: await context.storageState() };
   } catch {
