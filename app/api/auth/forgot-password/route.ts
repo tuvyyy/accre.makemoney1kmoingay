@@ -88,6 +88,14 @@ export async function POST(request: Request) {
         entityId: issued.customerId,
       });
     }
+    if (issued.skipped === "NO_CUSTOMER" && email && portal) {
+      // Unknown email: the form asks for the phone the account was registered with,
+      // then links this email to that account.
+      return NextResponse.json(
+        { ok: false, needsPhone: true, message: "Email này chưa liên kết tài khoản. Nhập SĐT đã đăng ký." },
+        { status: 409, headers: portalHeaders },
+      );
+    }
     if (issued.skipped === "NO_USABLE_EMAIL" && phone) {
       // Phone-only account: the form asks for an email to send the code to and link.
       return NextResponse.json(

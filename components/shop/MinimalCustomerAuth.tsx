@@ -26,7 +26,7 @@ type AuthConfig = {
 };
 type AuthMode = "login" | "register" | "forgot";
 type RegistrationStage = "contact" | "password" | "verify" | "success";
-type ForgotStage = "request" | "link" | "code" | "reset" | "done";
+type ForgotStage = "request" | "phone" | "link" | "code" | "reset" | "done";
 type FieldAvailabilityStatus = AvailabilityStatus | "invalid";
 // Enable the form only after its client handlers attach. POST also keeps the
 // browser's native fallback from placing credentials in the address bar.
@@ -423,6 +423,7 @@ function ForgotPasswordForm({
   const [identifier, setIdentifier] = useState("");
   const [code, setCode] = useState("");
   const [recoveryEmail, setRecoveryEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -435,7 +436,7 @@ function ForgotPasswordForm({
 
   useEffect(() => () => requestController.current?.abort(), []);
   useEffect(() => {
-    if (stage === "link" || stage === "code" || stage === "reset") firstField.current?.focus({ preventScroll: true });
+    if (stage === "phone" || stage === "link" || stage === "code" || stage === "reset") firstField.current?.focus({ preventScroll: true });
   }, [stage]);
   useEffect(() => {
     if (retryAfter <= 0) return;
@@ -465,7 +466,7 @@ function ForgotPasswordForm({
       if (response.status === 429) setRetryAfter(Number(response.headers.get("retry-after")) || 60);
       throw Object.assign(
         new Error(result.message || (response.status === 403 ? "Phiên thao tác đã hết hạn. Vui lòng tải lại trang rồi thử lại." : "Chưa thể xử lý. Vui lòng thử lại sau.")),
-        { needsEmail: result.needsEmail === true },
+        { needsEmail: result.needsEmail === true, needsPhone: result.needsPhone === true },
       );
     }
     return result;
@@ -475,12 +476,16 @@ function ForgotPasswordForm({
     let result;
     try {
       result = await post("/api/auth/forgot-password", {
-        identifier: identifier.trim(),
+        // After the phone step the lookup is the phone; the email typed first becomes the recovery email.
+        identifier: phone.trim() || identifier.trim(),
         ...(stage !== "request" && recoveryEmail.trim() ? { recoveryEmail: recoveryEmail.trim() } : {}),
       });
     } catch (err) {
+      const flags = err as { needsEmail?: boolean; needsPhone?: boolean };
       // Phone-only account: ask for an email instead of showing an error.
-      if ((err as { needsEmail?: boolean }).needsEmail) { setStage("link"); return; }
+      if (flags.needsEmail) { setStage("link"); return; }
+      // Unknown email: ask for the registered phone and link this email to it.
+      if (flags.needsPhone && stage === "request") { setRecoveryEmail(identifier.trim()); setStage("phone"); return; }
       throw err;
     }
     setRetryAfter(result.retryAfter || 60);
@@ -499,7 +504,7 @@ function ForgotPasswordForm({
     }
     setBusy(true);
     try {
-      if (stage === "request" || stage === "link") {
+      if (stage === "request" || stage === "phone" || stage === "link") {
         await requestCode();
       } else if (stage === "code") {
         await verifyCode(code.trim());
@@ -557,7 +562,7 @@ function ForgotPasswordForm({
   const done = stage === "done";
   const activeStep = stage === "reset" ? 1 : 0;
   const requiredMark = <span className={styles.required} aria-hidden="true">{"\u00a0*"}</span>;
-  const title = done ? "Đặt lại thành công" : stage === "reset" ? "Đặt mật khẩu mới" : stage === "code" ? "Nhập mã xác thực" : stage === "link" ? "Liên kết email" : "Khôi phục mật khẩu";
+  const title = done ? "Đặt lại thành công" : stage === "reset" ? "Đặt mật khẩu mới" : stage === "code" ? "Nhập mã xác thực" : stage === "link" ? "Liên kết email" : stage === "phone" ? "Nhập SĐT đã đăng ký" : "Khôi phục mật khẩu";
   const zaloHref = supportZaloUrl.trim() || (supportZaloPhone.trim() ? `https://zalo.me/${supportZaloPhone.replace(/\D/g, "")}` : "");
 
   return (
@@ -593,6 +598,15 @@ function ForgotPasswordForm({
                         placeholder={otpPortal ? "Nhập SĐT hoặc email đã đăng ký" : "Nhập email đã đăng ký"}
                         value={identifier} onChange={event => setIdentifier(event.target.value)} />
                     </span>
+                  </label>
+                </div>
+              ) : stage === "phone" ? (
+                <div className={styles.fieldGroup}>
+                  <p className={styles.notice}><strong>{recoveryEmail}</strong> chưa liên kết tài khoản. Nhập SĐT đã đăng ký, email này sẽ được liên kết để khôi phục.</p>
+                  <label className={styles.label}>SĐT đã đăng ký{requiredMark}
+                    <input ref={firstField} name="phone" type="tel" required maxLength={20} autoComplete="tel"
+                      className={styles.input} placeholder="Nhập SĐT đã đăng ký"
+                      value={phone} onChange={event => setPhone(event.target.value)} />
                   </label>
                 </div>
               ) : stage === "link" ? (
@@ -635,7 +649,7 @@ function ForgotPasswordForm({
             {stage === "code" && notice && <p role="status" className={styles.notice}>{notice}</p>}
             {emailPreview && stage === "request" && <p className={styles.notice}>Bản thử: mã đặt lại mật khẩu gửi vào hộp thư giả.</p>}
             <button disabled={!hydrated || busy} className={styles.action}>
-              <span>{busy ? "Đang xử lý…" : stage === "request" || stage === "link" ? "Gửi mã xác thực" : stage === "code" ? "Xác nhận mã" : "Đặt lại mật khẩu"}</span>
+              <span>{busy ? "Đang xử lý…" : stage === "request" || stage === "phone" || stage === "link" ? "Gửi mã xác thực" : stage === "code" ? "Xác nhận mã" : "Đặt lại mật khẩu"}</span>
               {busy ? <LoaderCircle size={18} className={styles.spinner} aria-hidden="true" /> : <ArrowRight size={18} aria-hidden="true" />}
             </button>
             {stage === "request" ? (
@@ -657,8 +671,8 @@ function ForgotPasswordForm({
               </>
             ) : (
               <div className={styles.codeActions}>
-                <button type="button" disabled={busy} className={styles.textButton} onClick={() => { setStage("request"); setNotice(""); setCode(""); setRecoveryEmail(""); setPassword(""); setConfirm(""); }}><ArrowLeft size={15} /> Sửa thông tin</button>
-                {stage !== "link" && <button type="button" disabled={busy || retryAfter > 0} className={styles.textButton} onClick={resend}>
+                <button type="button" disabled={busy} className={styles.textButton} onClick={() => { setStage("request"); setNotice(""); setCode(""); setRecoveryEmail(""); setPhone(""); setPassword(""); setConfirm(""); }}><ArrowLeft size={15} /> Sửa thông tin</button>
+                {stage !== "link" && stage !== "phone" && <button type="button" disabled={busy || retryAfter > 0} className={styles.textButton} onClick={resend}>
                   {retryAfter > 0 ? `Gửi lại sau ${retryAfter}s` : "Gửi lại mã"}
                 </button>}
               </div>
