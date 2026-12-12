@@ -224,11 +224,7 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .track {
-    animation: none;
-  }
-
+@media (max-width: 767px), (pointer: coarse), (prefers-reduced-motion: reduce) {
   .reveal,
   .reveal .numeral,
   .reveal .kicker,
@@ -244,6 +240,12 @@
 
   .reveal .kicker {
     letter-spacing: 0.2em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track {
+    animation: none;
   }
 }
 
@@ -534,7 +536,7 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+@media (max-width: 767px), (pointer: coarse), (prefers-reduced-motion: reduce) {
   .artLotus,
   .artCloud {
     animation: none;

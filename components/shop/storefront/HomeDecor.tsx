@@ -169,6 +169,7 @@ export function useStoryScroller() {
   useEffect(() => {
     const scroller = document.getElementById("customer-content-scroller");
     if (!scroller) return;
+    const motion = window.matchMedia("(min-width: 768px) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
     const previousSnap = scroller.style.scrollSnapType;
     const update = () => scroller.style.setProperty("--page-h", `${scroller.clientHeight}px`);
     update();
@@ -184,28 +185,32 @@ export function useStoryScroller() {
       const box = scroller.getBoundingClientRect();
       const viewTop = box.top + header;
       const viewHeight = Math.max(1, box.height - header);
-      const pages = scroller.querySelectorAll<HTMLElement>("#home, [data-story-page]");
-      pages.forEach((page, index) => {
+      const pages = Array.from(scroller.querySelectorAll<HTMLElement>("#home, [data-story-page]"), (page) => {
         const rect = page.getBoundingClientRect();
-        const enter = clamp((rect.top - viewTop) / viewHeight).toFixed(3);
+        return { page, top: rect.top, bottom: rect.bottom };
+      });
+      pages.forEach(({ page, top, bottom }, index) => {
+        const enter = clamp((top - viewTop) / viewHeight).toFixed(3);
         // The last page is followed by the footer, not another page, so it never sinks away.
         const isLast = index === pages.length - 1;
-        const exit = isLast ? "0.000" : clamp((viewTop + viewHeight - rect.bottom) / viewHeight).toFixed(3);
+        const exit = isLast ? "0.000" : clamp((viewTop + viewHeight - bottom) / viewHeight).toFixed(3);
         if (page.style.getPropertyValue("--enter") !== enter) page.style.setProperty("--enter", enter);
         if (page.style.getPropertyValue("--exit") !== exit) page.style.setProperty("--exit", exit);
       });
     };
     const schedule = () => {
-      if (!frame) frame = window.requestAnimationFrame(measure);
+      if (motion.matches && !frame) frame = window.requestAnimationFrame(measure);
     };
-    measure();
+    schedule();
     scroller.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
+    motion.addEventListener("change", schedule);
 
     return () => {
       observer.disconnect();
       scroller.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
+      motion.removeEventListener("change", schedule);
       if (frame) window.cancelAnimationFrame(frame);
       scroller.style.scrollSnapType = previousSnap;
       scroller.style.removeProperty("--page-h");

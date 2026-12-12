@@ -235,7 +235,6 @@
   font-weight: 700;
   letter-spacing: 0.24em;
   text-transform: uppercase;
-  animation: fade-up 900ms cubic-bezier(0.22, 1, 0.36, 1) 300ms both;
 }
 
 .title {
@@ -257,19 +256,12 @@
   font-style: italic;
 }
 
-.word {
-  display: inline-block;
-  margin: 0 0.12em;
-  animation: word-in 1s cubic-bezier(0.22, 1, 0.36, 1) calc(500ms + var(--w) * 95ms) both;
-}
-
 .lede {
   max-width: 520px;
   margin: 22px auto 0;
   color: #cbb898;
   font-size: 16px;
   line-height: 1.65;
-  animation: fade-up 900ms cubic-bezier(0.22, 1, 0.36, 1) 1.45s both;
 }
 
 .actions {
@@ -278,7 +270,6 @@
   justify-content: center;
   gap: 12px;
   margin-top: 28px;
-  animation: fade-up 900ms cubic-bezier(0.22, 1, 0.36, 1) 1.65s both;
 }
 
 .primary,
@@ -374,16 +365,6 @@
   100% { opacity: 0; transform: translate(var(--drift), -105vh) rotate(540deg); }
 }
 
-@keyframes word-in {
-  from { opacity: 0; filter: blur(10px); transform: translateY(0.45em); }
-  to { opacity: 1; filter: blur(0); transform: none; }
-}
-
-@keyframes fade-up {
-  from { opacity: 0; transform: translateY(16px); }
-  to { opacity: 1; transform: none; }
-}
-
 @keyframes corner-in {
   to { opacity: 1; }
 }
@@ -477,23 +458,17 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+@media (max-width: 767px), (pointer: coarse), (prefers-reduced-motion: reduce) {
   .glow,
   .lotus,
   .lotusSway,
   .cloud,
-  .petal,
   .corner,
-  .kicker,
-  .word,
-  .lede,
-  .actions,
   .scrollCue svg {
-    animation: none !important;
+    animation: none;
   }
 
-  .cloud,
-  .corner {
+  .cloud {
     opacity: 0.55;
   }
 
@@ -501,8 +476,16 @@
     opacity: 1;
   }
 
-  .petal {
+  .petals {
     display: none;
+  }
+
+  .lotusSway {
+    filter: none;
+  }
+
+  .ghost {
+    backdrop-filter: none;
   }
 }
 
@@ -519,7 +502,7 @@
   opacity: calc(1 - var(--exit, 0) * 0.7);
 }
 
-@media (prefers-reduced-motion: reduce) {
+@media (max-width: 767px), (pointer: coarse), (prefers-reduced-motion: reduce) {
   .content,
   .art {
     opacity: 1;

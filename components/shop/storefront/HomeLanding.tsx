@@ -4,7 +4,7 @@ import { ArrowRight, PackageOpen, QrCode, ShoppingBag } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { toDisplayProduct } from "@/components/shop/MagazineProductsPage";
+import { toDisplayProduct } from "@/components/shop/catalogue-product";
 import { resolveProductArtwork } from "@/components/shop/ProductArtwork";
 import { ServicePostcards } from "@/components/shop/storefront/ServicePostcards";
 import { StoreFooter } from "@/components/shop/storefront/StoreFooter";
@@ -130,13 +130,14 @@ export function HomeLanding({
       overlay={
         <>
           <StoryDots pages={storyPages} />
-          <ProductDetailDrawer
-          catalogue={displayProducts}
-          key={selectedProduct ? "open-product-detail" : "closed-product-detail"}
-          onClose={closeProductDetail}
-          onSelect={openProductDetail}
-          product={selectedProduct}
-          />
+          {selectedProduct ? (
+            <ProductDetailDrawer
+              catalogue={displayProducts}
+              onClose={closeProductDetail}
+              onSelect={openProductDetail}
+              product={selectedProduct}
+            />
+          ) : null}
         </>
       }
     >

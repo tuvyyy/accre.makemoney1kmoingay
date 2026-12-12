@@ -12,7 +12,7 @@ export default function ShopLayout({
     <ShopShell>
       {children}
       <StorefrontActivityTracker />
-      <CustomerInitialLoader />
+      {process.env.NODE_ENV === "development" ? <CustomerInitialLoader /> : null}
       <CustomerEmailPrompt />
     </ShopShell>
   );

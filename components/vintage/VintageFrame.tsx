@@ -19,7 +19,6 @@ export function VintageFrame({ className = "" }: { className?: string }) {
         alt=""
         className={`${styles.corner} ${styles.cornerTopLeft}`}
         height={162}
-        priority
         src={`${FRAME_PATH}/corner-tl.png`}
         unoptimized
         width={158}
@@ -28,7 +27,6 @@ export function VintageFrame({ className = "" }: { className?: string }) {
         alt=""
         className={`${styles.corner} ${styles.cornerTopRight}`}
         height={162}
-        priority
         src={`${FRAME_PATH}/corner-tr.png`}
         unoptimized
         width={158}
@@ -37,7 +35,6 @@ export function VintageFrame({ className = "" }: { className?: string }) {
         alt=""
         className={`${styles.corner} ${styles.cornerBottomLeft}`}
         height={162}
-        priority
         src={`${FRAME_PATH}/corner-bl.png`}
         unoptimized
         width={158}
@@ -46,7 +43,6 @@ export function VintageFrame({ className = "" }: { className?: string }) {
         alt=""
         className={`${styles.corner} ${styles.cornerBottomRight}`}
         height={162}
-        priority
         src={`${FRAME_PATH}/corner-br.png`}
         unoptimized
         width={158}
@@ -56,7 +52,6 @@ export function VintageFrame({ className = "" }: { className?: string }) {
         alt=""
         className={`${styles.horizontalOrnament} ${styles.ornamentTop}`}
         height={51}
-        priority
         src={`${FRAME_PATH}/ornament-top.png`}
         unoptimized
         width={214}
@@ -65,7 +60,6 @@ export function VintageFrame({ className = "" }: { className?: string }) {
         alt=""
         className={`${styles.horizontalOrnament} ${styles.ornamentBottom}`}
         height={50}
-        priority
         src={`${FRAME_PATH}/ornament-bottom.png`}
         unoptimized
         width={214}
@@ -74,7 +68,6 @@ export function VintageFrame({ className = "" }: { className?: string }) {
         alt=""
         className={`${styles.verticalOrnament} ${styles.ornamentLeft}`}
         height={170}
-        priority
         src={`${FRAME_PATH}/ornament-left.png`}
         unoptimized
         width={51}
@@ -83,7 +76,6 @@ export function VintageFrame({ className = "" }: { className?: string }) {
         alt=""
         className={`${styles.verticalOrnament} ${styles.ornamentRight}`}
         height={170}
-        priority
         src={`${FRAME_PATH}/ornament-right.png`}
         unoptimized
         width={50}

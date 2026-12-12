@@ -46,19 +46,27 @@ export function useLiveProducts(initialProducts: Product[], enabled = true) {
 
     let disposed = false;
     // A missing SSE revision must not leave an initially empty catalog loading.
-    queueMicrotask(() => { if (!disposed) void refresh(); });
+    if (productsRef.current.length === 0) {
+      queueMicrotask(() => { if (!disposed) void refresh(); });
+    }
     let events: EventSource | undefined;
+    let lastRevision: string | undefined;
     try {
       events = new EventSource("/api/products/stream");
-      events.onmessage = () => { void refresh(); };
+      events.onmessage = ({ data }: MessageEvent<string>) => {
+        // The first message establishes the baseline for a server-rendered catalog.
+        const changed = lastRevision !== undefined && data !== lastRevision;
+        lastRevision = data;
+        if (changed && document.visibilityState === "visible") void refresh();
+      };
       // EventSource reconnects by itself. Handling the event prevents devtools from
       // promoting a temporary webpack rebuild disconnect to an unhandled rejection.
       events.onerror = () => undefined;
     } catch {
       // The polling fallback below keeps the catalog live if SSE is unavailable.
     }
-    const fallback = window.setInterval(() => { void refresh(); }, 15_000);
     const onVisible = () => { if (document.visibilityState === "visible") void refresh(); };
+    const fallback = window.setInterval(onVisible, 15_000);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       disposed = true;

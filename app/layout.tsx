@@ -7,11 +7,12 @@ const vintageHeading = Lora({
   display: "swap",
   subsets: ["latin", "vietnamese"],
   variable: "--font-vintage-heading",
-  weight: ["400", "500", "600", "700"],
+  weight: "variable",
 });
 
 const vintageBody = Be_Vietnam_Pro({
   display: "swap",
+  preload: false,
   subsets: ["latin", "vietnamese"],
   variable: "--font-vintage-body",
   weight: ["400", "500", "600", "700"],
@@ -19,6 +20,7 @@ const vintageBody = Be_Vietnam_Pro({
 
 const vintageMono = IBM_Plex_Mono({
   display: "swap",
+  preload: false,
   subsets: ["latin", "vietnamese"],
   variable: "--font-vintage-mono",
   weight: ["400", "600"],

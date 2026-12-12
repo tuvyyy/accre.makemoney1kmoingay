@@ -8,15 +8,6 @@ import styles from "@/components/shop/storefront/home-hero.module.css";
 const LOTUS = "/brand/login-art/lotus-engraving-v1.webp";
 const CLOUD = "/brand/login-art/cloud-ornament-v1.webp";
 
-// Each word carries its overall index so the reveal can stagger across both lines.
-const TITLE_LINES = [
-  { words: ["Chào", "bạn", "ghé", "tiệm,"], accent: false },
-  { words: ["mở", "thư,", "nhận", "tài", "khoản."], accent: true },
-].map((line, lineIndex, lines) => {
-  const offset = lines.slice(0, lineIndex).reduce((sum, previous) => sum + previous.words.length, 0);
-  return { ...line, words: line.words.map((text, index) => ({ text, order: offset + index })) };
-});
-
 // Deterministic petal layout (no Math.random, so server and client markup match).
 const PETALS = Array.from({ length: 16 }, (_, index) => ({
   left: (index * 37 + 11) % 100,
@@ -33,15 +24,15 @@ function formatSoldTotal(total: number) {
   return `${new Intl.NumberFormat("vi-VN").format(Math.floor(total / 100) * 100)}+`;
 }
 
-/** Full-height opening scene: engraved lotus growing in, drifting clouds and petals, word-by-word greeting. */
+/** Full-height greeting with engraved lotus, clouds and petals. */
 export function HomeHero({ nextId, soldTotal }: { nextId: string; soldTotal: number }) {
   const sceneRef = useRef<HTMLElement>(null);
 
   // Gentle parallax on the artwork, following the pointer.
   useEffect(() => {
     const scene = sceneRef.current;
-    const media = window.matchMedia("(prefers-reduced-motion: no-preference) and (pointer: fine)");
-    if (!scene) return;
+    const media = window.matchMedia("(min-width: 768px) and (prefers-reduced-motion: no-preference) and (pointer: fine)");
+    if (!scene || !media.matches) return;
     let frame = 0;
     let x = 0;
     let y = 0;
@@ -56,9 +47,9 @@ export function HomeHero({ nextId, soldTotal }: { nextId: string; soldTotal: num
       y = event.clientY / window.innerHeight - 0.5;
       if (!frame) frame = window.requestAnimationFrame(apply);
     };
-    window.addEventListener("pointermove", move, { passive: true });
+    scene.addEventListener("pointermove", move, { passive: true });
     return () => {
-      window.removeEventListener("pointermove", move);
+      scene.removeEventListener("pointermove", move);
       if (frame) window.cancelAnimationFrame(frame);
     };
   }, []);
@@ -125,15 +116,8 @@ export function HomeHero({ nextId, soldTotal }: { nextId: string; soldTotal: num
       <div className={styles.content}>
         <p className={styles.kicker}>acc re · cửa hàng tài khoản số</p>
         <h1 className={styles.title} id="home-hero-title">
-          {TITLE_LINES.map((line, lineIndex) => (
-            <span className={line.accent ? `${styles.line} ${styles.accent}` : styles.line} key={lineIndex}>
-              {line.words.map((word) => (
-                <span className={styles.word} key={word.order} style={{ "--w": word.order } as CSSProperties}>
-                  {word.text}
-                </span>
-              ))}
-            </span>
-          ))}
+          <span className={styles.line}>Chào bạn ghé tiệm,</span>
+          <span className={`${styles.line} ${styles.accent}`}>mở thư, nhận tài khoản.</span>
         </h1>
         <p className={styles.lede}>
           Tài khoản số chính chủ. Chọn gói, quét mã QR, tài khoản được giao thẳng vào đơn hàng của bạn.

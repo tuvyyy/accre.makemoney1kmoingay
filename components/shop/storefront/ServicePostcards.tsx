@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowRight } from "lucide-react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
 import { InlineLoader } from "@/components/loading/InlineLoader";
@@ -69,8 +70,7 @@ export function ServicePostcards({ support }: { support: PaymentSettings }) {
           <div className={styles.address}>
             <div aria-hidden="true" className={styles.stamp}>
               <div className={styles.stampPaper}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img alt="" src="/brand/acc-re-logo.png" />
+                <Image alt="" height={64} src="/brand/acc-re-logo.png" width={64} />
               </div>
             </div>
             <svg aria-hidden="true" className={styles.postmark} viewBox="0 0 120 60">
