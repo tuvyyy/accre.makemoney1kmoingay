@@ -8,6 +8,7 @@ import {
 } from "@/lib/security/password";
 import { decryptTotpSecret } from "@/lib/security/crypto";
 import { generateTotpCode } from "./totp-service";
+import { withCustomerPlans } from "@/lib/chatgpt-monitor/customer-plan";
 import { checkOtpRateLimits } from "@/lib/security/rate-limit";
 import { normalizePhone, normalizePortalLoginIdentifier, portalExpiryError, portalRenewalExpiry } from "./portal-policy";
 import { writeAuditLog } from "@/lib/security/audit";
@@ -103,12 +104,12 @@ export async function listCustomerGrants(customerId: string) {
 }
 
 export async function getCustomerOtpSummary(customerId: string, name: string | null) {
-  const grants = await listCustomerGrants(customerId);
+  const grants = await withCustomerPlans(await listCustomerGrants(customerId));
   return {
     name,
     now: Date.now(),
-    grants: grants.map(({ id, email, label, status, account_status, expires_at, assigned_at }) => ({
-      id, email, label, status, account_status, expires_at, assigned_at,
+    grants: grants.map(({ id, email, label, status, account_status, expires_at, assigned_at, plus }) => ({
+      id, email, label, status, account_status, expires_at, assigned_at, plus,
     })),
   };
 }

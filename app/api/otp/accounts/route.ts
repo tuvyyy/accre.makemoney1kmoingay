@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { listCustomerGrants } from "@/lib/otp/portal-service";
+import { withCustomerPlans } from "@/lib/chatgpt-monitor/customer-plan";
 import { requireOtpAvailability } from "@/lib/otp/maintenance";
 import {
   portalError,
@@ -29,7 +30,7 @@ export async function GET() {
       {
         ok: true,
         name: session.name,
-        grants: await listCustomerGrants(session.customer_id),
+        grants: await withCustomerPlans(await listCustomerGrants(session.customer_id)),
       },
       { headers: portalHeaders },
     );

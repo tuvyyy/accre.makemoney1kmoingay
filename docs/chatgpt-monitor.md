@@ -13,7 +13,9 @@ npm run chatgpt:monitor
 
 Windows dùng Edge đã cài. Linux cần `npx playwright install chromium --with-deps` trước khi chạy. Tệp `.env.local` cần `DATABASE_URL`, `DELIVERY_ENCRYPTION_KEY_V1`, `OTP_ENCRYPTION_KEY_V1` khớp với website. Chạy thử một lượt với `npm run chatgpt:monitor -- --once`. Không chạy nhiều bản trên cùng máy.
 
-Windows có thể chạy nền bằng `powershell -NoProfile -File scripts/start-chatgpt-monitor.ps1`. Log trạng thái nằm trong `.secrets/chatgpt-monitor.*.log`. Sau khi khởi động lại máy cần chạy lại lệnh này hoặc dùng dịch vụ/Task Scheduler do quản trị viên cấu hình.
+Windows có thể chạy nền bằng `powershell -NoProfile -File scripts/start-chatgpt-monitor.ps1`. Log trạng thái nằm trong `.secrets/chatgpt-monitor.*.log`. Để tự bật lại sau khi khởi động máy, chạy một lần `powershell -NoProfile -File scripts/register-chatgpt-monitor-task.ps1`. Lệnh này tạo task "AccRe ChatGPT Monitor", chạy khi đăng nhập Windows và mỗi 15 phút; nếu worker đang chạy thì task bỏ qua.
+
+Trang OTP của khách chỉ đọc kết quả đã lưu (gói, ngày hết hạn, lần kiểm tra). Nếu kết quả cũ hơn 6 giờ, trang đưa acc lên đầu hàng chờ, mỗi acc tối đa một lần mỗi giờ. Trang không tự kiểm tra ChatGPT.
 
 Kết nối một acc mẫu với sự tham gia của chủ acc: `npm run chatgpt:connect -- --account-id=<UUID>`. Tiến trình mở Edge riêng, chủ acc tự đăng nhập/xác minh. Sau khi chủ acc xác nhận đã xong, quản trị viên gửi JSON `{"action":"check","nonce":"<giá trị mới>"}` vào `.secrets/chatgpt-connect-<UUID>.control.json`. Tiến trình chỉ đọc thông tin gói khi nhận tín hiệu này; không tự nhập thông tin đăng nhập hoặc xử lý CAPTCHA. Trạng thái nằm trong tệp `.status.json` tương ứng. Tín hiệu lỗi hoặc bước đọc thất bại không đóng trình duyệt; phiên được mã hóa và lưu vào cơ sở dữ liệu khi khớp email và nhận diện được gói. Cần kiểm chứng khả năng dùng lại phiên trước khi coi kết nối này là đã hoạt động tự động.
 

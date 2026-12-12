@@ -1,8 +1,9 @@
 import type { PortalGrant } from "@/types/otp-portal";
+import type { CustomerPlanStatus } from "@/lib/chatgpt-monitor/customer-plan-display";
 
 export type CustomerOtpGrant = Pick<PortalGrant,
   "id" | "email" | "label" | "status" | "account_status" | "expires_at"
-> & { assigned_at?: string };
+> & { assigned_at?: string; plus?: CustomerPlanStatus | null };
 
 export function grantDisplay(grant: CustomerOtpGrant, now: number) {
   const expires = Date.parse(grant.expires_at);

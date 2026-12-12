@@ -17,6 +17,7 @@ import { VintageFrame } from "@/components/vintage/VintageFrame";
 import { OtpPreviewBanner } from "@/components/otp/OtpMaintenance";
 import { useAssignedOtpAccounts, type OtpAccountSnapshot } from "@/components/otp/useAssignedOtpAccounts";
 import { grantDisplay } from "@/lib/otp/grant-display";
+import { customerPlanDisplay } from "@/lib/chatgpt-monitor/customer-plan-display";
 import { grantIsUsable } from "@/lib/otp/portal-policy";
 import loginStyles from "@/components/shop/login-screen.module.css";
 import { csrfHeader } from "@/lib/client/csrf";
@@ -40,6 +41,7 @@ export default function PublicOtpLookupPage({
     : grants.find(grant => grantIsUsable(grant, now)) ?? grants[0];
   const email = selectedGrant?.email ?? "";
   const accountStatus = selectedGrant ? grantDisplay(selectedGrant, now) : null;
+  const plusStatus = customerPlanDisplay(selectedGrant?.plus, now);
   const canUseAccount = Boolean(selectedGrant && grantIsUsable(selectedGrant, now));
   const [code, setCode] = useState<string | null>(null);
   const [secondsRemaining, setSecondsRemaining] = useState<number>(0);
@@ -506,6 +508,18 @@ export default function PublicOtpLookupPage({
                       <Clock size={12} aria-hidden="true" />
                       {accountStatus ? `${accountStatus.label}${["active", "soon", "expired"].includes(accountStatus.tone) ? " sử dụng" : ""}` : grants.length ? "Chọn tài khoản để xem hạn dùng" : "Liên hệ shop để được cấp tài khoản"}
                     </p>
+                    {plusStatus && (
+                      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+                        <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-medium",
+                          plusStatus.tone === "active" ? "border-[#829d75]/25 bg-[#829d75]/10 text-[#bdcfa9]"
+                          : plusStatus.tone === "expired" ? "border-[#c78270]/30 bg-[#c78270]/10 text-[#efb2a3]"
+                          : "border-[#d4b075]/20 text-[#a99579]")}>
+                          <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
+                          {plusStatus.label}
+                        </span>
+                        <span className="text-[10px] text-[#8f7d6a]">{plusStatus.checked}</span>
+                      </p>
+                    )}
                     {refreshFailed && <p className="text-[10px] text-[#a99579]">Chưa cập nhật được hạn dùng. Đang hiển thị thông tin gần nhất.</p>}
                   </div>
                 </div>
