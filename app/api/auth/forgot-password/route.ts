@@ -54,7 +54,18 @@ export async function POST(request: Request) {
         );
       }
     }
-    const issued = await issuePasswordResetEmail(normalized, passwordResetToken(request));
+    const recoveryEmail = typeof body?.recoveryEmail === "string" ? body.recoveryEmail.slice(0, 254) : "";
+    if (recoveryEmail.trim()) {
+      // Linking a new email to a phone-only account is the sensitive path; cap it per phone.
+      const result = await consumeRateLimit({ scope: "password-reset-recovery-email", subject: normalized, limit: 6, windowSeconds: 3600 });
+      if (!result.allowed) {
+        return NextResponse.json(
+          { ok: false, message: "Bạn gửi mã quá nhiều lần. Vui lòng thử lại sau." },
+          { status: 429, headers: { ...portalHeaders, "Retry-After": String(result.retryAfter || 60) } },
+        );
+      }
+    }
+    const issued = await issuePasswordResetEmail(normalized, passwordResetToken(request), recoveryEmail);
     await writeAuditLog({
       eventType: "CUSTOMER_PASSWORD_RESET_REQUESTED",
       actorType: issued.customerId ? "CUSTOMER" : "ANONYMOUS",
@@ -65,6 +76,25 @@ export async function POST(request: Request) {
       entityType: issued.customerId ? "CUSTOMER" : null,
       entityId: issued.customerId,
     });
+    if (issued.linksEmail) {
+      await writeAuditLog({
+        eventType: "CUSTOMER_RECOVERY_EMAIL_REQUESTED",
+        actorType: "CUSTOMER",
+        actorId: issued.customerId,
+        outcome: "SUCCESS",
+        ip,
+        userAgent,
+        entityType: "CUSTOMER",
+        entityId: issued.customerId,
+      });
+    }
+    if (issued.skipped === "NO_USABLE_EMAIL" && phone) {
+      // Phone-only account: the form asks for an email to send the code to and link.
+      return NextResponse.json(
+        { ok: false, needsEmail: true, message: "Tài khoản chưa có email. Nhập email để nhận mã khôi phục." },
+        { status: 409, headers: portalHeaders },
+      );
+    }
     if (issued.skipped) {
       const message = {
         NO_CUSTOMER: email
@@ -81,7 +111,9 @@ export async function POST(request: Request) {
         ok: true,
         expiresIn: PASSWORD_RESET_TTL_SECONDS,
         retryAfter: 60,
-        message: "Đã gửi mã xác thực 6 số tới email của tài khoản. Kiểm tra cả thư rác nếu chưa thấy.",
+        message: issued.linksEmail
+          ? "Đã gửi mã 6 số tới email vừa nhập. Kiểm tra cả thư rác nếu chưa thấy."
+          : "Đã gửi mã xác thực 6 số tới email của tài khoản. Kiểm tra cả thư rác nếu chưa thấy.",
       },
       { headers: portalHeaders },
     );

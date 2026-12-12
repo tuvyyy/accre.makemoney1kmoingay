@@ -26,7 +26,7 @@ type AuthConfig = {
 };
 type AuthMode = "login" | "register" | "forgot";
 type RegistrationStage = "contact" | "password" | "verify" | "success";
-type ForgotStage = "request" | "code" | "reset" | "done";
+type ForgotStage = "request" | "link" | "code" | "reset" | "done";
 type FieldAvailabilityStatus = AvailabilityStatus | "invalid";
 // Enable the form only after its client handlers attach. POST also keeps the
 // browser's native fallback from placing credentials in the address bar.
@@ -422,6 +422,7 @@ function ForgotPasswordForm({
   const [stage, setStage] = useState<ForgotStage>("request");
   const [identifier, setIdentifier] = useState("");
   const [code, setCode] = useState("");
+  const [recoveryEmail, setRecoveryEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -434,7 +435,7 @@ function ForgotPasswordForm({
 
   useEffect(() => () => requestController.current?.abort(), []);
   useEffect(() => {
-    if (stage === "code" || stage === "reset") firstField.current?.focus({ preventScroll: true });
+    if (stage === "link" || stage === "code" || stage === "reset") firstField.current?.focus({ preventScroll: true });
   }, [stage]);
   useEffect(() => {
     if (retryAfter <= 0) return;
@@ -462,13 +463,26 @@ function ForgotPasswordForm({
     const result = await response.json().catch(() => ({}));
     if (!response.ok) {
       if (response.status === 429) setRetryAfter(Number(response.headers.get("retry-after")) || 60);
-      throw new Error(result.message || (response.status === 403 ? "Phiên thao tác đã hết hạn. Vui lòng tải lại trang rồi thử lại." : "Chưa thể xử lý. Vui lòng thử lại sau."));
+      throw Object.assign(
+        new Error(result.message || (response.status === 403 ? "Phiên thao tác đã hết hạn. Vui lòng tải lại trang rồi thử lại." : "Chưa thể xử lý. Vui lòng thử lại sau.")),
+        { needsEmail: result.needsEmail === true },
+      );
     }
     return result;
   }
 
   async function requestCode() {
-    const result = await post("/api/auth/forgot-password", { identifier: identifier.trim() });
+    let result;
+    try {
+      result = await post("/api/auth/forgot-password", {
+        identifier: identifier.trim(),
+        ...(stage !== "request" && recoveryEmail.trim() ? { recoveryEmail: recoveryEmail.trim() } : {}),
+      });
+    } catch (err) {
+      // Phone-only account: ask for an email instead of showing an error.
+      if ((err as { needsEmail?: boolean }).needsEmail) { setStage("link"); return; }
+      throw err;
+    }
     setRetryAfter(result.retryAfter || 60);
     setNotice(result.message || "Đã gửi mã xác thực 6 số tới email của tài khoản. Kiểm tra cả thư rác.");
     setCode("");
@@ -485,7 +499,7 @@ function ForgotPasswordForm({
     }
     setBusy(true);
     try {
-      if (stage === "request") {
+      if (stage === "request" || stage === "link") {
         await requestCode();
       } else if (stage === "code") {
         await verifyCode(code.trim());
@@ -543,7 +557,7 @@ function ForgotPasswordForm({
   const done = stage === "done";
   const activeStep = stage === "reset" ? 1 : 0;
   const requiredMark = <span className={styles.required} aria-hidden="true">{"\u00a0*"}</span>;
-  const title = done ? "Đặt lại thành công" : stage === "reset" ? "Đặt mật khẩu mới" : stage === "code" ? "Nhập mã xác thực" : "Khôi phục mật khẩu";
+  const title = done ? "Đặt lại thành công" : stage === "reset" ? "Đặt mật khẩu mới" : stage === "code" ? "Nhập mã xác thực" : stage === "link" ? "Liên kết email" : "Khôi phục mật khẩu";
   const zaloHref = supportZaloUrl.trim() || (supportZaloPhone.trim() ? `https://zalo.me/${supportZaloPhone.replace(/\D/g, "")}` : "");
 
   return (
@@ -581,6 +595,18 @@ function ForgotPasswordForm({
                     </span>
                   </label>
                 </div>
+              ) : stage === "link" ? (
+                <div className={styles.fieldGroup}>
+                  <p className={styles.notice}>Tài khoản <strong>{identifier.trim()}</strong> chưa có email. Email này sẽ được liên kết để khôi phục.</p>
+                  <label className={styles.label}>Email khôi phục{requiredMark}
+                    <span className={styles.validatedInput}>
+                      <Mail size={18} className={styles.inputLeadingIcon} aria-hidden="true" />
+                      <input ref={firstField} name="recoveryEmail" type="email" required maxLength={254} autoComplete="email"
+                        className={`${styles.input} ${styles.contactInput}`} placeholder="Email của bạn"
+                        value={recoveryEmail} onChange={event => setRecoveryEmail(event.target.value)} />
+                    </span>
+                  </label>
+                </div>
               ) : stage === "code" ? (
                 <label className={styles.label}>Mã xác thực 6 số{requiredMark}
                   <input ref={firstField} name="code" type="text" inputMode="numeric" pattern="[0-9]{6}"
@@ -609,13 +635,13 @@ function ForgotPasswordForm({
             {stage === "code" && notice && <p role="status" className={styles.notice}>{notice}</p>}
             {emailPreview && stage === "request" && <p className={styles.notice}>Bản thử: mã đặt lại mật khẩu gửi vào hộp thư giả.</p>}
             <button disabled={!hydrated || busy} className={styles.action}>
-              <span>{busy ? "Đang xử lý…" : stage === "request" ? "Gửi mã xác thực" : stage === "code" ? "Xác nhận mã" : "Đặt lại mật khẩu"}</span>
+              <span>{busy ? "Đang xử lý…" : stage === "request" || stage === "link" ? "Gửi mã xác thực" : stage === "code" ? "Xác nhận mã" : "Đặt lại mật khẩu"}</span>
               {busy ? <LoaderCircle size={18} className={styles.spinner} aria-hidden="true" /> : <ArrowRight size={18} aria-hidden="true" />}
             </button>
             {stage === "request" ? (
               <>
                 <div className={styles.supportNote}>
-                  <span><strong>Tài khoản chưa gắn email?</strong> Nhắn Zalo shop để admin cấp lại mật khẩu nhanh cho bạn.</span>
+                  <span><strong>Cần hỗ trợ?</strong> Nhắn Zalo shop.</span>
                   {(zaloHref || supportZaloPhone.trim()) && (
                     <div className={styles.supportNoteActions}>
                       {zaloHref && (
@@ -631,10 +657,10 @@ function ForgotPasswordForm({
               </>
             ) : (
               <div className={styles.codeActions}>
-                <button type="button" disabled={busy} className={styles.textButton} onClick={() => { setStage("request"); setNotice(""); setCode(""); setPassword(""); setConfirm(""); }}><ArrowLeft size={15} /> Sửa thông tin</button>
-                <button type="button" disabled={busy || retryAfter > 0} className={styles.textButton} onClick={resend}>
+                <button type="button" disabled={busy} className={styles.textButton} onClick={() => { setStage("request"); setNotice(""); setCode(""); setRecoveryEmail(""); setPassword(""); setConfirm(""); }}><ArrowLeft size={15} /> Sửa thông tin</button>
+                {stage !== "link" && <button type="button" disabled={busy || retryAfter > 0} className={styles.textButton} onClick={resend}>
                   {retryAfter > 0 ? `Gửi lại sau ${retryAfter}s` : "Gửi lại mã"}
-                </button>
+                </button>}
               </div>
             )}
           </form>

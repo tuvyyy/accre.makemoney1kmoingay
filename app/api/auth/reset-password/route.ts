@@ -34,7 +34,7 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => null);
     const code = typeof body?.code === "string" ? body.code.trim() : "";
     const password = typeof body?.password === "string" ? body.password : "";
-    const { customerId } = await completePasswordReset({
+    const { customerId, linkedEmail } = await completePasswordReset({
       code,
       newPassword: password,
       token: passwordResetToken(request),
@@ -49,6 +49,18 @@ export async function POST(request: Request) {
       entityType: "CUSTOMER",
       entityId: customerId,
     });
+    if (linkedEmail) {
+      await writeAuditLog({
+        eventType: "CUSTOMER_EMAIL_LINKED_BY_RESET",
+        actorType: "CUSTOMER",
+        actorId: customerId,
+        outcome: "SUCCESS",
+        ip,
+        userAgent,
+        entityType: "CUSTOMER",
+        entityId: customerId,
+      });
+    }
     const response = NextResponse.json(
       { ok: true, message: "Đặt lại mật khẩu thành công. Bạn có thể đăng nhập bằng mật khẩu mới." },
       { headers: portalHeaders },

@@ -54,13 +54,29 @@ async function findCustomerForReset(identifier: string): Promise<ResetCustomerRo
 
 export type PasswordResetSkipReason = "NO_CUSTOMER" | "NO_USABLE_EMAIL" | "INACTIVE" | "REJECTED";
 
-export async function issuePasswordResetEmail(identifier: string, previousToken: string): Promise<{
+/**
+ * Sends a reset code to the account's email. Phone-only accounts (no usable email) may
+ * pass `recoveryEmail`: the code goes there and the email is linked to the account once
+ * the reset completes. An existing email is never replaced this way.
+ */
+export async function issuePasswordResetEmail(identifier: string, previousToken: string, recoveryEmail = ""): Promise<{
   token: string | null;
   customerId: string | null;
   skipped?: PasswordResetSkipReason;
+  linksEmail?: boolean;
 }> {
   const customer = await findCustomerForReset(identifier);
-  const email = customer ? usableCustomerEmail(customer.email) : null;
+  const accountEmail = customer ? usableCustomerEmail(customer.email) : null;
+  const byPhone = !normalizeRegistrationEmail(identifier);
+  let email = accountEmail;
+  if (customer && !accountEmail && byPhone && recoveryEmail.trim()
+    && customer.is_active && customer.approval_status !== "REJECTED") {
+    email = usableCustomerEmail(recoveryEmail);
+    if (!email) throw new PortalInputError("Nhập email hợp lệ để nhận mã khôi phục.");
+    const [taken] = await database()<{ id: string }[]>`
+      select id from private.customers where lower(email) = lower(${email}) and id <> ${customer.id} limit 1`;
+    if (taken) throw new PortalInputError("Email này đã thuộc tài khoản khác. Dùng email khác hoặc đăng nhập bằng email đó.");
+  }
   // Skipped accounts are reported back so the form can tell the customer why no code was sent.
   if (!customer || !email || !customer.is_active || customer.approval_status === "REJECTED") {
     const skipped: PasswordResetSkipReason = !customer ? "NO_CUSTOMER" : !email ? "NO_USABLE_EMAIL"
@@ -93,7 +109,7 @@ export async function issuePasswordResetEmail(identifier: string, previousToken:
     await database()`delete from private.password_reset_challenges where token_hash = ${tokenHash}`;
     throw error;
   }
-  return { token, customerId: customer.id };
+  return { token, customerId: customer.id, linksEmail: !accountEmail };
 }
 
 type ResetTx = Parameters<Parameters<typeof withTransaction>[0]>[0];
@@ -101,15 +117,16 @@ type ResetTx = Parameters<Parameters<typeof withTransaction>[0]>[0];
 // Validates the emailed code inside a transaction. A wrong code costs one attempt;
 // the caller must return (not throw) the error so the attempt is committed.
 async function checkResetChallenge(tx: ResetTx, token: string, code: string):
-  Promise<{ customer_id: string } | { error: string }> {
+  Promise<{ customer_id: string; email: string } | { error: string }> {
   const tokenHash = hashToken(token);
   const [challenge] = await tx<{
     customer_id: string;
+    email: string;
     code_hash: string;
     attempts: number;
     usable: boolean;
   }[]>`
-    select customer_id, code_hash, attempts,
+    select customer_id, email, code_hash, attempts,
       (expires_at > now() and sent_at is not null and consumed_at is null) as usable
     from private.password_reset_challenges
     where token_hash = ${tokenHash}
@@ -124,7 +141,7 @@ async function checkResetChallenge(tx: ResetTx, token: string, code: string):
       where token_hash = ${tokenHash}`;
     return { error: "Mã xác thực chưa đúng. Vui lòng kiểm tra lại email." };
   }
-  return { customer_id: challenge.customer_id };
+  return { customer_id: challenge.customer_id, email: challenge.email };
 }
 
 /** Checks the emailed code without consuming it, so the form can unlock the password step. */
@@ -140,7 +157,7 @@ export async function completePasswordReset(input: {
   code: string;
   newPassword: string;
   token: string;
-}): Promise<{ customerId: string }> {
+}): Promise<{ customerId: string; linkedEmail: boolean }> {
   if (!validatePassword(input.newPassword)) {
     throw new PortalInputError("Mật khẩu mới phải từ 12 đến 128 ký tự.");
   }
@@ -151,10 +168,25 @@ export async function completePasswordReset(input: {
     const checked = await checkResetChallenge(tx, input.token, input.code);
     if ("error" in checked) return checked;
     const challenge = checked;
-    const [customer] = await tx<{ id: string; is_active: boolean }[]>`
-      select id, is_active from private.customers where id = ${challenge.customer_id} for update`;
+    const [customer] = await tx<{ id: string; is_active: boolean; email: string | null }[]>`
+      select id, is_active, email from private.customers where id = ${challenge.customer_id} for update`;
     if (!customer?.is_active) {
       return { error: "Tài khoản không khả dụng. Vui lòng liên hệ shop để được hỗ trợ." } as const;
+    }
+    const currentEmail = usableCustomerEmail(customer.email);
+    if (currentEmail && currentEmail !== challenge.email.toLowerCase()) {
+      // The account got an email after this code was sent; don't let an old code replace it.
+      return { error: "Mã đã hết hạn hoặc không còn hiệu lực. Vui lòng gửi lại mã." } as const;
+    }
+    const linkedEmail = !currentEmail;
+    if (linkedEmail) {
+      const [taken] = await tx<{ id: string }[]>`
+        select id from private.customers where lower(email) = lower(${challenge.email}) and id <> ${customer.id} limit 1`;
+      if (taken) return { error: "Email này đã thuộc tài khoản khác. Vui lòng gửi lại mã bằng email khác." } as const;
+      await tx`
+        update private.customers
+        set email = ${challenge.email}, email_verified_at = now(), updated_at = now()
+        where id = ${customer.id}`;
     }
     const passwordHash = await hashPassword(input.newPassword);
     await tx`
@@ -169,8 +201,8 @@ export async function completePasswordReset(input: {
       update private.password_reset_challenges
       set consumed_at = now()
       where customer_id = ${customer.id} and consumed_at is null`;
-    return { customerId: customer.id };
+    return { customerId: customer.id, linkedEmail };
   });
   if ("error" in result) throw new PortalInputError(result.error);
-  return { customerId: result.customerId };
+  return { customerId: result.customerId, linkedEmail: result.linkedEmail };
 }
