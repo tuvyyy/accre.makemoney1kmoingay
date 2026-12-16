@@ -17,7 +17,29 @@ export type AdminRevenueProviderRow = AdminRevenueTotals & {
   providerName: string;
 };
 
+export type RevenuePoint = AdminRevenueTotals & { date: string };
+type Bucket = { date: string; order_count: number; revenue: number; provider_cost: number; profit: number };
+
+// Keep the rolling report boundaries, including partial first and last days.
+// The database supplies the end date in Vietnam time for both reports.
+export function revenueSeries(period: AdminRevenuePeriod, today: string, buckets: Bucket[]): RevenuePoint[] {
+  if (!today || !buckets.length) return [];
+  const monthly = period === "all";
+  const byDate = new Map(buckets.map(row => [row.date, row]));
+  const cursor = new Date(monthly ? buckets[0].date : today);
+  if (!monthly) cursor.setUTCDate(cursor.getUTCDate() - (period === "7d" ? 7 : 30));
+  const result: RevenuePoint[] = [];
+  while (cursor.toISOString().slice(0, 10) <= today) {
+    const date = cursor.toISOString().slice(0, 10);
+    result.push({ date, ...normalizeTotals(byDate.get(date)) });
+    if (monthly) cursor.setUTCMonth(cursor.getUTCMonth() + 1);
+    else cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return result;
+}
+
 export type AdminRevenueReport = {
+  series: RevenuePoint[];
   byProvider: AdminRevenueProviderRow[];
   items: Order[];
   page: number;
@@ -29,6 +51,7 @@ export type AdminRevenueReport = {
 };
 
 export type AdminDashboardReport = {
+  series: RevenuePoint[];
   attentionOrders: number;
   byProvider: AdminRevenueProviderRow[];
   paidOrders: number;
@@ -74,7 +97,7 @@ function normalizeProviders(rows: Array<{
 
 export async function getAdminRevenueReport(query: AdminRevenueQuery): Promise<AdminRevenueReport> {
   const empty: AdminRevenueReport = {
-    byProvider: [], items: [], page: 1, pageSize: query.pageSize,
+    series: [], byProvider: [], items: [], page: 1, pageSize: query.pageSize,
     paymentOptions: [], periodDays: query.period === "30d" ? 30 : query.period === "7d" ? 7 : 1,
     total: 0, totals: normalizeTotals(null),
   };
@@ -82,6 +105,8 @@ export async function getAdminRevenueReport(query: AdminRevenueQuery): Promise<A
   const searchPattern = `%${query.query.replace(/[\\%_]/g, "\\$&")}%`;
 
   const [result] = await withDatabaseReadRetry((sql) => sql<Array<{
+    today: string;
+    series: Bucket[] | null;
     by_provider: Array<{
       order_count: number; profit: number; provider_cost: number;
       provider_id: string | null; provider_name: string; revenue: number;
@@ -111,6 +136,11 @@ export async function getAdminRevenueReport(query: AdminRevenueQuery): Promise<A
           or customer_name ilike ${searchPattern} escape '\\'
           or customer_contact ilike ${searchPattern} escape '\\'
           or product_name ilike ${searchPattern} escape '\\')
+    ), series as (
+      select date_trunc(${query.period === "all" ? "month" : "day"}, created_at at time zone 'Asia/Ho_Chi_Minh')::date as date,
+        count(*) as order_count, sum(sell_price) as revenue, sum(cost_price) as provider_cost,
+        sum(sell_price - cost_price) as profit
+      from filtered group by 1
     ), filtered_count as (
       select count(*)::int as total from filtered
     ), paging as (
@@ -133,6 +163,8 @@ export async function getAdminRevenueReport(query: AdminRevenueQuery): Promise<A
     )
     select
       coalesce((select jsonb_agg(to_jsonb(paged) order by paged.created_at desc, paged.id desc) from paged), '[]'::jsonb) as items,
+      (now() at time zone 'Asia/Ho_Chi_Minh')::date::text as today,
+      (select jsonb_agg(to_jsonb(series) order by series.date) from series) as series,
       (select total from filtered_count) as total,
       (select page from paging) as page,
       (select jsonb_build_object(
@@ -157,6 +189,7 @@ export async function getAdminRevenueReport(query: AdminRevenueQuery): Promise<A
   `);
 
   return {
+    series: revenueSeries(query.period, result?.today ?? "", result?.series ?? []),
     byProvider: normalizeProviders(result?.by_provider),
     items: (result?.items ?? []).map((row) => normalizeAdminOrder(row, false)),
     page: toNumber(result?.page) || 1,
@@ -171,12 +204,14 @@ export async function getAdminRevenueReport(query: AdminRevenueQuery): Promise<A
 export async function getAdminDashboardReport(period: AdminRevenuePeriod): Promise<AdminDashboardReport> {
   const periodDays = period === "7d" ? 7 : period === "30d" ? 30 : 1;
   const empty: AdminDashboardReport = {
-    attentionOrders: 0, byProvider: [], paidOrders: 0, payosOrders: 0,
+    series: [], attentionOrders: 0, byProvider: [], paidOrders: 0, payosOrders: 0,
     payosRevenue: 0, periodDays, recentOrders: [], totals: normalizeTotals(null), waitingDelivery: 0,
   };
   if (!hasDatabaseConfig()) return empty;
 
   const [result] = await withDatabaseReadRetry((sql) => sql<Array<{
+    today: string;
+    series: Bucket[] | null;
     attention_orders: number;
     by_provider: Array<{
       order_count: number; profit: number; provider_cost: number;
@@ -200,6 +235,11 @@ export async function getAdminDashboardReport(period: AdminRevenuePeriod): Promi
     ), delivered as (
       select * from period_orders
       where status = 'DA_GIAO_HANG' and payment_status is distinct from 'REFUNDED'
+    ), series as (
+      select date_trunc(${period === "all" ? "month" : "day"}, created_at at time zone 'Asia/Ho_Chi_Minh')::date as date,
+        count(*) as order_count, sum(sell_price) as revenue, sum(cost_price) as provider_cost,
+        sum(sell_price - cost_price) as profit
+      from delivered group by 1
     ), recent as (
       select id, order_code, customer_id, customer_name, customer_contact, customer_note,
         product_id, shop_product_id, provider_product_id, provider_id, external_product_id,
@@ -211,6 +251,8 @@ export async function getAdminDashboardReport(period: AdminRevenuePeriod): Promi
       from period_orders order by created_at desc, id desc limit 6
     )
     select
+      (now() at time zone 'Asia/Ho_Chi_Minh')::date::text as today,
+      (select jsonb_agg(to_jsonb(series) order by series.date) from series) as series,
       (select count(*)::int from private.orders where payment_review_required = true or status in (
         'DA_THANH_TOAN', 'DANG_XU_LY', 'DANG_GOI_API', 'LOI_API', 'CHO_XU_LY_THU_CONG'
       )) as attention_orders,
@@ -239,6 +281,7 @@ export async function getAdminDashboardReport(period: AdminRevenuePeriod): Promi
   `);
 
   return {
+    series: revenueSeries(period, result?.today ?? "", result?.series ?? []),
     attentionOrders: toNumber(result?.attention_orders),
     byProvider: normalizeProviders(result?.by_provider),
     paidOrders: toNumber(result?.paid_orders),

@@ -2,7 +2,8 @@ import { AdminSidebar } from "@/components/layout/AdminSidebar";
 import { getAdminCustomerSummary, getAdminOrderSummary } from "@/lib/db/admin-summaries";
 import { redirect } from "next/navigation";
 import { getAdminSession } from "@/lib/auth/session";
-import { AdminThemeProvider } from "@/components/admin/AdminTheme";
+import styles from "@/components/admin/workspace.module.css";
+import { AdminThemeProvider, AdminThemeToggle } from "@/components/admin/AdminTheme";
 import { isDevAdminAuthBypassEnabled } from "@/lib/auth/dev-admin-bypass";
 import { getSupportAttentionCount } from "@/lib/db/support-cases";
 import { hasAdminPermission } from "@/lib/auth/rbac";
@@ -30,7 +31,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   return (
     <AdminThemeProvider>
-      <div className="min-h-screen bg-cloud lg:flex">
+      <div className={styles.workspace}>
         <AdminSidebar
           email={session.email}
           initialOrderSummary={orderSummary}
@@ -38,20 +39,21 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           initialSupportAttention={supportAttention}
           role={session.role}
         />
-        <main className="min-w-0 flex-1 px-3 py-3 sm:px-6 sm:py-6 lg:px-8">
-          {isDevAdminAuthBypassEnabled() ? (
-            <div className="mb-4 rounded-md border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900">
-              Đăng nhập admin đang được tạm tắt trên máy local. Production vẫn bắt buộc xác thực.
-            </div>
-          ) : null}
-          <div className="sticky top-0 z-40 -mx-8 -mt-6 mb-5 hidden items-center justify-between gap-4 border-b border-slate-200 bg-cloud/95 px-8 py-3 backdrop-blur lg:flex">
+        <main className={styles.main}>
+          <header className={styles.top}>
             <AdminTopBarTitle />
-            <div className="order-3 w-full min-w-0 sm:order-none sm:ml-auto sm:max-w-md sm:flex-1 lg:max-w-xl">
-              <AdminGlobalSearch />
-            </div>
+            <div className={styles.search}><AdminGlobalSearch /></div>
+            <AdminThemeToggle compact />
             <AdminLogoutButton />
+          </header>
+          <div className={styles.content}>
+            {isDevAdminAuthBypassEnabled() ? (
+              <div className="mb-4 rounded-md border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900">
+                Đăng nhập admin đang được tạm tắt trên máy local. Production vẫn bắt buộc xác thực.
+              </div>
+            ) : null}
+            {children}
           </div>
-          {children}
         </main>
       </div>
     </AdminThemeProvider>

@@ -148,8 +148,8 @@ export function AdminGlobalSearch({ active = true }: { active?: boolean }) {
   return (
     <div className="relative w-full max-w-2xl" ref={rootRef}>
       <div className={cn(
-        "relative flex h-11 items-center rounded-lg border bg-white shadow-sm transition",
-        open ? "border-blue-400 ring-4 ring-blue-100/70" : "border-slate-300 hover:border-slate-400",
+        "relative flex h-10 items-center rounded-xl border bg-slate-50 transition",
+        open ? "border-emerald-500 ring-2 ring-emerald-100/70" : "border-slate-200 hover:border-slate-300",
       )}>
         <Search aria-hidden="true" className="ml-3 shrink-0 text-slate-400" size={18} />
         <input
@@ -171,7 +171,8 @@ export function AdminGlobalSearch({ active = true }: { active?: boolean }) {
           }}
           onFocus={() => setOpen(true)}
           onKeyDown={onInputKeyDown}
-          placeholder="Tìm mã đơn, email, SĐT, sản phẩm, mã PayOS hoặc mã đơn nguồn"
+          placeholder="Tìm đơn hàng, khách hàng, sản phẩm…"
+          title="Tìm mã đơn, email, SĐT, sản phẩm, mã PayOS hoặc mã đơn nguồn"
           ref={inputRef}
           role="combobox"
           value={query}

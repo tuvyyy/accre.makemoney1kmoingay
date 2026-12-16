@@ -21,6 +21,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type FormEvent } from "react";
+import s from "./reports.module.css";
 import { AdminOrderAttentionQueue } from "@/components/admin/AdminOrderAttentionQueue";
 import { Badge } from "@/components/ui/Badge";
 import { Button, LinkButton } from "@/components/ui/Button";
@@ -187,117 +188,68 @@ export function AdminOrderTable({
     <>
       {message ? <div aria-live="polite" className={cn("fixed right-5 top-5 z-[170] flex items-center gap-2 rounded-md px-4 py-3 text-sm font-semibold text-white shadow-xl", message.error ? "bg-red-600" : "bg-emerald-600")}>{message.error ? <X size={16} /> : <Check size={16} />}{message.text}</div> : null}
 
-      <h2 className="sr-only">Trung tâm xử lý đơn hàng</h2>
-
-      {query.work === "ATTENTION" ? (
-        <section className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Tóm tắt hàng chờ xử lý">
-          <div className="flex items-center justify-between rounded-xl border border-red-200/90 bg-gradient-to-br from-red-50/70 to-white p-4 shadow-2xs transition hover:shadow-sm">
-            <div>
-              <span className="text-xs font-semibold text-red-700">Đối soát thanh toán</span>
-              <strong className="mt-1 block text-2xl font-bold text-red-950 tabular-nums">{result.counts.paymentReview}</strong>
-            </div>
-            <div className="grid h-10 w-10 place-items-center rounded-lg bg-red-100/80 text-red-700">
-              <ShieldAlert size={20} />
-            </div>
-          </div>
-          <div className="flex items-center justify-between rounded-xl border border-amber-200/90 bg-gradient-to-br from-amber-50/70 to-white p-4 shadow-2xs transition hover:shadow-sm">
-            <div>
-              <span className="text-xs font-semibold text-amber-700">Lỗi hoặc rủi ro giao</span>
-              <strong className="mt-1 block text-2xl font-bold text-amber-950 tabular-nums">{result.counts.fulfillmentRisk}</strong>
-            </div>
-            <div className="grid h-10 w-10 place-items-center rounded-lg bg-amber-100/80 text-amber-700">
-              <AlertTriangle size={20} />
-            </div>
-          </div>
-          <div className="flex items-center justify-between rounded-xl border border-blue-200/90 bg-gradient-to-br from-blue-50/70 to-white p-4 shadow-2xs transition hover:shadow-sm">
-            <div>
-              <span className="text-xs font-semibold text-blue-700">Chờ admin giao</span>
-              <strong className="mt-1 block text-2xl font-bold text-blue-950 tabular-nums">{result.counts.manualDelivery}</strong>
-            </div>
-            <div className="grid h-10 w-10 place-items-center rounded-lg bg-blue-100/80 text-blue-700">
-              <Clock size={20} />
-            </div>
-          </div>
-          <div className="flex items-center justify-between rounded-xl border border-violet-200/90 bg-gradient-to-br from-violet-50/70 to-white p-4 shadow-2xs transition hover:shadow-sm">
-            <div>
-              <span className="text-xs font-semibold text-violet-700">Đã nhận tiền, chưa giao</span>
-              <strong className="mt-1 block text-2xl font-bold text-violet-950 tabular-nums">{result.counts.paidWaiting}</strong>
-            </div>
-            <div className="grid h-10 w-10 place-items-center rounded-lg bg-violet-100/80 text-violet-700">
-              <CheckCircle2 size={20} />
-            </div>
-          </div>
-        </section>
-      ) : null}
-
-      <section className="overflow-visible rounded-xl border border-slate-200 bg-white shadow-soft">
-        <div className="flex flex-col gap-3 border-b border-slate-200/80 bg-slate-50/70 p-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-1.5 overflow-x-auto">
-            {([
-              { label: "Cần xử lý", value: "ATTENTION" as AdminOrderWorkFilter, count: result.counts.attention },
-              { label: "Tất cả đơn", value: "ALL" as AdminOrderWorkFilter, count: result.counts.all },
-              { label: "Đã giao", value: "DELIVERED" as AdminOrderWorkFilter, count: result.counts.delivered },
-            ]).map((item) => (
-              <Link
-                key={item.value}
-                href={adminOrderListHref(query, { page: 1, status: null, work: item.value })}
-                className={cn(
-                  "inline-flex h-9 items-center gap-2 rounded-lg px-3.5 text-xs font-bold transition whitespace-nowrap",
-                  query.work === item.value
-                    ? "bg-white text-slate-900 shadow-2xs ring-1 ring-slate-200/80"
-                    : "text-slate-600 hover:text-slate-900 hover:bg-white/60",
-                )}
-              >
-                <span>{item.label}</span>
-                <span
-                  className={cn(
-                    "rounded-full px-1.5 py-0.5 text-[11px] tabular-nums",
-                    query.work === item.value ? "bg-slate-100 text-slate-700" : "bg-slate-200/60 text-slate-500",
-                  )}
-                >
-                  {item.count}
-                </span>
-              </Link>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 shadow-2xs">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-              Hôm nay: {formatCurrency(result.counts.revenueToday)}
-            </span>
-            <Button className="h-9 gap-1.5 rounded-lg bg-navy px-3.5 text-xs font-semibold text-white shadow-2xs hover:bg-navy/90" onClick={openCreate}>
-              <Plus size={15} />
-              <span>Thêm đơn</span>
-            </Button>
+      <div className={s.report}>
+        <div className={s.heading}>
+          <h2>Quản lý đơn hàng</h2>
+          <div className={s.tools}>
+            <p>Doanh thu hôm nay <b>{formatCurrency(result.counts.revenueToday)}</b></p>
+            <button className={s.primary} onClick={openCreate} type="button"><Plus size={16}/>Thêm đơn</button>
           </div>
         </div>
-
-        <form className="flex flex-wrap items-center gap-2.5 p-3" method="get">
+        {query.work === "ATTENTION" && (
+          <section className={s.metrics} aria-label="Tóm tắt hàng chờ xử lý">
+            {[
+              { label: "Đối soát thanh toán", value: result.counts.paymentReview, icon: ShieldAlert, color: "#eb6363" },
+              { label: "Rủi ro giao hàng", value: result.counts.fulfillmentRisk, icon: AlertTriangle, color: "var(--gold)" },
+              { label: "Chờ giao thủ công", value: result.counts.manualDelivery, icon: Clock, color: "var(--sky)" },
+              { label: "Đã thu, chờ giao", value: result.counts.paidWaiting, icon: CheckCircle2, color: "var(--iris)" },
+            ].map(({label, value, icon: Icon, color}) => (
+              <article key={label} className={s.counter}>
+                <div className={s.caption}><span style={{color}}><Icon size={17}/></span>{label}</div>
+                <strong>{value}</strong>
+              </article>
+            ))}
+          </section>
+        )}
+        <section className={s.tablePanel}>
+          <nav className={s.tabs} aria-label="Nhóm đơn hàng">
+            {([
+              { label: "Cần xử lý", value: "ATTENTION", count: result.counts.attention },
+              { label: "Tất cả đơn", value: "ALL", count: result.counts.all },
+              { label: "Đã giao", value: "DELIVERED", count: result.counts.delivered },
+            ] satisfies {label:string;value:AdminOrderWorkFilter;count:number}[]).map(item =>
+              <Link key={item.value} aria-current={query.work === item.value ? "page" : undefined}
+                href={adminOrderListHref(query, { page: 1, status: null, work: item.value })}>
+                {item.label}<b>{item.count}</b>
+              </Link>)}
+          </nav>
+        <form key={adminOrderListHref(query, {page: 1})} className={s.orderFilters} method="get">
           <input name="work" type="hidden" value={query.work} />
-          <div className="relative flex-1 min-w-[240px]">
+          <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
-            <Input className="h-9 pl-9 text-xs" defaultValue={query.query} name="q" placeholder="Mã đơn, SĐT/email, sản phẩm, nội dung CK..." />
+            <Input aria-label="Tìm đơn hàng" className="pl-9" defaultValue={query.query} name="q" title="Tìm theo mã đơn, SĐT, email, sản phẩm hoặc nội dung chuyển khoản" placeholder="Mã đơn, liên hệ, sản phẩm…" />
           </div>
-          <select className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-ink outline-none transition focus:border-slate-400" defaultValue={query.status ?? "ALL"} name="status">
+          <select aria-label="Trạng thái" defaultValue={query.status ?? "ALL"} name="status">
             {STATUS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
           </select>
-          <select className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-ink outline-none transition focus:border-slate-400" defaultValue={query.providerId ?? "ALL"} name="provider">
+          <select aria-label="Nguồn hàng" defaultValue={query.providerId ?? "ALL"} name="provider">
             <option value="ALL">Tất cả nguồn hàng</option>
             {providers.map((provider) => <option key={provider.id} value={provider.id}>{provider.name}</option>)}
           </select>
           <div className="relative">
             <CalendarDays className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
-            <select className="h-9 rounded-lg border border-slate-200 bg-white pl-8 pr-3 text-xs font-medium text-ink outline-none transition focus:border-slate-400" defaultValue={query.period} name="period">
+            <select aria-label="Thời gian" defaultValue={query.period} name="period">
               <option value="ALL">Mọi thời gian</option><option value="TODAY">Hôm nay</option><option value="7D">7 ngày qua</option><option value="30D">30 ngày qua</option>
             </select>
           </div>
-          <Button className="h-9 gap-1 rounded-lg px-3.5 text-xs font-semibold" type="submit"><Search size={14} /><span>Lọc</span></Button>
-          <Link className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition shadow-2xs" href="/admin/orders"><RefreshCw size={13} /><span>Đặt lại</span></Link>
+          <div className={s.tools}>
+            <button className={s.primary} type="submit"><Search size={15}/>Lọc</button>
+            <Link className={s.action} href="/admin/orders"><RefreshCw size={14}/>Đặt lại</Link>
+          </div>
         </form>
       </section>
 
-      <section className="mt-4 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-soft">
+      <section className={s.tablePanel}>
         {result.items.length === 0 ? (
           <div className="px-6 py-20 text-center"><Package className="mx-auto text-slate-300" size={38} /><p className="mt-4 text-lg font-bold text-ink">{query.work === "ATTENTION" ? "Không có đơn cần xử lý" : "Không có đơn hàng phù hợp"}</p><p className="mt-2 text-sm text-slate-500">{query.work === "ATTENTION" ? "Mọi đơn hiện tại đã được xử lý hoặc đang chờ thanh toán." : "Thử đổi bộ lọc hoặc từ khóa tìm kiếm."}</p>{query.work === "ATTENTION" ? <Link className="mt-4 inline-block text-sm font-bold text-emerald-700" href={adminOrderListHref(query, { page: 1, work: "ALL" })}>Xem tất cả đơn</Link> : null}</div>
         ) : query.work === "ATTENTION" ? (
@@ -314,7 +266,7 @@ export function AdminOrderTable({
                   <td className="max-w-[220px] px-4 py-3"><p className="font-semibold text-ink">{order.customer_name}</p><p className="mt-1 truncate text-xs text-slate-500" title={order.customer_contact}>{order.customer_contact || "Không lưu liên hệ"}</p></td>
                   <td className="max-w-[320px] px-4 py-3"><p className="line-clamp-2 font-semibold text-ink">{order.product_name}</p><p className="mt-1 truncate text-xs text-slate-400">{provider?.name ?? "Chưa gắn nguồn"}</p></td>
                   <td className="whitespace-nowrap px-4 py-3"><p className="font-bold text-ink">{formatCurrency(order.sell_price)}</p><p className={cn("mt-1 text-xs font-semibold", order.payment_review_required ? "text-red-700" : order.paid_at ? "text-emerald-700" : "text-amber-700")}>{order.payment_review_required ? "Cần đối soát tiền" : order.payment_status === "REFUNDED" ? "Đã hoàn tiền" : order.paid_at ? "Đã thanh toán" : "Chưa thanh toán"}</p></td>
-                  <td className="px-4 py-3 text-right">{order.payment_review_required ? <Badge className="mb-2" tone="red">Cần hoàn tiền</Badge> : <Badge className="mb-2" tone={getOrderStatusTone(order.status)}>{getOrderStatusLabel(order.status)}</Badge>}<LinkButton className={cn("h-9 px-3", needsAttention(order) && "bg-ink text-white hover:bg-slate-700")} href={`/admin/orders/${order.order_code}`} prefetch={false} variant={needsAttention(order) ? "primary" : "secondary"}><Eye size={14} />{needsAttention(order) ? "Xử lý đơn" : order.status === "DA_GIAO_HANG" ? "Kiểm tra" : "Xem đơn"}</LinkButton></td>
+                  <td className="px-4 py-3 text-right"><div className="flex items-center justify-end gap-3">{order.payment_review_required ? <Badge tone="red">Cần hoàn tiền</Badge> : <Badge tone={getOrderStatusTone(order.status)}>{getOrderStatusLabel(order.status)}</Badge>}<LinkButton className={cn("h-9 px-3", needsAttention(order) && "bg-ink text-white hover:bg-slate-700")} href={`/admin/orders/${order.order_code}`} prefetch={false} variant={needsAttention(order) ? "primary" : "secondary"}><Eye size={14} />{needsAttention(order) ? "Xử lý đơn" : order.status === "DA_GIAO_HANG" ? "Kiểm tra" : "Xem đơn"}</LinkButton></div></td>
                 </tr>;
               })}</tbody>
             </table>
@@ -324,9 +276,10 @@ export function AdminOrderTable({
         )}
         <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-500">
           <span>Hiển thị {result.total === 0 ? 0 : (result.page - 1) * result.pageSize + 1}-{Math.min(result.page * result.pageSize, result.total)} / {result.total} {query.work === "ATTENTION" ? "việc cần xử lý" : "đơn hàng"}</span>
-          <div className="flex items-center gap-1"><Link aria-disabled={result.page === 1} aria-label="Trang trước" className={cn("grid h-9 w-9 place-items-center rounded-md border border-slate-200 bg-white", result.page === 1 ? "pointer-events-none opacity-40" : "hover:bg-slate-100")} href={adminOrderListHref(query, { page: Math.max(1, result.page - 1) })}><ChevronLeft size={16} /></Link>{pageNumbers.map((item) => <Link className={cn("grid h-9 min-w-9 place-items-center rounded-md border px-2 font-semibold", item === result.page ? "border-amber-500 bg-amber-50 text-amber-700" : "border-transparent text-slate-600 hover:bg-slate-100")} href={adminOrderListHref(query, { page: item })} key={item}>{item}</Link>)}<Link aria-disabled={result.page === totalPages} aria-label="Trang sau" className={cn("grid h-9 w-9 place-items-center rounded-md border border-slate-200 bg-white", result.page === totalPages ? "pointer-events-none opacity-40" : "hover:bg-slate-100")} href={adminOrderListHref(query, { page: Math.min(totalPages, result.page + 1) })}><ChevronRight size={16} /></Link></div>
+          <div className="flex items-center gap-1"><Link aria-disabled={result.page === 1} aria-label="Trang trước" className={cn("grid h-9 w-9 place-items-center rounded-md border border-slate-200 bg-white", result.page === 1 ? "pointer-events-none opacity-40" : "hover:bg-slate-100")} href={adminOrderListHref(query, { page: Math.max(1, result.page - 1) })}><ChevronLeft size={16} /></Link>{pageNumbers.map((item) => <Link className={cn("grid h-9 min-w-9 place-items-center rounded-md border px-2 font-semibold", item === result.page ? "border-emerald-500 bg-emerald-50 text-emerald-700" : "border-transparent text-slate-600 hover:bg-slate-100")} href={adminOrderListHref(query, { page: item })} key={item}>{item}</Link>)}<Link aria-disabled={result.page === totalPages} aria-label="Trang sau" className={cn("grid h-9 w-9 place-items-center rounded-md border border-slate-200 bg-white", result.page === totalPages ? "pointer-events-none opacity-40" : "hover:bg-slate-100")} href={adminOrderListHref(query, { page: Math.min(totalPages, result.page + 1) })}><ChevronRight size={16} /></Link></div>
         </footer>
       </section>
+      </div>
 
       {showCreate ? <>
         <button aria-label="Đóng biểu mẫu" className="fixed inset-0 z-[100] bg-slate-950/50" disabled={submitting} onClick={() => setShowCreate(false)} type="button" />
