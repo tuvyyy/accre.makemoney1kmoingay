@@ -6,11 +6,11 @@ import { spawnSync } from "node:child_process";
 import { it, expect } from "vitest";
 import nextConfig from "@/next.config";
 
-it("ships a standalone ESM postgres package for provider sync subprocesses", () => {
+it.each(["/api/admin/providers", "/api/cron/sync-providers"])("ships standalone sync scripts for %s", route => {
   const temporaryParent = path.resolve(os.tmpdir());
   const temporaryRoot = mkdtempSync(path.join(temporaryParent, "accre-provider-sync-package-"));
   try {
-    const includes = nextConfig.outputFileTracingIncludes?.["/api/admin/providers"] ?? [];
+    const includes = nextConfig.outputFileTracingIncludes?.[route] ?? [];
     for (const file of globSync(includes, { cwd: process.cwd() })) {
       if (!statSync(file).isFile()) continue;
       const target = path.resolve(temporaryRoot, file);
@@ -51,4 +51,4 @@ it("ships a standalone ESM postgres package for provider sync subprocesses", () 
     assert.ok(path.basename(temporaryRoot).startsWith("accre-provider-sync-package-"));
     rmSync(temporaryRoot, { recursive: true, force: true });
   }
-});
+}, 30_000);

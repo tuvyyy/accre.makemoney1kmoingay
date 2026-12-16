@@ -3,18 +3,20 @@ import type { NextConfig } from "next";
 const isVercel = Boolean(process.env.VERCEL);
 const distDir = isVercel ? undefined : (process.env.NEXT_DIST_DIR?.trim() || undefined);
 
+// Both endpoints spawn Node outside the Next.js bundle.
+const providerSyncFiles = [
+  "./scripts/sync-sunnycapcut.mjs", "./scripts/sync-canboso.mjs",
+  "./scripts/sync-roboticvn.mjs", "./scripts/roboticvn-catalog.mjs",
+  "./scripts/postgres-data-client.mjs", "./scripts/pricing.mjs",
+  "./node_modules/postgres/**/*",
+];
+
 const nextConfig: NextConfig = {
   ...(distDir ? { distDir } : {}),
   poweredByHeader: false,
   outputFileTracingIncludes: {
-    "/api/admin/providers": [
-      "./scripts/sync-sunnycapcut.mjs", "./scripts/sync-canboso.mjs",
-      "./scripts/sync-roboticvn.mjs", "./scripts/roboticvn-catalog.mjs",
-      "./scripts/postgres-data-client.mjs", "./scripts/pricing.mjs",
-      // Sync scripts run in a separate Node process, outside webpack's bundle.
-      // Include both package metadata and ESM source files for bare imports.
-      "./node_modules/postgres/**/*",
-    ],
+    "/api/admin/providers": providerSyncFiles,
+    "/api/cron/sync-providers": providerSyncFiles,
   },
   images: {
     remotePatterns: [

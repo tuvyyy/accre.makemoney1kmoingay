@@ -1,34 +1,27 @@
 import { after, NextResponse } from "next/server";
 import { requireCronSecret } from "@/lib/api-auth";
-import { database } from "@/lib/database";
 import { env } from "@/lib/env";
 import { isProviderDisconnected } from "@/lib/product-providers/disconnected";
 import { validProviderSyncWorkerSignature } from "@/lib/security/provider-sync-worker-auth";
 import { writeAuditLog } from "@/lib/security/audit";
 import {
-  claimProviderSyncLock,
+  claimDueProviderSyncs,
   isProviderSyncConfigured,
   PROVIDER_SYNC_SCRIPTS,
   runProviderSyncScript,
-  supportsProviderSyncStatusColumns,
 } from "@/lib/services/provider-sync-service";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 180;
 
-const DEFAULT_SYNC_INTERVAL_MINUTES = 15;
-
-type CandidateProvider = {
-  id: string;
-  code: string;
-  last_sync_status: string;
-  last_synced_at: string | null;
-};
+const headers = { "Cache-Control": "no-store" };
 
 async function run(request: Request) {
   const authError = requireCronSecret(request);
-  const signedWorker = validProviderSyncWorkerSignature(request, env.cronSecret);
+  const syncSecret = process.env.PROVIDER_SYNC_WORKER_SECRET?.trim() ?? "";
+  const signedWorker = validProviderSyncWorkerSignature(request, env.cronSecret)
+    || (syncSecret.length >= 32 && validProviderSyncWorkerSignature(request, syncSecret));
   if (authError && !signedWorker) {
     return authError;
   }
@@ -44,83 +37,42 @@ async function run(request: Request) {
     }
   }
 
-  const supportsSyncStatus = await supportsProviderSyncStatusColumns();
   const supportedCodes = requestedCode ? [requestedCode] : Object.keys(PROVIDER_SYNC_SCRIPTS);
-  const configuredCodes = supportedCodes.filter(isProviderSyncConfigured);
-
-  if (configuredCodes.length === 0) {
-    return NextResponse.json(
-      { ok: true, queued: false, reason: "NO_CONFIGURED_PROVIDERS" },
-      { headers: { "Cache-Control": "no-store" } },
-    );
+  const configuredCodes = supportedCodes.filter(code => !isProviderDisconnected(code) && isProviderSyncConfigured(code));
+  if (!configuredCodes.length) {
+    return NextResponse.json({ ok: true, queued: false, reason: "NO_CONFIGURED_PROVIDERS" }, { headers });
   }
 
-  const candidates = await database()<CandidateProvider[]>`
-    select id, code,
-      coalesce(to_jsonb(p)->>'last_sync_status', 'NEVER') as last_sync_status,
-      to_jsonb(p)->>'last_synced_at' as last_synced_at
-    from private.providers p
-    where code = any(${configuredCodes})
-      and is_active = true
-      and archived_at is null
-    order by last_synced_at asc nulls first, created_at asc
-  `;
+  // The Vault signature covers the scheduler timestamp, not the query string.
+  // Only the bearer-authenticated operator may force an early refresh.
+  const claimed = await claimDueProviderSyncs(configuredCodes, !authError && Boolean(requestedCode));
+  if (!claimed.length) {
+    return NextResponse.json({ ok: true, queued: false, reason: "ALL_PROVIDERS_FRESH" }, { headers });
+  }
 
-  const now = Date.now();
-  const dueMs = DEFAULT_SYNC_INTERVAL_MINUTES * 60_000;
-  const target = candidates.find((provider) => {
-    const lastMs = provider.last_synced_at ? new Date(provider.last_synced_at).getTime() : 0;
-    const lockMs = provider.code === "ROBOTICVN" ? 180_000 : 120_000;
-    if (provider.last_sync_status === "RUNNING" && lastMs && now - lastMs < lockMs) {
-      return false;
-    }
-    if (requestedCode) return true;
-    return !lastMs || now - lastMs >= dueMs;
+  after(async () => {
+    // Independent suppliers must not consume each other's time budget.
+    await Promise.allSettled(claimed.map(async ({ id, code }) => {
+      try {
+        await writeAuditLog({
+          eventType: "CRON_PROVIDER_SYNC_QUEUED", actorType: "SYSTEM", outcome: "SUCCESS",
+          entityType: "PROVIDER", entityId: id, metadata: { providerCode: code },
+        });
+        const result = await runProviderSyncScript({
+          providerCode: code, providerId: id, scriptName: PROVIDER_SYNC_SCRIPTS[code], supportsSyncStatus: true,
+        });
+        console.info("Provider catalog sync", { code, ok: result.ok, productsSynced: result.productsSynced });
+      } catch {
+        console.error("Provider catalog sync interrupted", { code });
+      }
+    }));
   });
 
-  if (!target) {
-    return NextResponse.json(
-      { ok: true, queued: false, reason: "ALL_PROVIDERS_FRESH" },
-      { headers: { "Cache-Control": "no-store" } },
-    );
-  }
-
-  const scriptName = PROVIDER_SYNC_SCRIPTS[target.code];
-  const claimed = await claimProviderSyncLock(target.id, target.code, supportsSyncStatus);
-  if (!claimed) {
-    return NextResponse.json(
-      { ok: true, queued: false, providerCode: target.code, reason: "ALREADY_RUNNING" },
-      { headers: { "Cache-Control": "no-store" } },
-    );
-  }
-
-  await writeAuditLog({
-    eventType: "CRON_PROVIDER_SYNC_QUEUED",
-    actorType: "SYSTEM",
-    outcome: "SUCCESS",
-    entityType: "PROVIDER",
-    entityId: target.id,
-    metadata: { providerCode: target.code },
-  });
-
-  after(() =>
-    runProviderSyncScript({
-      providerCode: target.code,
-      providerId: target.id,
-      scriptName,
-      supportsSyncStatus,
-    }).then(() => undefined),
-  );
-
-  return NextResponse.json(
-    {
-      ok: true,
-      queued: true,
-      providerCode: target.code,
-      message: `Đã bắt đầu đồng bộ tự động kho ${target.code}`,
-    },
-    { status: 202, headers: { "Cache-Control": "no-store" } },
-  );
+  const providerCodes = claimed.map(row => row.code);
+  return NextResponse.json({
+    ok: true, queued: true, providerCode: providerCodes[0], providerCodes,
+    message: `Đã bắt đầu đồng bộ tự động kho ${providerCodes.join(", ")}`,
+  }, { status: 202, headers });
 }
 
 export const GET = run;

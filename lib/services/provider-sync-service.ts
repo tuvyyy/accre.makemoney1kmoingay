@@ -92,7 +92,7 @@ export async function claimProviderSyncLock(providerId: string, providerCode: st
       last_sync_message = 'Đang đồng bộ',
       last_sync_stats = '{}'::jsonb,
       updated_at = now()
-    where id = ${providerId}
+    where id = ${providerId} and code = ${providerCode} and is_active and archived_at is null
       and (
         last_sync_status <> 'RUNNING'
         or last_synced_at is null
@@ -101,6 +101,24 @@ export async function claimProviderSyncLock(providerId: string, providerCode: st
     returning id
   `;
   return claimed.length > 0;
+}
+
+// Check freshness and claim all eligible rows in a single statement. A second
+// scheduler or an admin click must see the same RUNNING lock, even on retries.
+export async function claimDueProviderSyncs(codes: string[], force: boolean) {
+  return database()<{ id: string; code: string }[]>`
+    update private.providers
+    set last_sync_status = 'RUNNING', last_synced_at = now(),
+        last_sync_message = 'Đang đồng bộ', last_sync_stats = '{}'::jsonb, updated_at = now()
+    where code = any(${codes}::text[]) and is_active and archived_at is null
+      and (
+        last_synced_at is null
+        or (last_sync_status = 'RUNNING' and last_synced_at <= now() -
+            case when code = 'ROBOTICVN' then interval '3 minutes' else interval '2 minutes' end)
+        or (last_sync_status <> 'RUNNING' and (${force}::boolean or last_synced_at <= now() - interval '15 minutes'))
+      )
+    returning id, code
+  `;
 }
 
 export function runProviderSyncScript({
