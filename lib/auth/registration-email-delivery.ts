@@ -1,5 +1,6 @@
 import "server-only";
 import nodemailer from "nodemailer";
+import { authCodeEmailHtml } from "./auth-email-template";
 
 export class RegistrationEmailUnavailable extends Error {
   constructor() {
@@ -101,20 +102,23 @@ async function sendAuthEmail(input: {
 export async function sendRegistrationEmail(email: string, code: string, deliveryId: string) {
   const subject = "Mã xác thực đăng ký acc re";
   const text = `Mã xác thực đăng ký acc re\n\nOTP: ${code}\n\nMã có hiệu lực trong 10 phút và chỉ dùng một lần. Không chia sẻ mã cho người khác. Nếu không đăng ký tài khoản, bạn có thể bỏ qua email này.`;
-  const html = `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;padding:28px;background:#211a14;color:#f1e5cf;border-radius:16px"><p style="color:#d0ae72">acc re</p><h1 style="font-size:22px">Xác thực email đăng ký</h1><p>Mã xác thực của bạn:</p><p style="font-size:32px;letter-spacing:8px;color:#e5c68e;font-weight:bold">${code}</p><p>Mã có hiệu lực trong 10 phút và chỉ dùng một lần.</p><p style="font-size:12px;color:#b7a58c">Không chia sẻ mã cho người khác. Nếu không đăng ký tài khoản, bạn có thể bỏ qua email này.</p></div>`;
+  const html = authCodeEmailHtml({ title: "Xác thực đăng ký", intro: "Nhập mã này để hoàn tất tạo tài khoản.",
+    code, ignoreNote: "Không phải bạn đăng ký? Bỏ qua email này." });
   await sendAuthEmail({ email, subject, text, html, deliveryId, idempotencyScope: "registration" });
 }
 
 export async function sendCustomerEmailVerification(email: string, code: string, deliveryId: string) {
   const subject = "Mã xác thực email acc re";
   const text = `Mã xác thực email acc re\n\nOTP: ${code}\n\nNhập mã này để liên kết email với tài khoản acc re của bạn. Mã có hiệu lực trong 10 phút và chỉ dùng một lần. Không chia sẻ mã cho người khác. Nếu bạn không yêu cầu, hãy bỏ qua email này.`;
-  const html = `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;padding:28px;background:#211a14;color:#f1e5cf;border-radius:16px"><p style="color:#d0ae72">acc re</p><h1 style="font-size:22px">Xác thực email tài khoản</h1><p>Nhập mã này để liên kết email với tài khoản của bạn:</p><p style="font-size:32px;letter-spacing:8px;color:#e5c68e;font-weight:bold">${code}</p><p>Mã có hiệu lực trong 10 phút và chỉ dùng một lần.</p><p style="font-size:12px;color:#b7a58c">Không chia sẻ mã cho người khác. Nếu bạn không yêu cầu, hãy bỏ qua email này.</p></div>`;
+  const html = authCodeEmailHtml({ title: "Xác thực email", intro: "Nhập mã này để liên kết email với tài khoản.",
+    code, ignoreNote: "Không phải bạn yêu cầu? Bỏ qua email này." });
   await sendAuthEmail({ email, subject, text, html, deliveryId, idempotencyScope: "customer-email" });
 }
 
 export async function sendPasswordResetEmail(email: string, code: string, deliveryId: string) {
   const subject = "Mã đặt lại mật khẩu acc re";
   const text = `Mã đặt lại mật khẩu acc re\n\nOTP: ${code}\n\nMã có hiệu lực trong 10 phút và chỉ dùng một lần. Không chia sẻ mã cho người khác. Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này.`;
-  const html = `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;padding:28px;background:#211a14;color:#f1e5cf;border-radius:16px"><p style="color:#d0ae72">acc re</p><h1 style="font-size:22px">Đặt lại mật khẩu</h1><p>Mã xác thực của bạn:</p><p style="font-size:32px;letter-spacing:8px;color:#e5c68e;font-weight:bold">${code}</p><p>Mã có hiệu lực trong 10 phút và chỉ dùng một lần.</p><p style="font-size:12px;color:#b7a58c">Không chia sẻ mã cho người khác. Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này.</p></div>`;
+  const html = authCodeEmailHtml({ title: "Đặt lại mật khẩu", intro: "Nhập mã này để tạo mật khẩu mới.",
+    code, ignoreNote: "Không phải bạn yêu cầu? Bỏ qua email này, mật khẩu vẫn giữ nguyên." });
   await sendAuthEmail({ email, subject, text, html, deliveryId, idempotencyScope: "password-reset" });
 }
