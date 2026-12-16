@@ -162,8 +162,9 @@
 .textButton:hover { color: var(--accent-main); }
 .textButton:disabled { opacity: .55; }
 .input.codeInput { height: 58px; text-align: center; font-size: 25px; letter-spacing: 8px; }
-.successState { display: grid; gap: 18px; }
-.stateIcon { display: grid; place-items: center; width: 46px; height: 46px; border: 1px solid #53695266; border-radius: 4px; color: var(--success); background: #5369520c; }
+.successState { display: grid; gap: 18px; justify-items: center; text-align: center; padding-top: 6px; }
+.successState > .action { justify-self: stretch; margin-top: 8px; }
+.stateIcon { display: grid; place-items: center; width: 60px; height: 60px; border: 1px solid #53695270; border-radius: 50%; color: var(--success); background: #5369521a; box-shadow: 0 0 0 6px #53695210; }
 .success { color: var(--muted); font-size: 14px; line-height: 1.8; }
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .errorDialog {
@@ -303,7 +304,8 @@
 .viewport[data-page="register"] .flow { display:flex; flex-direction:column; min-height:480px; }
 .form[data-register-stage] { display:flex; flex-direction:column; flex:1; }
 .form[data-register-stage] > .action { margin-top:auto; }
-.flow[data-stage="success"] .successState { display:flex; flex-direction:column; flex:1; }
+.flow[data-stage="success"] .successState { display:flex; flex-direction:column; align-items:center; flex:1; }
+.flow[data-stage="success"] .successState > .action { align-self:stretch; }
 .flow[data-stage="success"] .successState > .action { margin-top:auto; }
 .steps { position:relative; align-items:flex-start; justify-content:space-between; gap:0; margin:0 0 24px; }
 .steps::before,.steps::after { position:absolute; top:14px; right:14px; left:14px; height:1px; content:""; background:#92714655; }

@@ -283,7 +283,7 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
       <div className={styles.flow} data-stage={register ? stage : "login"}>
         <CardTopline title={register ? title : "Đăng nhập AccRe"} />
         <h1 className={styles.srOnly}>{title}</h1>
-        {register && (
+        {register && !success && (
           <ol className={styles.steps} aria-label="Tiến trình đăng ký"
             style={{ "--step-progress": success ? 1 : Math.min(activeStep, totalSteps - 1) / (totalSteps - 1) } as React.CSSProperties}>
             {(otpPortal ? ["Liên hệ", "Mật khẩu", "Xác thực"] : ["Liên hệ", "Mật khẩu"]).map((label, index) => (
@@ -297,7 +297,7 @@ function CustomerAuthForm({ register, otpPortal, maintenancePreview = false, ema
         {maintenancePreview && <OtpPreviewBanner />}
         {success ? (
           <div role="status" className={styles.successState}>
-            <span className={styles.stateIcon} aria-hidden="true"><Check size={25} /></span>
+            <span className={styles.stateIcon} aria-hidden="true"><Check size={26} /></span>
             <p className={styles.success}>{awaitingApproval ? "Shop cần duyệt tài khoản trước khi bạn có thể đăng nhập."
               : "Bạn có thể đăng nhập ngay bằng tài khoản vừa tạo."}</p>
             <Link href="/login" scroll={false} className={styles.action}>Về đăng nhập <ArrowRight size={18} /></Link>
@@ -570,19 +570,21 @@ function ForgotPasswordForm({
       <div className={styles.flow} data-stage={stage}>
         <CardTopline title={title} />
         <h1 className={styles.srOnly}>{title}</h1>
-        <ol className={styles.steps} aria-label="Tiến trình đặt lại mật khẩu"
-          style={{ "--step-progress": done ? 1 : activeStep } as React.CSSProperties}>
-          {["Xác minh", "Mật khẩu mới"].map((label, index) => (
-            <li key={label} aria-current={!done && activeStep === index ? "step" : undefined} data-complete={done || activeStep > index}>
-              <span>{done || activeStep > index ? <Check size={12} /> : index + 1}</span>{label}
-            </li>
-          ))}
-        </ol>
+        {!done && (
+          <ol className={styles.steps} aria-label="Tiến trình đặt lại mật khẩu"
+            style={{ "--step-progress": activeStep } as React.CSSProperties}>
+            {["Xác minh", "Mật khẩu mới"].map((label, index) => (
+              <li key={label} aria-current={activeStep === index ? "step" : undefined} data-complete={activeStep > index}>
+                <span>{activeStep > index ? <Check size={12} /> : index + 1}</span>{label}
+              </li>
+            ))}
+          </ol>
+        )}
         {maintenancePreview && <OtpPreviewBanner />}
         {done ? (
           <div role="status" className={styles.successState}>
-            <div className={styles.stateIcon}><Check size={20} /></div>
-            <p className={styles.success}>Mật khẩu mới đã được cập nhật và các phiên đăng nhập cũ đã được đăng xuất. Bạn có thể đăng nhập lại ngay.</p>
+            <span className={styles.stateIcon} aria-hidden="true"><Check size={26} /></span>
+            <p className={styles.success}>Đăng nhập lại bằng mật khẩu mới nhé.</p>
             <Link href="/login" scroll={false} className={styles.action}>Đăng nhập ngay <ArrowRight size={18} /></Link>
           </div>
         ) : (
