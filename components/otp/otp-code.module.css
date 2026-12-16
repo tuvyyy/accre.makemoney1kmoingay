@@ -1,0 +1,43 @@
+.cell {
+  background: linear-gradient(180deg, rgba(255, 250, 240, 0.92) 0%, rgba(246, 232, 206, 0.92) 100%);
+  box-shadow:
+    inset 0 -2px 0 rgba(122, 90, 58, 0.18),
+    0 1px 2px rgba(58, 40, 23, 0.18);
+}
+
+.cellEmpty {
+  background: rgba(251, 243, 226, 0.35);
+  box-shadow: inset 0 1px 2px rgba(58, 40, 23, 0.08);
+}
+
+.reveal {
+  animation: cell-in 360ms cubic-bezier(0.2, 0.8, 0.3, 1.2) both;
+}
+
+.pulse {
+  animation: cell-pulse 1s ease-in-out infinite;
+}
+
+@keyframes cell-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cell-pulse {
+  50% {
+    background: rgba(251, 243, 226, 0.7);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal,
+  .pulse {
+    animation: none;
+  }
+}

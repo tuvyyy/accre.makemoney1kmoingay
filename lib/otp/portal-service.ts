@@ -277,11 +277,13 @@ export async function requestPortalOtp(
       totp_algorithm: string;
       totp_digits: number;
       totp_period: number;
+      access_until: Date;
       allowed: boolean;
       reason: string;
     }[]
   >`select a.id,a.totp_secret_ciphertext,a.totp_secret_iv,a.totp_secret_auth_tag,a.totp_key_version,
       a.totp_algorithm,a.totp_digits,a.totp_period,
+      least(g.expires_at,s.expires_at,s.absolute_expires_at) as access_until,
       (a.status='ACTIVE' and c.approval_status='APPROVED' and c.is_active=true
        and g.status='ACTIVE' and g.assigned_at<=now() and g.expires_at>now() and s.revoked_at is null
        and s.expires_at>now() and s.absolute_expires_at>now()) as allowed,
@@ -316,6 +318,7 @@ export async function requestPortalOtp(
   }
   let generated: { code: string; secondsRemaining: number };
   let validUntil: string;
+  let nextCode: string | null = null;
   try {
     const secret = decryptTotpSecret({
       ciphertext: account.totp_secret_ciphertext,
@@ -331,9 +334,18 @@ export async function requestPortalOtp(
       period,
       timestamp,
     });
-    validUntil = new Date(
-      (Math.floor(timestamp / (period * 1000)) + 1) * period * 1000,
-    ).toISOString();
+    const windowEnd = (Math.floor(timestamp / (period * 1000)) + 1) * period * 1000;
+    validUntil = new Date(windowEnd).toISOString();
+    // The next window's code lets the page switch codes without another request.
+    // Only sent when access still covers that whole window.
+    if (new Date(account.access_until).getTime() >= windowEnd + period * 1000) {
+      nextCode = generateTotpCode(secret, {
+        algorithm: account.totp_algorithm,
+        digits: account.totp_digits,
+        period,
+        timestamp: windowEnd,
+      }).code;
+    }
   } catch {
     await recordPortalEvent(
       customerId,
@@ -361,7 +373,7 @@ export async function requestPortalOtp(
     true,
   );
   if (!recorded) return denied("GRANT_CHANGED", account.id);
-  return { ok: true as const, ...generated, validUntil };
+  return { ok: true as const, ...generated, validUntil, nextCode, period: account.totp_period || 30 };
 }
 
 export async function getPortalAdminData(params: {

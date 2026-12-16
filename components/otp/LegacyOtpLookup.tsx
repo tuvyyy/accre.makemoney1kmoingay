@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { Fragment, useState, useEffect, useRef, type ReactNode } from "react";
 import Image from "next/image";
 import {
   Mail,
@@ -12,7 +12,6 @@ import {
   ChevronDown,
   LogOut,
 } from "lucide-react";
-import { AccReMark } from "@/components/brand/AccReLogo";
 import { VintageFrame } from "@/components/vintage/VintageFrame";
 import { OtpPreviewBanner } from "@/components/otp/OtpMaintenance";
 import { useAssignedOtpAccounts, type OtpAccountSnapshot } from "@/components/otp/useAssignedOtpAccounts";
@@ -20,17 +19,39 @@ import { grantDisplay } from "@/lib/otp/grant-display";
 import { customerPlanDisplay } from "@/lib/chatgpt-monitor/customer-plan-display";
 import { grantIsUsable } from "@/lib/otp/portal-policy";
 import loginStyles from "@/components/shop/login-screen.module.css";
+import otpStyles from "@/components/otp/otp-code.module.css";
+import headerStyles from "@/components/otp/otp-header.module.css";
 import { csrfHeader } from "@/lib/client/csrf";
 import { cn } from "@/lib/utils";
+
+const HEADING_FONT = 'var(--font-vintage-heading), "Cinzel", "Playfair Display", Georgia, serif';
+const BRICK_BUTTON = {
+  color: "#fbf1de",
+  background: "linear-gradient(180deg, #8f4434 0%, #7e3b2d 100%)",
+  boxShadow: "inset 0 1px 0 rgba(255, 220, 190, 0.25), 0 3px 8px rgba(58, 40, 23, 0.35)",
+  border: "1px solid #5f2a1f",
+} as const;
+const AUTO_REFRESH_LIMIT = 3;
+const RING_LENGTH = 2 * Math.PI * 10;
+// Server allows one OTP request per account every 20s (OTP_REQUEST_COOLDOWN_SECONDS).
+const SERVER_COOLDOWN_MS = 21_000;
+const TONE_TEXT: Record<string, string> = {
+  active: "text-[#4f6b3a]",
+  soon: "text-[#9a6a14]",
+  expired: "text-[#a3392a]",
+  muted: "text-[#7a5a3a]",
+};
 
 export default function PublicOtpLookupPage({
   authenticated = false,
   maintenancePreview = false,
   initialAccounts,
+  header,
 }: {
   authenticated?: boolean;
   maintenancePreview?: boolean;
   initialAccounts: OtpAccountSnapshot;
+  header?: ReactNode;
 }) {
   const [selectedId, setSelectedId] = useState(() => initialAccounts.grants.find(grant =>
     grantIsUsable(grant, initialAccounts.now),
@@ -53,11 +74,18 @@ export default function PublicOtpLookupPage({
   const [copied, setCopied] = useState(false);
   const [lastRequestedEmail, setLastRequestedEmail] = useState<string>("");
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [autoRefreshes, setAutoRefreshes] = useState(0);
+  const [nextCode, setNextCode] = useState<{ code: string; period: number } | null>(null);
+  const [codePeriod, setCodePeriod] = useState(30);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const selectRef = useRef<HTMLSelectElement>(null);
+  const lastRequestAtRef = useRef(0);
+  const fetchOtpRef = useRef<(auto?: boolean) => Promise<void>>(async () => undefined);
 
   const changeAccount = (id: string) => {
     setSelectedId(id);
+    setAutoRefreshes(0);
+    setNextCode(null);
     setCode(null);
     setCodeTimestamp(0);
     setSecondsRemaining(0);
@@ -132,8 +160,8 @@ export default function PublicOtpLookupPage({
     return () => clearInterval(timer);
   }, [cooldownRemaining]);
 
-  const fetchOtp = async () => {
-    if (cooldownRemaining > 0 || !canUseAccount) return;
+  const fetchOtp = async (auto = false) => {
+    if ((!auto && cooldownRemaining > 0) || !canUseAccount) return;
     const emailToUse = email.trim();
     if (!emailToUse) {
       setError("Vui lòng chọn tài khoản đã được cấp.");
@@ -142,6 +170,8 @@ export default function PublicOtpLookupPage({
     }
 
     if (selectedGrant) setSelectedId(selectedGrant.id);
+    if (!auto) setAutoRefreshes(0);
+    lastRequestAtRef.current = Date.now();
     setLoading(true);
     setError(null);
     setCopied(false);
@@ -162,6 +192,7 @@ export default function PublicOtpLookupPage({
       const data = await res.json();
       if (!res.ok) {
         setCode(null);
+        setNextCode(null);
         setSecondsRemaining(0);
         setCodeTimestamp(0);
         if (authenticated && res.status === 401) {
@@ -181,6 +212,9 @@ export default function PublicOtpLookupPage({
       }
 
       setCode(data.code);
+      const period = Math.max(1, Math.min(300, Number(data.period) || 30));
+      setNextCode(typeof data.nextCode === "string" && data.nextCode ? { code: data.nextCode, period } : null);
+      setCodePeriod(period);
       const remaining = Math.max(0, Math.min(300, Number(data.secondsRemaining) || 0));
       setSecondsRemaining(remaining);
       setCodeTimestamp(Date.now() + remaining * 1000);
@@ -200,6 +234,38 @@ export default function PublicOtpLookupPage({
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetchOtpRef.current = fetchOtp;
+  });
+
+  // When the current TOTP window ends, switch to the next code a few times while
+  // the tab is visible: instantly from the prefetched next code, otherwise by a
+  // new request once the server's per-account cooldown has passed.
+  const autoRefreshPending = Boolean(code && canUseAccount) && codeTimestamp > 0 && secondsRemaining <= 0
+    && autoRefreshes < AUTO_REFRESH_LIMIT && !loading && !error;
+  useEffect(() => {
+    if (!autoRefreshPending) return;
+    const delay = nextCode ? 0 : Math.max(0, lastRequestAtRef.current + SERVER_COOLDOWN_MS - Date.now());
+    const timer = window.setTimeout(() => {
+      if (document.visibilityState !== "visible") {
+        setAutoRefreshes(AUTO_REFRESH_LIMIT);
+        return;
+      }
+      setAutoRefreshes((count) => count + 1);
+      if (nextCode) {
+        setCode(nextCode.code);
+        setNextCode(null);
+        setCopied(false);
+        setSecondsRemaining(nextCode.period);
+        setCodePeriod(nextCode.period);
+        setCodeTimestamp((timestamp) => timestamp + nextCode.period * 1000);
+        return;
+      }
+      void fetchOtpRef.current(true);
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [autoRefreshPending, nextCode]);
 
   const copyCode = async () => {
     if (!code || !canUseAccount) return;
@@ -228,11 +294,16 @@ export default function PublicOtpLookupPage({
     }
   };
 
-  const progressPercent = Math.max(0, Math.min(100, (secondsRemaining / 30) * 100));
+  const progress = Math.max(0, Math.min(1, secondsRemaining / codePeriod));
+  const showCode = Boolean(code && canUseAccount);
+  const phase: "empty" | "loading" | "live" | "switching" | "expired" = !showCode
+    ? loading ? "loading" : "empty"
+    : secondsRemaining > 0 ? "live"
+    : autoRefreshPending || loading ? "switching" : "expired";
 
   return (
     <div
-      className="relative min-h-[100dvh] w-full flex flex-col items-center justify-center p-4 sm:p-6 select-none overflow-x-hidden"
+      className={cn("relative min-h-[100dvh] w-full flex flex-col items-center justify-center p-4 sm:p-6 select-none overflow-x-hidden", header ? headerStyles.page : null)}
       style={{
         backgroundColor: "#14100c",
         backgroundImage: `
@@ -254,8 +325,15 @@ export default function PublicOtpLookupPage({
         }}
       />
 
+      {/* Storefront menu; it carries its own account and logout controls */}
+      {header && (
+        <div className={headerStyles.slot}>
+          {header}
+        </div>
+      )}
+
       {/* Discrete Top-Right Logout Button for authenticated session */}
-      {authenticated && (
+      {authenticated && !header && (
         <div className="fixed top-4 right-4 z-40">
           <button
             type="button"
@@ -271,7 +349,7 @@ export default function PublicOtpLookupPage({
       )}
 
       {/* Foreground Content Container */}
-      <div className="relative z-10 flex w-full max-w-[680px] flex-col items-center">
+      <div className="relative z-10 flex w-full max-w-[720px] flex-col items-center">
         {/* Maintenance Banner */}
         {maintenancePreview && (
           <div className="mb-3 w-full">
@@ -279,442 +357,343 @@ export default function PublicOtpLookupPage({
           </div>
         )}
 
-        {/* Main Glowing Floating Card Container */}
-        <div className="relative w-full">
-          {/* Top Center Vintage Filigree Crest */}
-          <div className="absolute -top-[13px] sm:-top-[15px] left-1/2 -translate-x-1/2 z-20 pointer-events-none select-none">
-            <Image
-              src="/vintage-frame/ornament-top.png"
-              alt=""
-              width={96}
-              height={23}
-              className="w-[80px] sm:w-[92px] h-auto object-contain drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)] opacity-90"
-              priority
-              unoptimized
-            />
-          </div>
-
-          {/* Main Card with Subtle Warm Golden Border */}
+        {/* Kraft paper OTP ticket */}
+        <div className={cn("relative w-full", grants.length === 0 && "max-w-[340px]")}>
           <div
-            className="relative w-full rounded-2xl sm:rounded-3xl border transition-all duration-300"
+            className="relative w-full rounded-2xl text-[#3a2817]"
             style={{
-              borderColor: "rgba(215, 175, 100, 0.55)",
-              backgroundColor: "rgba(20, 15, 12, 0.96)",
-              boxShadow: `
-                0 0 14px rgba(215, 175, 100, 0.16),
-                0 20px 48px rgba(0, 0, 0, 0.65)
-              `,
+              backgroundColor: "#e2c69c",
+              backgroundImage: 'linear-gradient(rgba(250, 232, 204, 0.5), rgba(236, 210, 172, 0.42)), url("/envelope-textures/paper-main.webp")',
+              backgroundSize: "cover",
+              boxShadow: "0 30px 64px rgba(0, 0, 0, 0.5), 0 10px 24px rgba(0, 0, 0, 0.3), inset 0 0 0 1px rgba(167, 133, 82, 0.85)",
             }}
           >
-            {/* Center Vertical Divider with Diamond Glyph (Desktop) */}
-            <div className="hidden sm:flex absolute inset-y-6 left-1/2 -translate-x-1/2 flex-col items-center pointer-events-none z-10">
-              <div className="flex-1 w-[1px] bg-gradient-to-b from-transparent via-[rgba(215,175,100,0.3)] to-[rgba(215,175,100,0.3)]" />
-              <div className="my-1 flex items-center justify-center">
-                <svg
-                  width="16"
-                  height="26"
-                  viewBox="0 0 16 26"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                  className="text-[#d4b075]"
+            {grants.length === 0 ? (
+              <div className="flex flex-col items-center px-7 pb-7 pt-8 text-center">
+                <Image src="/envelope/acc-re-wax-seal.webp" alt="" width={64} height={64} className="h-16 w-16 drop-shadow-[0_3px_4px_rgba(58,40,23,0.35)]" unoptimized />
+                <h1 className="mt-4 text-2xl font-bold tracking-tight" style={{ fontFamily: HEADING_FONT }}>
+                  Chưa có tài khoản
+                </h1>
+                <p className="mt-1.5 text-sm text-[#7a5a3a]">Nhắn shop để được cấp nhé.</p>
+                <a
+                  href="https://zalo.me/0368878419"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-6 flex h-12 w-full items-center justify-center rounded-xl text-sm font-bold tracking-wide transition-all active:scale-[0.98]"
+                  style={BRICK_BUTTON}
                 >
-                  <path d="M8 0L8 4M8 22L8 26" stroke="currentColor" strokeWidth="1" strokeOpacity="0.6" />
-                  <path d="M8 4L15 13L8 22L1 13Z" stroke="currentColor" strokeWidth="1.2" fill="#18130e" />
-                  <path d="M8 8L12 13L8 18L4 13Z" stroke="currentColor" strokeWidth="0.9" fill="none" strokeOpacity="0.7" />
-                  <circle cx="8" cy="13" r="1.2" fill="currentColor" />
-                </svg>
+                  Nhắn Zalo shop
+                </a>
               </div>
-              <div className="flex-1 w-[1px] bg-gradient-to-t from-transparent via-[rgba(215,175,100,0.3)] to-[rgba(215,175,100,0.3)]" />
-            </div>
+            ) : (
+              <div className="relative grid grid-cols-1 sm:grid-cols-[1.08fr_1fr]">
+                {/* Desktop perforation */}
+                <div className="pointer-events-none absolute inset-y-0 left-[51.92%] z-10 hidden sm:block" aria-hidden="true">
+                  <span className="absolute -top-3 left-0 h-6 w-6 -translate-x-1/2 rounded-full bg-[#14100c] shadow-[inset_0_-1px_0_rgba(167,133,82,0.85)]" />
+                  <span className="absolute inset-y-5 left-0 border-l-2 border-dashed border-[rgba(122,90,58,0.4)]" />
+                  <span className="absolute -bottom-3 left-0 h-6 w-6 -translate-x-1/2 rounded-full bg-[#14100c] shadow-[inset_0_1px_0_rgba(167,133,82,0.85)]" />
+                </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 items-stretch">
-              {/* Left Column: Brand Header, Email Input & "Lấy mã" Button */}
-              <div className="flex flex-col justify-between p-5 sm:p-7 space-y-4 sm:space-y-6">
-                <div className="space-y-4">
-                  {/* Brand Header */}
+                {/* Left: account */}
+                <div className="flex flex-col gap-5 p-6 sm:p-8">
                   <div className="flex items-center gap-3">
-                    <AccReMark className="h-10 w-10 sm:h-11 sm:w-11 rounded-full shrink-0 shadow-sm ring-1 ring-[#d4b075]/40" />
-                    <h1
-                      className="text-lg sm:text-2xl font-bold tracking-tight text-[#f7eedf]"
-                      style={{ fontFamily: 'var(--font-vintage-heading), "Cinzel", "Playfair Display", Georgia, serif' }}
-                    >
+                    <Image src="/envelope/acc-re-wax-seal.webp" alt="" width={48} height={48} className="h-12 w-12 shrink-0 drop-shadow-[0_3px_4px_rgba(58,40,23,0.35)]" unoptimized />
+                    <h1 className="text-2xl font-bold tracking-tight sm:text-[28px]" style={{ fontFamily: HEADING_FONT }}>
                       Mã OTP
                     </h1>
                   </div>
+                <div ref={dropdownRef} className="relative">
+                  <div className="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center pl-3 sm:pl-3.5 text-[#7e3b2d]">
+                    <Mail className="h-4 w-4" />
+                  </div>
 
-                  {/* Inline Error Banner */}
-                  {error && (
-                    <div
-                      role="alert"
-                      className="flex items-start gap-2 rounded-xl border border-[rgba(167,92,81,0.65)] bg-[rgba(167,92,81,0.2)] p-2.5 sm:p-3 text-[11px] sm:text-xs text-[#f7b4a8]"
-                    >
-                      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#e58778]" />
-                      <span className="flex-1 leading-snug break-words">{error}</span>
-                    </div>
+                  {/* Underlying accessible select that intercepts mouse & touch to trigger custom dropdown */}
+                  <select
+                    ref={selectRef}
+                    id="account-email"
+                    aria-label="Tài khoản lấy OTP"
+                    value={selectedGrant?.id ?? ""}
+                    disabled={loading || grants.length === 0}
+                    onChange={(event) => changeAccount(event.target.value)}
+                    onMouseDown={(event) => {
+                      event.preventDefault();
+                      if (!loading && grants.length > 0) {
+                        setDropdownOpen((prev) => !prev);
+                      }
+                    }}
+                    onTouchEnd={(event) => {
+                      event.preventDefault();
+                      if (!loading && grants.length > 0) {
+                        setDropdownOpen((prev) => !prev);
+                      }
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " " || event.key === "ArrowDown") {
+                        event.preventDefault();
+                        setDropdownOpen((prev) => !prev);
+                      }
+                    }}
+                    className={cn(
+                      "h-11 sm:h-12 w-full min-w-0 cursor-pointer appearance-none truncate rounded-xl border pl-10 pr-9 text-xs sm:text-sm outline-none transition-all disabled:opacity-60 disabled:cursor-not-allowed",
+                      dropdownOpen
+                        ? "border-[#7e3b2d]/70 bg-[#fbf3e2]/80 text-[#3a2817] ring-1 ring-[#7e3b2d]/20"
+                        : "border-[rgba(122,90,58,0.45)] bg-[#fbf3e2]/55 text-[#3a2817] hover:bg-[#fbf3e2]/80 focus:border-[#7e3b2d]/70 focus:ring-1 focus:ring-[#7e3b2d]/20",
+                    )}
+                  >
+                    <option value="" disabled>
+                      {grants.length ? "Chọn tài khoản đã cấp" : "Chưa được cấp tài khoản"}
+                    </option>
+                    {grants.map((grant) => (
+                      <option key={grant.id} value={grant.id}>
+                        {grant.email}
+                      </option>
+                    ))}
+                  </select>
+
+                  {grants.length > 1 && (
+                    <ChevronDown
+                      aria-hidden="true"
+                      className={cn(
+                        "pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7e3b2d] transition-transform duration-200",
+                        dropdownOpen && "rotate-180 text-[#9a6a14]",
+                      )}
+                    />
                   )}
 
-                  {/* Accounts assigned to this customer with luxury custom dropdown */}
-                  <div ref={dropdownRef} className="relative">
-                    <div className="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center pl-3 sm:pl-3.5 text-[#d4b075]">
-                      <Mail className="h-4 w-4" />
-                    </div>
-
-                    {/* Underlying accessible select that intercepts mouse & touch to trigger custom dropdown */}
-                    <select
-                      ref={selectRef}
-                      id="account-email"
-                      aria-label="Tài khoản lấy OTP"
-                      value={selectedGrant?.id ?? ""}
-                      disabled={loading || grants.length === 0}
-                      onChange={(event) => changeAccount(event.target.value)}
-                      onMouseDown={(event) => {
-                        event.preventDefault();
-                        if (!loading && grants.length > 0) {
-                          setDropdownOpen((prev) => !prev);
-                        }
+                  {/* Custom Luxury Dropdown Popup Menu */}
+                  {dropdownOpen && grants.length > 0 && (
+                    <div
+                      role="listbox"
+                      aria-label="Danh sách tài khoản"
+                      style={{
+                        backgroundColor: "#f3e6cc",
+                        borderColor: "rgba(122, 90, 58, 0.5)",
+                        boxShadow: "0 20px 40px rgba(0, 0, 0, 0.45)",
                       }}
-                      onTouchEnd={(event) => {
-                        event.preventDefault();
-                        if (!loading && grants.length > 0) {
-                          setDropdownOpen((prev) => !prev);
-                        }
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter" || event.key === " " || event.key === "ArrowDown") {
-                          event.preventDefault();
-                          setDropdownOpen((prev) => !prev);
-                        }
-                      }}
-                      className={cn(
-                        "h-11 sm:h-12 w-full min-w-0 cursor-pointer appearance-none truncate rounded-xl sm:rounded-2xl border pl-10 pr-9 text-xs sm:text-sm outline-none transition-all disabled:opacity-60 disabled:cursor-not-allowed",
-                        dropdownOpen
-                          ? "border-[#d4b075] bg-[#1a140f] text-[#fce9c4] shadow-[0_0_14px_rgba(215,175,100,0.25)] ring-1 ring-[#d4b075]/30"
-                          : "border-[#d7af64]/35 bg-[#120e0b] text-[#f7eedf] hover:border-[#d4b075]/60 hover:bg-[#16110d] focus:border-[#d4b075] focus:ring-1 focus:ring-[#d4b075]/25",
-                      )}
+                      className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 overflow-hidden rounded-xl border p-1.5 animate-in fade-in zoom-in-95 duration-150"
                     >
-                      <option value="" disabled>
-                        {grants.length ? "Chọn tài khoản đã cấp" : "Chưa được cấp tài khoản"}
-                      </option>
-                      {grants.map((grant) => (
-                        <option key={grant.id} value={grant.id}>
-                          {grant.email}
-                        </option>
-                      ))}
-                    </select>
-
-                    {grants.length > 1 && (
-                      <ChevronDown
-                        aria-hidden="true"
-                        className={cn(
-                          "pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#d4b075] transition-transform duration-200",
-                          dropdownOpen && "rotate-180 text-[#e7c688]",
-                        )}
-                      />
-                    )}
-
-                    {/* Custom Luxury Dropdown Popup Menu */}
-                    {dropdownOpen && grants.length > 0 && (
-                      <div
-                        role="listbox"
-                        aria-label="Danh sách tài khoản"
-                        style={{
-                          backgroundColor: "#1a140f",
-                          borderColor: "rgba(215, 175, 100, 0.55)",
-                          boxShadow: "0 20px 48px rgba(0, 0, 0, 0.95), 0 0 20px rgba(215, 175, 100, 0.18)",
-                        }}
-                        className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 overflow-hidden rounded-xl sm:rounded-2xl border p-1.5 animate-in fade-in zoom-in-95 duration-150"
-                      >
-                        <div className="flex items-center justify-between border-b border-[rgba(215,175,100,0.18)] px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#b8955b]">
-                          <span>Tài khoản của bạn ({grants.length})</span>
-                          <span className="text-[#8f7d6a] font-normal normal-case">Nhấn để chọn</span>
-                        </div>
-                        <div className="max-h-60 space-y-1.5 overflow-y-auto pt-1.5 scrollbar-thin scrollbar-thumb-[#d4b075]/30">
-                          {grants.map((grant) => {
-                            const isSelected = grant.id === selectedGrant?.id;
-                            const grantStatus = grantDisplay(grant, now);
-                            return (
-                              <button
-                                key={grant.id}
-                                role="option"
-                                aria-selected={isSelected}
-                                type="button"
-                                onClick={() => changeAccount(grant.id)}
-                                className={cn(
-                                  "group flex w-full flex-col gap-1 rounded-xl p-2.5 text-left transition-all",
-                                  isSelected
-                                    ? "border border-[rgba(215,175,100,0.55)] bg-[rgba(215,175,100,0.18)] shadow-[inset_0_0_10px_rgba(215,175,100,0.12)]"
-                                    : "border border-[rgba(215,175,100,0.12)] bg-[#14100c]/80 hover:border-[rgba(215,175,100,0.35)] hover:bg-[rgba(215,175,100,0.08)]",
-                                )}
-                              >
-                                <div className="flex w-full items-center justify-between gap-2">
-                                  <div className="flex min-w-0 items-center gap-2">
-                                    <span
-                                      className={cn(
-                                        "h-2 w-2 shrink-0 rounded-full",
-                                        grantStatus.tone === "active"
-                                          ? "bg-[#829d75]"
-                                          : grantStatus.tone === "soon"
-                                          ? "bg-[#d4b075]"
-                                          : "bg-[#c78270]",
-                                      )}
-                                    />
-                                    <span
-                                      className={cn(
-                                        "truncate text-xs font-mono font-medium",
-                                        isSelected ? "text-[#fce9c4] font-semibold" : "text-[#e8dac1]",
-                                      )}
-                                    >
-                                      {grant.email}
-                                    </span>
-                                  </div>
-                                  {isSelected && (
-                                    <Check className="h-4 w-4 shrink-0 text-[#d4b075]" />
-                                  )}
-                                </div>
-                                <div className="flex items-center justify-between pl-4 text-[11px]">
+                      <div className="flex items-center justify-between border-b border-[rgba(122,90,58,0.25)] px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#8a6a45]">
+                        <span>Tài khoản của bạn ({grants.length})</span>
+                        <span className="text-[#9c7d58] font-normal normal-case">Nhấn để chọn</span>
+                      </div>
+                      <div className="max-h-60 space-y-1.5 overflow-y-auto pt-1.5 scrollbar-thin scrollbar-thumb-[#7e3b2d]/30">
+                        {grants.map((grant) => {
+                          const isSelected = grant.id === selectedGrant?.id;
+                          const grantStatus = grantDisplay(grant, now);
+                          return (
+                            <button
+                              key={grant.id}
+                              role="option"
+                              aria-selected={isSelected}
+                              type="button"
+                              onClick={() => changeAccount(grant.id)}
+                              className={cn(
+                                "group flex w-full flex-col gap-1 rounded-xl p-2.5 text-left transition-all",
+                                isSelected
+                                  ? "border border-[#7e3b2d]/45 bg-[#7e3b2d]/10"
+                                  : "border border-[rgba(122,90,58,0.2)] bg-[#fbf3e2]/60 hover:border-[rgba(122,90,58,0.45)] hover:bg-[#fbf3e2]",
+                              )}
+                            >
+                              <div className="flex w-full items-center justify-between gap-2">
+                                <div className="flex min-w-0 items-center gap-2">
                                   <span
                                     className={cn(
-                                      "font-medium",
+                                      "h-2 w-2 shrink-0 rounded-full",
                                       grantStatus.tone === "active"
-                                        ? "text-[#bdcfa9]"
+                                        ? "bg-[#5d7a45]"
                                         : grantStatus.tone === "soon"
-                                        ? "text-[#e7c688]"
-                                        : grantStatus.tone === "expired"
-                                        ? "text-[#efb2a3]"
-                                        : "text-[#a99579]",
+                                        ? "bg-[#b0802a]"
+                                        : "bg-[#a3392a]",
+                                    )}
+                                  />
+                                  <span
+                                    className={cn(
+                                      "truncate text-xs font-mono font-medium",
+                                      isSelected ? "text-[#3a2817] font-semibold" : "text-[#4a3522]",
                                     )}
                                   >
-                                    {grantStatus.label}
+                                    {grant.email}
                                   </span>
-                                  {grantStatus.deadline && (
-                                    <span className="text-[10px] text-[#8f7d6a]">
-                                      Hạn: {grantStatus.deadline}
-                                    </span>
-                                  )}
                                 </div>
-                              </button>
-                            );
-                          })}
-                        </div>
+                                {isSelected && (
+                                  <Check className="h-4 w-4 shrink-0 text-[#7e3b2d]" />
+                                )}
+                              </div>
+                              <div className="flex items-center justify-between pl-4 text-[11px]">
+                                <span
+                                  className={cn(
+                                    "font-medium",
+                                    grantStatus.tone === "active"
+                                      ? "text-[#4f6b3a]"
+                                      : grantStatus.tone === "soon"
+                                      ? "text-[#9a6a14]"
+                                      : grantStatus.tone === "expired"
+                                      ? "text-[#a3392a]"
+                                      : "text-[#7a5a3a]",
+                                  )}
+                                >
+                                  {grantStatus.label}
+                                </span>
+                                {grantStatus.deadline && (
+                                  <span className="text-[10px] text-[#9c7d58]">
+                                    Hạn: {grantStatus.deadline}
+                                  </span>
+                                )}
+                              </div>
+                            </button>
+                          );
+                        })}
                       </div>
-                    )}
-                  </div>
-                  <div role="status" aria-live="polite" className="space-y-1">
-                    <p className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium",
-                      accountStatus?.tone === "active" ? "border-[#829d75]/25 bg-[#829d75]/10 text-[#bdcfa9]"
-                      : accountStatus?.tone === "soon" ? "border-[#d4b075]/35 bg-[#d4b075]/10 text-[#e7c688]"
-                      : accountStatus?.tone === "expired" ? "border-[#c78270]/30 bg-[#c78270]/10 text-[#efb2a3]"
-                      : "border-[#d4b075]/20 text-[#a99579]")}>
-                      <Clock size={12} aria-hidden="true" />
-                      {accountStatus ? `${accountStatus.label}${["active", "soon", "expired"].includes(accountStatus.tone) ? " sử dụng" : ""}` : grants.length ? "Chọn tài khoản để xem hạn dùng" : "Liên hệ shop để được cấp tài khoản"}
-                    </p>
-                    {plusStatus && (
-                      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
-                        <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-medium",
-                          plusStatus.tone === "active" ? "border-[#829d75]/25 bg-[#829d75]/10 text-[#bdcfa9]"
-                          : plusStatus.tone === "expired" ? "border-[#c78270]/30 bg-[#c78270]/10 text-[#efb2a3]"
-                          : "border-[#d4b075]/20 text-[#a99579]")}>
-                          <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
-                          {plusStatus.label}
-                        </span>
-                        <span className="text-[10px] text-[#8f7d6a]">{plusStatus.checked}</span>
+                    </div>
+                  )}
+                </div>
+                  <div>
+                    <dl role="status" aria-live="polite" className={cn("grid border-y border-dashed border-[rgba(122,90,58,0.4)] py-3", plusStatus && "grid-cols-2")}>
+                      <div className="min-w-0 pr-3">
+                        <dt className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#8a6a45]">Hạn dùng</dt>
+                        <dd className={cn("mt-1 whitespace-nowrap text-[15px] font-semibold", accountStatus ? TONE_TEXT[accountStatus.tone] : TONE_TEXT.muted)} style={{ fontFamily: HEADING_FONT }}>
+                          {accountStatus?.label ?? "—"}
+                        </dd>
+                      </div>
+                      {plusStatus && (
+                        <div className="min-w-0 border-l border-dashed border-[rgba(122,90,58,0.4)] pl-3" title={plusStatus.checked}>
+                          <dt className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#8a6a45]">{plusStatus.title.replace("Gói ", "")}</dt>
+                          <dd className={cn("mt-1 whitespace-nowrap text-[15px] font-semibold", TONE_TEXT[plusStatus.tone])} style={{ fontFamily: HEADING_FONT }}>
+                            {plusStatus.value}
+                          </dd>
+                        </div>
+                      )}
+                    </dl>
+                    {(plusStatus || refreshFailed) && (
+                      <p className="mt-2 text-[11px] text-[#8a6a45]">
+                        {refreshFailed ? "Đang hiện thông tin gần nhất." : plusStatus?.checked}
                       </p>
                     )}
-                    {refreshFailed && <p className="text-[10px] text-[#a99579]">Chưa cập nhật được hạn dùng. Đang hiển thị thông tin gần nhất.</p>}
                   </div>
                 </div>
 
-                {/* Action Button: "Lấy mã" */}
-                <div className="pt-2 sm:pt-4 mt-auto">
+                {/* Mobile perforation */}
+                <div className="pointer-events-none relative mx-0 h-0 sm:hidden" aria-hidden="true">
+                  <span className="absolute -left-3 -top-3 h-6 w-6 rounded-full bg-[#14100c] shadow-[inset_-1px_0_0_rgba(167,133,82,0.85)]" />
+                  <span className="absolute inset-x-5 top-0 border-t-2 border-dashed border-[rgba(122,90,58,0.4)]" />
+                  <span className="absolute -right-3 -top-3 h-6 w-6 rounded-full bg-[#14100c] shadow-[inset_1px_0_0_rgba(167,133,82,0.85)]" />
+                </div>
+
+                {/* Right: ticket stub with code */}
+                <div className="flex flex-col gap-4 p-6 sm:p-8">
+                  <button
+                    type="button"
+                    onClick={copyCode}
+                    disabled={phase !== "live"}
+                    aria-label={phase === "live" ? (copied ? "Đã chép mã" : `Sao chép mã ${code}`) : "Chưa có mã"}
+                    title={lastRequestedEmail || undefined}
+                    className={cn(
+                      "group flex w-full flex-col items-center justify-center gap-3.5 rounded-xl border px-2.5 py-5 transition-colors disabled:cursor-default sm:flex-1",
+                      copied
+                        ? "border-[#4f6b3a]/50 bg-[#eef0dc]/55"
+                        : phase === "empty"
+                        ? "border-dashed border-[rgba(122,90,58,0.32)] bg-[#fbf3e2]/25"
+                        : "border-[rgba(122,90,58,0.35)] bg-[#fbf3e2]/45",
+                      phase === "live" && "hover:border-[#7e3b2d]/55 active:scale-[0.99]",
+                    )}
+                  >
+                    <span aria-hidden="true" className="flex items-center gap-1.5">
+                      {Array.from({ length: 6 }, (_, index) => {
+                        const hasDigit = phase === "live" || phase === "expired";
+                        return (
+                          <Fragment key={index}>
+                            {index === 3 && <span className="h-0.5 w-2 rounded-full bg-[rgba(122,90,58,0.3)]" />}
+                            <span
+                              key={hasDigit ? `${code}-${index}` : `${phase}-${index}`}
+                              className={cn(
+                                "flex h-12 w-[34px] items-center justify-center rounded-lg border font-mono text-[26px] font-bold leading-none sm:h-14 sm:w-9 sm:text-[28px]",
+                                hasDigit ? otpStyles.cell : otpStyles.cellEmpty,
+                                phase === "live" && otpStyles.reveal,
+                                (phase === "loading" || phase === "switching") && otpStyles.pulse,
+                                phase === "live"
+                                  ? copied ? "border-[#4f6b3a]/45 text-[#3d5530]" : "border-[rgba(122,90,58,0.38)] text-[#3a2817]"
+                                  : phase === "expired"
+                                  ? "border-[rgba(122,90,58,0.25)] text-[#3a2817]/25"
+                                  : "border-[rgba(122,90,58,0.2)] text-transparent",
+                              )}
+                              style={phase === "live" ? { animationDelay: `${index * 45}ms` } : undefined}
+                            >
+                              {hasDigit ? code?.[index] ?? "" : "·"}
+                            </span>
+                          </Fragment>
+                        );
+                      })}
+                    </span>
+                    <span className={cn(
+                      "flex h-6 items-center justify-center gap-2 text-xs font-semibold",
+                      copied ? "text-[#4f6b3a]" : phase === "expired" ? "text-[#a3392a]/80" : phase === "empty" ? "font-normal text-[#8a6a45]" : "text-[#7e3b2d]",
+                    )}>
+                      {phase === "live" && (
+                        <span className="relative flex h-6 w-6 items-center justify-center">
+                          <svg viewBox="0 0 24 24" className="absolute inset-0 -rotate-90" aria-hidden="true">
+                            <circle cx="12" cy="12" r="10" fill="none" strokeWidth="2" className="stroke-[rgba(122,90,58,0.18)]" />
+                            <circle
+                              cx="12" cy="12" r="10" fill="none" strokeWidth="2" strokeLinecap="round"
+                              strokeDasharray={RING_LENGTH}
+                              strokeDashoffset={RING_LENGTH * (1 - progress)}
+                              className={cn(
+                                "transition-[stroke-dashoffset] duration-500 ease-linear",
+                                secondsRemaining > 10 ? "stroke-[#5d7a45]" : secondsRemaining > 5 ? "stroke-[#b0802a]" : "stroke-[#a3392a]",
+                              )}
+                            />
+                          </svg>
+                          <span className="relative font-mono text-[10px] font-bold text-[#5a4128]">{secondsRemaining}</span>
+                        </span>
+                      )}
+                      {(phase === "loading" || phase === "switching") && <RefreshCw className="h-3.5 w-3.5 animate-spin" />}
+                      {phase === "live" && !copied && <Copy className="h-3.5 w-3.5" />}
+                      {copied && <Check className="h-3.5 w-3.5" />}
+                      <span>
+                        {copied ? "Đã chép"
+                          : phase === "live" ? "Chạm để chép"
+                          : phase === "loading" ? "Đang lấy mã…"
+                          : phase === "switching" ? "Đang đổi mã…"
+                          : phase === "expired" ? "Mã đã hết hạn"
+                          : "Mã hiện ở đây"}
+                      </span>
+                    </span>
+                  </button>
+
+                  {error && (
+                    <p role="alert" className="flex items-start gap-1.5 text-xs font-medium leading-snug text-[#a3392a]">
+                      <AlertCircle className="mt-px h-3.5 w-3.5 shrink-0" />
+                      <span>{error}</span>
+                    </p>
+                  )}
                   <button
                     type="button"
                     onClick={() => fetchOtp()}
                     disabled={loading || !email.trim() || !canUseAccount || cooldownRemaining > 0}
-                    className="flex h-11 sm:h-12 w-full items-center justify-center gap-2 rounded-xl sm:rounded-2xl text-xs sm:text-sm font-bold tracking-wide transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
-                    style={{
-                      color: "#181208",
-                      background: "linear-gradient(135deg, #e7c688 0%, #d4a75c 100%)",
-                      boxShadow: "0 2px 8px rgba(0, 0, 0, 0.3)",
-                      border: "1px solid rgba(215, 175, 100, 0.35)",
-                    }}
+                    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-bold tracking-wide transition-all hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                    style={BRICK_BUTTON}
                   >
                     {cooldownRemaining > 0 ? (
                       <>
-                        <Clock className="h-4 w-4 text-[#181208]" />
-                        <span>Đợi ({cooldownRemaining}s)</span>
+                        <Clock className="h-4 w-4" />
+                        <span>Đợi {cooldownRemaining}s</span>
                       </>
                     ) : loading ? (
                       <>
-                        <RefreshCw className="h-4 w-4 animate-spin text-[#181208]" />
-                        <span>Đang lấy...</span>
+                        <RefreshCw className="h-4 w-4 animate-spin" />
+                        <span>Đang lấy…</span>
                       </>
                     ) : (
-                      <span>Lấy mã</span>
+                      <span>{code ? "Lấy mã mới" : "Lấy mã"}</span>
                     )}
                   </button>
                 </div>
               </div>
-
-              {/* Center Divider for Mobile (Stacked) */}
-              <div className="sm:hidden flex items-center justify-center my-1 relative px-8 pointer-events-none">
-                <div className="flex-1 h-[1px] bg-gradient-to-r from-transparent via-[rgba(215,175,100,0.3)] to-[rgba(215,175,100,0.3)]" />
-                <div className="mx-2 flex items-center justify-center">
-                  <svg
-                    width="26"
-                    height="16"
-                    viewBox="0 0 26 16"
-                    fill="none"
-                    xmlns="http://www.w3.org/2000/svg"
-                    className="text-[#d4b075]"
-                  >
-                    <path d="M0 8L4 8M22 8L26 8" stroke="currentColor" strokeWidth="1" strokeOpacity="0.6" />
-                    <path d="M4 8L13 1L22 8L13 15Z" stroke="currentColor" strokeWidth="1.2" fill="#18130e" />
-                    <path d="M8 8L13 4L18 8L13 12Z" stroke="currentColor" strokeWidth="0.9" fill="none" strokeOpacity="0.7" />
-                    <circle cx="13" cy="8" r="1.2" fill="currentColor" />
-                  </svg>
-                </div>
-                <div className="flex-1 h-[1px] bg-gradient-to-l from-transparent via-[rgba(215,175,100,0.3)] to-[rgba(215,175,100,0.3)]" />
-              </div>
-
-              {/* Right Column: OTP Display Box & "Sao chép" Button */}
-              <div
-                className="flex flex-col justify-between p-5 sm:p-7 space-y-4 sm:space-y-6 rounded-b-2xl sm:rounded-b-none sm:rounded-r-3xl"
-                style={{ backgroundColor: "rgba(18, 14, 11, 0.45)" }}
-              >
-                <div className="space-y-3">
-                  {/* Account identifier (if available) */}
-                  {lastRequestedEmail ? (
-                    <div
-                      className="flex h-5 items-center justify-center truncate text-center font-mono text-[11px] sm:text-xs font-semibold text-[#d0ae72]/85"
-                      title={lastRequestedEmail}
-                    >
-                      {lastRequestedEmail}
-                    </div>
-                  ) : (
-                    <div className="h-5" />
-                  )}
-
-                  {/* Digits Display Panel */}
-                  <div
-                    className="rounded-xl sm:rounded-2xl border px-4 py-4 sm:py-5 text-center select-all shadow-inner"
-                    style={{
-                      backgroundColor: "rgba(14, 11, 9, 0.96)",
-                      borderColor: "rgba(215, 175, 100, 0.22)",
-                    }}
-                  >
-                    {code && canUseAccount ? (
-                      <>
-                        {/* 6-Digit Display */}
-                        <div className="flex items-center justify-center gap-1.5 sm:gap-2.5 font-mono">
-                          <span
-                            className={cn(
-                              "text-2xl sm:text-3xl font-bold tracking-wider transition-colors duration-300",
-                              secondsRemaining > 0 ? "text-[#fce9c4]" : "text-[#e58778]",
-                            )}
-                            style={{
-                              textShadow: secondsRemaining > 0
-                                ? "0 0 8px rgba(215, 175, 100, 0.25)"
-                                : "none",
-                            }}
-                          >
-                            {code.slice(0, 3)}
-                          </span>
-                          <span className="text-xl sm:text-2xl font-bold text-[#d4b075]">·</span>
-                          <span
-                            className={cn(
-                              "text-2xl sm:text-3xl font-bold tracking-wider transition-colors duration-300",
-                              secondsRemaining > 0 ? "text-[#fce9c4]" : "text-[#e58778]",
-                            )}
-                            style={{
-                              textShadow: secondsRemaining > 0
-                                ? "0 0 8px rgba(215, 175, 100, 0.25)"
-                                : "none",
-                            }}
-                          >
-                            {code.slice(3, 6)}
-                          </span>
-                        </div>
-
-                        {/* Mini Countdown Progress Bar */}
-                        <div className="mt-2.5 sm:mt-3 px-1 space-y-1">
-                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[rgba(215,175,100,0.18)]">
-                            <div
-                              className={cn(
-                                "h-full rounded-full transition-all duration-1000 ease-linear",
-                                secondsRemaining > 10
-                                  ? "bg-gradient-to-r from-[#536952] to-[#7a9c78]"
-                                  : secondsRemaining > 5
-                                  ? "bg-gradient-to-r from-[#b8955b] to-[#e7c890]"
-                                  : "bg-gradient-to-r from-[#875039] to-[#c45b4c]",
-                              )}
-                              style={{ width: `${progressPercent}%` }}
-                            />
-                          </div>
-                          <div
-                            className={cn(
-                              "flex items-center justify-center gap-1 font-mono text-[11px] sm:text-xs",
-                              secondsRemaining > 0 ? "text-[#d4bd98]" : "text-[#e58778] font-bold",
-                            )}
-                          >
-                            <Clock className="h-3 w-3 text-[#d4b075]" />
-                            <span>{secondsRemaining > 0 ? `${secondsRemaining}s` : "Hết hạn"}</span>
-                          </div>
-                        </div>
-                      </>
-                    ) : (
-                      /* Initial Placeholder matching reference image: · · · · · · and Chờ lấy mã */
-                      <div className="py-2.5 sm:py-3.5 space-y-2">
-                        <div className="flex items-center justify-center gap-2 sm:gap-2.5 text-[#d0ae72]/50">
-                          <span className="h-1.5 w-1.5 rounded-full bg-[#d0ae72]/50" />
-                          <span className="h-1.5 w-1.5 rounded-full bg-[#d0ae72]/50" />
-                          <span className="h-1.5 w-1.5 rounded-full bg-[#d0ae72]/50" />
-                          <span className="h-1.5 w-1.5 rounded-full bg-[#d0ae72]/50" />
-                          <span className="h-1.5 w-1.5 rounded-full bg-[#d0ae72]/50" />
-                          <span className="h-1.5 w-1.5 rounded-full bg-[#d0ae72]/50" />
-                        </div>
-                        <div className="font-mono text-xs sm:text-sm text-[#9c8973] font-medium tracking-wide">
-                          Chờ lấy mã
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Action Button: "Sao chép" (Matches Height & Radius of "Lấy mã") */}
-                <div className="pt-2 sm:pt-4 mt-auto">
-                  <button
-                    type="button"
-                    onClick={copyCode}
-                    disabled={!code || !canUseAccount || secondsRemaining <= 0}
-                    className={cn(
-                      "flex h-11 sm:h-12 w-full items-center justify-center gap-2 rounded-xl sm:rounded-2xl text-xs sm:text-sm font-semibold transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40",
-                      !code
-                        ? "border border-[rgba(215,175,100,0.25)] bg-[#1b1510]/80 text-[#8f7d6a]"
-                        : copied
-                        ? "border border-[rgba(100,119,91,0.8)] bg-[#536952] text-[#f7eedf] shadow-sm"
-                        : "border border-[rgba(215,175,100,0.35)] bg-[#251d16] hover:bg-[#2e241c] hover:border-[#d4b075] text-[#d4b075] shadow-sm",
-                    )}
-                  >
-                    {copied ? (
-                      <>
-                        <Check className="h-4 w-4 text-white" />
-                        <span>Đã chép</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-4 w-4 text-[#d4b075]" />
-                        <span>Sao chép</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-            </div>
+            )}
           </div>
         </div>
 
         {/* Footer Support Pill: Zalo 0368878419 */}
-        <footer id="support" className="mt-6 sm:mt-7 text-center">
+        {grants.length > 0 && <footer id="support" className="mt-6 sm:mt-7 text-center">
           <a
             href="https://zalo.me/0368878419"
             target="_blank"
@@ -727,7 +706,7 @@ export default function PublicOtpLookupPage({
               0368878419
             </strong>
           </a>
-        </footer>
+        </footer>}
       </div>
     </div>
   );

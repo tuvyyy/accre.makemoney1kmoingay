@@ -31,8 +31,8 @@ const SECTION_MENU: { elementId: string; nav: NavigationSection }[] = [
 ];
 
 function StoreSectionLinks({ activeSection, litSection, onClick, onHover }: {
-  activeSection: NavigationSection;
-  litSection?: NavigationSection;
+  activeSection: NavigationSection | null;
+  litSection?: NavigationSection | null;
   onClick?: () => void;
   onHover?: (section: NavigationSection | null) => void;
 }) {
@@ -54,13 +54,16 @@ function StoreSectionLinks({ activeSection, litSection, onClick, onHover }: {
   ));
 }
 
-export function VintageHeader({ customer }: { customer: HeaderCustomer | null }) {
+// currentPage "otp": the page is outside the store sections, so no section is current.
+export function VintageHeader({ customer, currentPage }: { customer: HeaderCustomer | null; currentPage?: "otp" }) {
   const menuRef = useRef<HTMLDialogElement>(null);
   const navRef = useRef<HTMLElement>(null);
-  const [activeSection, setActiveSection] = useState<NavigationSection>("products");
+  const [scrolledSection, setActiveSection] = useState<NavigationSection>("products");
+  const activeSection = currentPage ? null : scrolledSection;
   const [hoveredSection, setHoveredSection] = useState<NavigationSection | null>(null);
   const [scrolled, setScrolled] = useState(false);
   const litSection = hoveredSection ?? activeSection;
+  const otpCurrent = currentPage === "otp" ? "page" as const : undefined;
   const customerLabel = customer?.name?.trim() || "Tài khoản";
   const closeMenu = () => menuRef.current?.close();
 
@@ -122,8 +125,11 @@ export function VintageHeader({ customer }: { customer: HeaderCustomer | null })
     const nav = navRef.current;
     if (!nav) return;
     const place = () => {
-      const link = nav.querySelector<HTMLElement>(`[data-nav-id="${litSection}"]`);
-      if (!link) return;
+      const link = litSection ? nav.querySelector<HTMLElement>(`[data-nav-id="${litSection}"]`) : null;
+      if (!link) {
+        delete nav.dataset.ready;
+        return;
+      }
       nav.style.setProperty("--ind-x", `${link.offsetLeft}px`);
       nav.style.setProperty("--ind-w", `${link.offsetWidth}px`);
       nav.dataset.ready = "true";
@@ -155,7 +161,7 @@ export function VintageHeader({ customer }: { customer: HeaderCustomer | null })
       </nav>
 
       <div className={styles.actions}>
-        {customer?.hasOtpAccess && <Link href="/otp" className={styles.otp} aria-label="Lấy OTP">
+        {customer?.hasOtpAccess && <Link href="/otp" className={styles.otp} aria-label="Lấy OTP" aria-current={otpCurrent}>
           <KeyRound size={17} aria-hidden="true" /><span><span className={styles.desktopOnly}>Lấy </span>OTP</span>
           <ArrowUpRight size={14} aria-hidden="true" className={styles.desktopOnly} />
         </Link>}
@@ -182,7 +188,7 @@ export function VintageHeader({ customer }: { customer: HeaderCustomer | null })
         </div>
         <nav aria-label="Điều hướng di động">
           <StoreSectionLinks activeSection={activeSection} onClick={closeMenu} />
-          {customer?.hasOtpAccess && <Link href="/otp" onClick={closeMenu}><KeyRound size={19} aria-hidden="true" />Lấy OTP</Link>}
+          {customer?.hasOtpAccess && <Link href="/otp" onClick={closeMenu} aria-current={otpCurrent}><KeyRound size={19} aria-hidden="true" />Lấy OTP</Link>}
           <Link href={customer ? "/account" : "/login"} onClick={closeMenu}><UserRound size={19} aria-hidden="true" /><span>{customer ? customerLabel : "Đăng nhập"}</span></Link>
           {customer && <CustomerLogoutButton className={styles.menuLogout} />}
         </nav>

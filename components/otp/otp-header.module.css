@@ -1,0 +1,42 @@
+/* Storefront menu on the OTP page, placed inside the vintage frame like the shop's
+   .frameWindow/.headerSlot (see styles/vintage-tokens.css .vintage-root). */
+.page {
+  --menu-top: 22px;
+  --menu-side: 30px;
+  --customer-header-height: 76px;
+  padding-top: calc(var(--menu-top) + var(--customer-header-height) + 16px) !important;
+}
+
+.slot {
+  position: fixed;
+  z-index: 30;
+  top: var(--menu-top);
+  right: var(--menu-side);
+  left: var(--menu-side);
+  height: var(--customer-header-height);
+  min-width: 0;
+  pointer-events: none;
+}
+
+@media (min-width: 768px) and (max-width: 1279px) {
+  .page {
+    --menu-top: 17px;
+    --menu-side: 22px;
+    --customer-header-height: 68px;
+  }
+}
+
+@media (max-width: 767px) {
+  .page {
+    --menu-top: 12px;
+    --menu-side: 13px;
+    --customer-header-height: 60px;
+  }
+}
+
+@media (max-width: 400px) {
+  .page {
+    --menu-top: 9px;
+    --menu-side: 8px;
+  }
+}
