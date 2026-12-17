@@ -6,6 +6,7 @@ const distDir = isVercel ? undefined : (process.env.NEXT_DIST_DIR?.trim() || und
 // Both endpoints spawn Node outside the Next.js bundle.
 const providerSyncFiles = [
   "./scripts/sync-sunnycapcut.mjs", "./scripts/sync-canboso.mjs",
+  "./scripts/sync-nastele.mjs", "./scripts/nastele-catalog.mjs",
   "./scripts/sync-roboticvn.mjs", "./scripts/roboticvn-catalog.mjs",
   "./scripts/postgres-data-client.mjs", "./scripts/pricing.mjs",
   "./node_modules/postgres/**/*",

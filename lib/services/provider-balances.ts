@@ -4,6 +4,7 @@ import { isProviderDisconnected } from "@/lib/product-providers/disconnected";
 import { env } from "@/lib/env";
 import { parseProviderBalancePayload } from "@/lib/services/provider-balance-parser";
 import { createRoboticvnClient, roboticvnBalance } from "@/lib/product-providers/roboticvn-client";
+import { nasteleBalance } from "@/lib/product-providers/nastele-provider";
 
 export type ProviderBalanceStatus = "OK" | "ERROR" | "SKIPPED";
 
@@ -225,7 +226,8 @@ function maskedBuyerV2BalanceEndpoint(baseUrl: string) {
 }
 
 async function fetchProviderBalances(): Promise<ProviderBalance[]> {
-  const codes = ["CANBOSO", ...(env.sunnycapcutApiKey ? ["SUNNYCAPCUT"] : []), ...(env.roboticvnApiKey ? ["ROBOTICVN"] : [])];
+  const codes = ["CANBOSO", ...(env.sunnycapcutApiKey ? ["SUNNYCAPCUT"] : []),
+    ...(env.roboticvnApiKey ? ["ROBOTICVN"] : []), ...(env.nasteleApiKey ? ["NASTELE"] : [])];
   const balances = await Promise.all(codes.map(fetchSingleProviderBalance));
   const balanceStatuses = balances.flatMap((balance) => {
     if (balance.status !== "OK") return [];
@@ -257,6 +259,16 @@ async function fetchProviderBalances(): Promise<ProviderBalance[]> {
 
 async function fetchSingleProviderBalance(code: string): Promise<ProviderBalance> {
   switch (code) {
+    case "NASTELE": {
+      const source = { code, name: "Nastele", endpoint: "https://nastele.online/api/partner/balance" };
+      if (!env.nasteleApiKey) return { ...source, status: "SKIPPED", message: "Thiếu NASTELE_API_KEY" };
+      try {
+        const amount = await nasteleBalance();
+        return { ...source, status: "OK", amount, vndAmount: amount, currency: "VND", message: "Đã lấy số dư ví Nastele" };
+      } catch {
+        return { ...source, status: "ERROR", message: "Không lấy được số dư Nastele. Kiểm tra kết nối hoặc API key." };
+      }
+    }
     case "ROBOTICVN": {
       const source = { code, name: "RoboticVN", endpoint: "https://api.roboticvn.com/api/v2/wallet/balance" };
       if (!env.roboticvnApiKey) return { ...source, status: "SKIPPED", message: "Thiếu ROBOTICVN_API_KEY" };

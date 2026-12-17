@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { database } from "@/lib/database";
 import { env } from "@/lib/env";
+import { ensureConfiguredNastele } from "@/lib/product-providers/configured-nastele";
 import { writeAuditLog } from "@/lib/security/audit";
 
 const SYNC_TIMEOUT_MS = 25_000;
@@ -12,12 +13,14 @@ export const PROVIDER_SYNC_SCRIPTS: Record<string, string> = {
   CANBOSO: "sync-canboso.mjs",
   SUNNYCAPCUT: "sync-sunnycapcut.mjs",
   ROBOTICVN: "sync-roboticvn.mjs",
+  NASTELE: "sync-nastele.mjs",
 };
 
 export function isProviderSyncConfigured(providerCode: string) {
   const code = providerCode.trim().toUpperCase();
   if (code === "CANBOSO") return Boolean(env.canbosoApiKey);
   if (code === "SUNNYCAPCUT") return Boolean(env.sunnycapcutApiKey);
+  if (code === "NASTELE") return Boolean(env.nasteleApiKey);
   if (code === "ROBOTICVN") return Boolean(env.roboticvnApiKey);
   return false;
 }
@@ -106,6 +109,7 @@ export async function claimProviderSyncLock(providerId: string, providerCode: st
 // Check freshness and claim all eligible rows in a single statement. A second
 // scheduler or an admin click must see the same RUNNING lock, even on retries.
 export async function claimDueProviderSyncs(codes: string[], force: boolean) {
+  if (codes.includes("NASTELE")) await ensureConfiguredNastele();
   return database()<{ id: string; code: string }[]>`
     update private.providers
     set last_sync_status = 'RUNNING', last_synced_at = now(),

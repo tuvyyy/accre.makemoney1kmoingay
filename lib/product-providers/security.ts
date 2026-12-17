@@ -3,6 +3,7 @@ import "server-only";
 const PROVIDER_HOSTS: Record<string, ReadonlySet<string>> = {
   CANBOSO: new Set(["canboso.com"]),
   SUNNYCAPCUT: new Set(["canboso.com"]),
+  NASTELE: new Set(["nastele.online"]),
   ROBOTICVN: new Set(["api.roboticvn.com"]),
 };
 

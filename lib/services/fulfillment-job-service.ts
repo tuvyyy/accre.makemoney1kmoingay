@@ -24,7 +24,7 @@ function providerCheckpoint(job: FulfillmentJob) {
 }
 
 function hasPendingProviderSession(job: FulfillmentJob, order: JobOrder) {
-  return order.provider_code === "ROBOTICVN"
+  return (order.provider_code === "ROBOTICVN" || order.provider_code === "NASTELE")
     && providerCheckpoint(job)?.provider === order.provider_code;
 }
 
@@ -336,7 +336,7 @@ async function continuePendingProviderSession(
   );
   const encrypted = encryptDeliveryData(result.pending.progressData);
   const firstProgress = !providerCheckpoint(job);
-  const pendingNote = "RoboticVN đã nhận đơn, đang chờ giao tài khoản";
+  const pendingNote = `${order.provider_code === "NASTELE" ? "Nastele" : "RoboticVN"} đã nhận đơn, đang chờ giao tài khoản`;
   const pendingEvent = "PROVIDER_ORDER_ACCEPTED";
   const metadata = {
     ...(job.metadata ?? {}),
@@ -483,6 +483,9 @@ export async function processFulfillmentJob(jobId?: string, actor = "WORKER") {
     unknownContext.providerOrderId = result.providerOrderId ?? null;
     unknownContext.providerReportedSuccess = result.success;
     unknownContext.responseReceived = true;
+    if (result.errorCode === "NASTELE_RECONCILE") {
+      return finishUnknown(job, order, new Error(result.errorMessage), unknownContext);
+    }
     const remainingBalance = readRemainingProviderBalance(result.rawResponse);
     const quantity = order.quantity ?? 1;
     const actualProviderCost = readActualProviderCost(result.rawResponse, quantity);

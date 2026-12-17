@@ -15,6 +15,7 @@ export const env = {
   canbosoApiBaseUrl: process.env.CANBOSO_API_BASE_URL ?? "https://canboso.com",
   sunnycapcutApiKey: process.env.SUNNYCAPCUT_API_KEY ?? "",
   sunnycapcutApiBaseUrl: process.env.SUNNYCAPCUT_API_BASE_URL ?? "https://canboso.com",
+  nasteleApiKey: process.env.NASTELE_API_KEY?.trim() ?? "",
   roboticvnApiKey: process.env.ROBOTICVN_API_KEY ?? "",
   roboticvnApiBaseUrl: process.env.ROBOTICVN_API_BASE_URL ?? "https://api.roboticvn.com",
   providerFulfillmentEnabled: process.env.PROVIDER_FULFILLMENT_ENABLED === "true",

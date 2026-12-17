@@ -3,9 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   sql: vi.fn(), audit: vi.fn(), after: vi.fn(), run: vi.fn(),
-  env: { cronSecret: "test-only-provider-sync-secret", canbosoApiKey: "a", sunnycapcutApiKey: "b", roboticvnApiKey: "c" },
+  env: { cronSecret: "test-only-provider-sync-secret", canbosoApiKey: "a", sunnycapcutApiKey: "b", roboticvnApiKey: "c", nasteleApiKey: "" },
 }));
 vi.mock("next/server", async original => ({ ...await original<object>(), after: mocks.after }));
+vi.mock("@/lib/product-providers/configured-nastele", () => ({ ensureConfiguredNastele: vi.fn() }));
 vi.mock("@/lib/env", () => ({ env: mocks.env }));
 vi.mock("@/lib/database", () => ({ database: () => mocks.sql }));
 vi.mock("@/lib/auth/session", () => ({ getAdminSession: vi.fn(), requireCsrf: vi.fn() }));
@@ -30,6 +31,7 @@ describe("automatic product and stock sync", () => {
     vi.resetAllMocks();
     mocks.sql.mockResolvedValue([]);
     mocks.env.sunnycapcutApiKey = "b";
+    mocks.env.nasteleApiKey = "";
     vi.spyOn(console, "info").mockImplementation(() => undefined);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
   });
@@ -54,7 +56,8 @@ describe("automatic product and stock sync", () => {
   });
 
   it("starts every claimed supplier once, independently of another job failing", async () => {
-    const codes = ["CANBOSO", "SUNNYCAPCUT", "ROBOTICVN"];
+    mocks.env.nasteleApiKey = "d";
+    const codes = ["CANBOSO", "SUNNYCAPCUT", "ROBOTICVN", "NASTELE"];
     mocks.sql.mockResolvedValueOnce(codes.map(code => ({ code, id: code + "-id" })));
     mocks.run.mockRejectedValueOnce(new Error("fixture")).mockResolvedValue({ ok: true, productsSynced: 5 });
     const response = await POST(signed());
@@ -63,7 +66,7 @@ describe("automatic product and stock sync", () => {
     expect(mocks.sql.mock.calls[0].slice(1)).toEqual([codes, false]);
     expect(mocks.run).not.toHaveBeenCalled();
     await mocks.after.mock.calls[0][0]();
-    expect(mocks.audit).toHaveBeenCalledTimes(3);
+    expect(mocks.audit).toHaveBeenCalledTimes(4);
     expect(mocks.run.mock.calls.map(([job]) => job.scriptName)).toEqual(codes.map(code => `sync-${code.toLowerCase()}.mjs`));
   });
 
