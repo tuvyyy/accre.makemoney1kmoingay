@@ -72,7 +72,7 @@ export function SupportCreateForm({
       <label className="block">
         <span className="mb-2 block font-semibold">Bạn đang gặp vấn đề gì?</span>
         <select
-          className="h-12 w-full rounded-md border border-white/15 bg-[#121a2a] px-3 text-white"
+          className="h-12 w-full rounded-md border border-[#a98755]/40 bg-[#1a140f] px-3 text-white"
           onChange={(event) => setIssueType(event.target.value as SupportCaseIssueType)}
           value={issueType}
         >
@@ -82,7 +82,7 @@ export function SupportCreateForm({
       <label className="block">
         <span className="mb-2 block font-semibold">Mô tả vấn đề</span>
         <textarea
-          className="min-h-40 w-full rounded-md border border-white/15 bg-[#121a2a] px-3 py-3 text-white outline-none focus:border-[#ff5c39]"
+          className="min-h-40 w-full rounded-md border border-[#a98755]/40 bg-[#1a140f] px-3 py-3 text-white outline-none focus:border-[#d0b17e]"
           maxLength={3000}
           minLength={10}
           onChange={(event) => setDescription(event.target.value)}
@@ -96,7 +96,7 @@ export function SupportCreateForm({
         Không gửi mật khẩu, mã OTP hoặc thông tin bí mật trong nội dung hỗ trợ.
       </p>
       {error ? <p className="rounded-md bg-red-500/10 px-3 py-2 text-sm text-red-300">{error}</p> : null}
-      <button className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-md bg-[#ff5c39] px-5 font-bold text-white disabled:opacity-50" disabled={busy} type="submit">
+      <button className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#d8bf97] px-5 font-bold text-[#322419] hover:bg-[#ead1ab] disabled:opacity-50" disabled={busy} type="submit">
         {busy ? <LoaderCircle className="animate-spin" size={18} /> : <Send size={18} />}
         {busy ? "Đang gửi..." : "Gửi yêu cầu"}
       </button>

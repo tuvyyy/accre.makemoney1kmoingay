@@ -1,0 +1,22 @@
+/* Order support pages inside the storefront shell: back link, a form sheet and the sent-requests list. */
+.page { width: min(1024px, calc(100% - 2 * var(--customer-gutter))); margin-inline: auto; padding: 22px 0 40px; color: #edddc3; }
+.narrow { width: min(680px, calc(100% - 2 * var(--customer-gutter))); }
+.wide { width: min(1152px, calc(100% - 2 * var(--customer-gutter))); }
+.back { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; color: #b3a389; font-size: 14px; }
+.back:hover { color: #f1dfbf; }
+.grid { display: grid; gap: 20px; margin-top: 14px; }
+@media (min-width: 1024px) { .grid { grid-template-columns: minmax(0, 1fr) 21rem; align-items: start; } }
+.sheet, .aside { border: 1px solid #a9875540; border-radius: 12px; background: linear-gradient(120deg, #2a2118b3, #1c1712cc); }
+.sheet { padding: clamp(20px, 3vw, 28px); }
+.aside { padding: 20px; }
+.title { margin: 0; font: 500 clamp(24px, 3vw, 30px)/1.25 var(--font-vintage-heading), Georgia, serif; color: #f3e2c2; }
+.lead { margin: 6px 0 22px; color: #b3a389; font-size: 14px; }
+.asideTitle { margin: 0 0 12px; font: 500 18px/1.3 var(--font-vintage-heading), Georgia, serif; color: #f3e2c2; }
+.cases { display: grid; gap: 10px; }
+.case { display: block; padding: 12px; border: 1px solid #a9875533; border-radius: 8px; transition: border-color .2s, background .2s; }
+.case:hover { border-color: #c9a67066; background: #c9a67012; }
+.caseCode { margin: 0; font: 12px/1.5 var(--font-vintage-mono), monospace; color: #b3a389; }
+.caseIssue { margin: 2px 0 0; font-weight: 600; font-size: 14px; }
+.caseMeta { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 12px; color: #9d8f78; }
+.caseMeta span:first-child { color: #e7d2a8; }
+.empty { margin: 0; color: #9d8f78; font-size: 14px; }

@@ -28,6 +28,18 @@
 }
 .viewport > * { flex-shrink: 0; }
 
+/* Inside the storefront shell (top menu): the shell scrolls, the sheets sit under the menu. */
+.viewport.inShell {
+  position: relative;
+  inset: auto;
+  width: calc(100% - 2 * var(--customer-gutter));
+  min-height: calc(100dvh - 2 * var(--window-top, 22px) - var(--customer-header-height) - 48px);
+  margin-inline: auto;
+  padding-top: 10px;
+  overflow: visible;
+  color: var(--ink-light);
+}
+
 .layout {
   display: grid;
   width: var(--sheet-width);
@@ -755,7 +767,7 @@
 }
 
 @media (max-width: 600px) {
-  .viewport { inset: 24px clamp(16px, 5vw, 22px); }
+  .viewport:not(.inShell) { inset: 24px clamp(16px, 5vw, 22px); }
   .paper,
   .receipt { --pad: 18px; padding: 22px 18px; }
   .title { font-size: clamp(1.85rem, 9vw, 2.35rem); }
@@ -778,7 +790,8 @@
 /* Laptops/PCs: keep the whole checkout above the frame; each sheet scrolls
    on its own only if it must. */
 @media (min-width: 1024px) {
-  .viewport { overflow: hidden; }
+  .viewport:not(.inShell) { overflow: hidden; }
+  .inShell .layout { max-height: min(660px, calc(100dvh - var(--customer-header-height) - 150px)); }
   .layout {
     flex: 0 1 auto;
     min-height: 0;
@@ -822,7 +835,8 @@
 }
 
 @media (min-width: 1024px) and (max-height: 760px) {
-  .viewport { inset-block: 22px; gap: 10px; }
+  .viewport:not(.inShell) { inset-block: 22px; }
+  .viewport { gap: 10px; }
   .paper, .receipt { --pad: 18px; }
   .flourish { margin-top: 8px; }
   .input { height: 40px; }

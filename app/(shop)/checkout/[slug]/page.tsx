@@ -6,7 +6,7 @@ import { supportZaloHref } from "@/components/shop/ShopContactFooter";
 import { getCustomerSession } from "@/lib/auth/session";
 import { getPaymentSettings, getProductBySlug, getSettings } from "@/lib/db";
 import styles from "@/components/shop/checkout.module.css";
-import { VintageFrame } from "@/components/vintage/VintageFrame";
+import { StorefrontShell } from "@/components/vintage/StorefrontShell";
 
 export default async function CheckoutPage({
   params,
@@ -34,9 +34,8 @@ export default async function CheckoutPage({
         : undefined;
 
   return (
-    <div className={styles.page}>
-      <VintageFrame />
-      <div className={styles.viewport}>
+    <StorefrontShell section="products">
+      <div className={`${styles.viewport} ${styles.inShell}`}>
       <MaintenanceBanner settings={settings} />
       <CheckoutView
         customer={customer ? { name: customer.name, email: customer.email } : null}
@@ -45,6 +44,6 @@ export default async function CheckoutPage({
       />
       <CheckoutHelpLine zaloHref={supportZaloHref(support)} />
       </div>
-    </div>
+    </StorefrontShell>
   );
 }

@@ -76,8 +76,7 @@ export function VintageHeader({ customer, currentPage, initialSection = "product
     const scroller = document.getElementById("customer-content-scroller");
     if (!scroller) return;
     const path = window.location.pathname.replace(/\/+$/, "") || "/";
-    const fallback: NavigationSection =
-      path === "/" ? "home" : path === "/order" ? "lookup" : path === "/ho-tro" ? "support" : "products";
+    const fallback: NavigationSection = path === "/" ? "home" : initialSection;
 
     const sections = SECTION_MENU.flatMap(({ elementId, nav }, order) => {
       const element = document.getElementById(elementId);
@@ -125,7 +124,7 @@ export function VintageHeader({ customer, currentPage, initialSection = "product
       window.removeEventListener("hashchange", scheduleUpdate);
       if (frame) window.cancelAnimationFrame(frame);
     };
-  }, []);
+  }, [initialSection]);
 
   // Slide the gold pill under whichever link is hovered, or the current section.
   useEffect(() => {

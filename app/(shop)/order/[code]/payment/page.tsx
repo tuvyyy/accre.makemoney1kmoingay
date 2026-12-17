@@ -10,7 +10,7 @@ import { PayOSCreatePaymentButton } from "@/components/shop/PayOSCreatePaymentBu
 import { PayOSPaymentWatcher } from "@/components/shop/PayOSPaymentWatcher";
 import { supportZaloHref } from "@/components/shop/ShopContactFooter";
 import styles from "@/components/shop/checkout.module.css";
-import { VintageFrame } from "@/components/vintage/VintageFrame";
+import { StorefrontShell } from "@/components/vintage/StorefrontShell";
 import { getOrderAuthorization } from "@/lib/auth/order-access";
 import { getPaymentSettings, getPublicOrderByCode } from "@/lib/db";
 import { formatCurrency, getOrderStatusLabel } from "@/lib/utils";
@@ -50,9 +50,8 @@ export default async function PaymentPage({
 
   if (!order) {
     return (
-      <div className={styles.page}>
-        <VintageFrame />
-        <div className={styles.viewport}>
+      <StorefrontShell section="lookup">
+        <div className={`${styles.viewport} ${styles.inShell}`}>
           <section className={`${styles.paper} ${styles.lonePaper}`}>
             <div className={styles.paperContent}>
               <div className={styles.statusBlock}>
@@ -65,7 +64,7 @@ export default async function PaymentPage({
           </section>
           <CheckoutHelpLine zaloHref={zaloHref} />
         </div>
-      </div>
+      </StorefrontShell>
     );
   }
 
@@ -84,9 +83,8 @@ export default async function PaymentPage({
   );
 
   return (
-    <div className={styles.page}>
-      <VintageFrame />
-      <div className={styles.viewport}>
+    <StorefrontShell section="lookup">
+      <div className={`${styles.viewport} ${styles.inShell}`}>
         <CheckoutFlowBar backHref="/" backLabel="Về trang chủ" />
         <section className={`${styles.layout} ${styles.layoutStepFirst}`}>
           <OrderSheet
@@ -209,6 +207,6 @@ export default async function PaymentPage({
         </section>
         <CheckoutHelpLine zaloHref={zaloHref} />
       </div>
-    </div>
+    </StorefrontShell>
   );
 }

@@ -68,8 +68,8 @@ export function SupportCaseInteraction({ endpoint, accessToken, canCancel, needs
       {needsReply ? (
         <form className="rounded-lg border border-amber-300/30 bg-amber-300/10 p-4" onSubmit={submit}>
           <h3 className="font-bold text-amber-100">Shop cần thêm thông tin</h3>
-          <textarea className="mt-3 min-h-28 w-full rounded-md border border-white/15 bg-[#121a2a] p-3 text-white" maxLength={3000} onChange={(event) => setMessage(event.target.value)} placeholder="Gửi thông tin bổ sung..." required value={message} />
-          <button className="mt-3 inline-flex h-11 items-center gap-2 rounded-md bg-[#ff5c39] px-4 font-bold" disabled={busy} type="submit">
+          <textarea className="mt-3 min-h-28 w-full rounded-md border border-[#a98755]/40 bg-[#1a140f] p-3 text-white" maxLength={3000} onChange={(event) => setMessage(event.target.value)} placeholder="Gửi thông tin bổ sung..." required value={message} />
+          <button className="mt-3 inline-flex h-11 items-center gap-2 rounded-full bg-[#d8bf97] px-4 font-bold text-[#322419] hover:bg-[#ead1ab]" disabled={busy} type="submit">
             {busy ? <LoaderCircle className="animate-spin" size={16} /> : <Send size={16} />}
             Gửi bổ sung
           </button>

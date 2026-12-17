@@ -36,7 +36,7 @@ export function PublicSupportCaseDetail({ supportCase, endpoint, orderHref, acce
           <ol className="mt-5 space-y-0">
             {supportCase.timeline.map((event, index) => (
               <li className="relative grid grid-cols-[1rem_minmax(0,1fr)] gap-3 pb-6 last:pb-0" key={`${event.created_at}-${index}`}>
-                <div className="relative"><span className="relative z-10 mt-1 block h-3 w-3 rounded-full bg-[#ff5c39]" />{index < supportCase.timeline.length - 1 ? <span className="absolute left-[5px] top-3 h-full w-px bg-white/15" /> : null}</div>
+                <div className="relative"><span className="relative z-10 mt-1 block h-3 w-3 rounded-full bg-[#d0b17e]" />{index < supportCase.timeline.length - 1 ? <span className="absolute left-[5px] top-3 h-full w-px bg-white/15" /> : null}</div>
                 <div><div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold">{eventLabels[event.event_type]}</p><time className="text-xs text-white/40">{formatSupportDate(event.created_at)}</time></div>{event.message ? <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-white/65">{event.message}</p> : null}</div>
               </li>
             ))}
