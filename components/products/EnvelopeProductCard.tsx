@@ -237,6 +237,7 @@ export function EnvelopeProductCard({
         <ProductPostage product={product} />
         {product.featured ? <div className={styles.featuredStamp}><Flame aria-hidden="true" />Bán chạy</div> : null}
         {unavailable ? <div className={styles.soldOutMark}>Hết hàng</div> : null}
+        {lowStock ? <div className={styles.lowStock}>{lowStock}</div> : null}
       </div>
 
       <div className={styles.info}>
@@ -249,10 +250,7 @@ export function EnvelopeProductCard({
               {product.warranty}
             </span>}
           </p>}
-          {(heading.variant || lowStock) && <p className={styles.variant}>
-            {heading.variant && <span>{heading.variant}</span>}
-            {lowStock && <span data-tone="low">{lowStock}</span>}
-          </p>}
+          {heading.variant && <p className={styles.variant}><span>{heading.variant}</span></p>}
         </div>
         <div className={styles.actionRail}>
           <strong className={styles.price}>{formatPrice(product.price)}</strong>
