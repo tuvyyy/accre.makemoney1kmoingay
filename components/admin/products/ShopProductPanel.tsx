@@ -12,7 +12,6 @@ import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { Input } from "@/components/ui/Input";
 import { moneyInputHint, parseMoneyInput } from "@/lib/money";
 import { cn, formatCurrency } from "@/lib/utils";
-import { policyLabel, shortTerm, type WarrantyTerms } from "@/lib/warranty";
 import { WarrantyEditor } from "./WarrantyEditor";
 import type { ProductInventoryStats } from "@/types/inventory";
 import type { CheckoutInputMode, FulfillmentType, Product } from "@/types/products";
@@ -31,8 +30,6 @@ export type ProductDraft = {
   showOnWeb: boolean;
   supportLevel: string;
   warrantyPolicy: string;
-  sourcePolicy: string;
-  terms: WarrantyTerms;
 };
 
 type Props = {
@@ -111,7 +108,7 @@ export function ShopProductPanel({ tab, draft, onChange, onManageInventory, prod
   }, [product, savedLocalInventory, tab]);
 
   if (tab === "CONTENT") return <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-    <SectionTitle hint="Khách sẽ thấy thời hạn và chính sách đã chọn cùng với mô tả này.">Mô tả trên shop</SectionTitle>
+    <SectionTitle>Mô tả trên shop</SectionTitle>
     <div className="mt-4"><ProductDescriptionEditor onChange={(description) => onChange((value) => ({ ...value, description }))} value={draft.description} /></div>
   </section>;
 
@@ -160,20 +157,14 @@ export function ShopProductPanel({ tab, draft, onChange, onManageInventory, prod
         </select>
       </label>
     </section>
-
-    <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600 lg:col-span-2">
-      <strong className="text-ink">Gói bán</strong> · {draft.terms.usage ? "Sử dụng " + shortTerm(draft.terms.usage) : "Chưa đặt thời hạn sử dụng"} · {policyLabel(draft.warrantyPolicy, draft.terms.usage) || "Chưa đặt bảo hành"}
-    </div>
   </div>;
 
-  return <div className="grid items-start gap-4 lg:grid-cols-[1.12fr_1fr]">
-    <WarrantyEditor draft={draft} onChange={onChange} product={linkedSource ? product : null}>
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+  return <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <SectionTitle hint="Quyết định hệ thống lấy hàng ở đâu sau khi khách thanh toán.">Giao hàng</SectionTitle>
+        <SectionTitle>Giao hàng & bảo hành</SectionTitle>
         {savedLocalInventory && draft.fulfillmentMode === "LOCAL_INVENTORY" && onManageInventory ? <button className="inline-flex h-9 items-center gap-2 rounded-md bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-700" onClick={onManageInventory} type="button"><PackageOpen size={15} />Quản lý kho</button> : null}
       </div>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+      <div className="mt-3 grid gap-3 lg:grid-cols-3">
         <label className="block">
           <span className="mb-1.5 block text-sm font-semibold text-ink">Cách giao hàng</span>
           <select className={selectClass} onChange={(event) => onChange((value) => ({ ...value, fulfillmentMode: event.target.value as FulfillmentType }))} value={draft.fulfillmentMode}>
@@ -189,6 +180,12 @@ export function ShopProductPanel({ tab, draft, onChange, onManageInventory, prod
             <option value="EMAIL">Email nhận sản phẩm</option>
           </select>
         </label>
+        <WarrantyEditor
+          className={selectClass}
+          original={product ? product.warranty_policy ?? "" : "Không bảo hành"}
+          value={draft.warrantyPolicy}
+          onChange={(warrantyPolicy) => onChange((value) => ({ ...value, warrantyPolicy }))}
+        />
       </div>
       <div className="mt-3 flex gap-2 rounded-md bg-white/75 px-3 py-2 text-xs leading-5 text-slate-600 ring-1 ring-inset ring-sky-100">
         {draft.checkoutInputMode === "EMAIL" ? <Mail className="mt-0.5 shrink-0 text-slate-400" size={15} /> : <PackageCheck className="mt-0.5 shrink-0 text-slate-400" size={15} />}
@@ -196,8 +193,5 @@ export function ShopProductPanel({ tab, draft, onChange, onManageInventory, prod
       </div>
       {draft.fulfillmentMode === "LOCAL_INVENTORY" && savedLocalInventory ? <p className="mt-3 text-xs font-medium text-slate-600">{inventoryStats ? <>Sẵn sàng <strong className="text-emerald-700">{inventoryStats.available}</strong> · Đã giao <strong>{inventoryStats.delivered}</strong> · Tạm khóa <strong>{inventoryStats.disabled}</strong> · Đang giữ <strong>{inventoryStats.reserved}</strong></> : "Đang tải số lượng kho…"}</p> : null}
       {draft.fulfillmentMode === "LOCAL_INVENTORY" && !savedLocalInventory ? <p className="mt-3 text-xs font-medium text-amber-700">Sau khi lưu, chọn “Quản lý kho” trong danh sách sản phẩm để nạp tài khoản.</p> : null}
-    </section>
-
-    </WarrantyEditor>
-  </div>;
+    </section>;
 }

@@ -1,8 +1,26 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { WarrantyEditor } from "@/components/admin/products/WarrantyEditor";
 import { AdminProductsWorkspace } from "@/components/admin/AdminProductsWorkspace";
 import type { Product } from "@/types/products";
 import type { Provider } from "@/types/providers";
+
+describe("product warranty picker", () => {
+  it("offers all requested durations in one field", () => {
+    const html = renderToStaticMarkup(<WarrantyEditor className="" original="" value="Không bảo hành" onChange={() => {}} />);
+    expect(html.match(/<select/g)).toHaveLength(1);
+    expect(html).toContain("Bảo hành bao lâu?");
+    for (const term of ["12 giờ", "24 giờ", "3 ngày", "7 ngày", "15 ngày", "1 tháng", "3 tháng", "6 tháng", "10 tháng", "1 năm"]) {
+      expect(html).toContain(">" + term + "</option>");
+    }
+    expect(html).not.toMatch(/<input|<textarea|<button/);
+  });
+
+  it.each(["Bảo hành full", "Bảo hành 17h", "Bảo hành login"])("retains %s when editing a legacy product", original => {
+    const html = renderToStaticMarkup(<WarrantyEditor className="" original={original} value={original} onChange={() => {}} />);
+    expect(html).toContain(`value="${original}" selected=""`);
+  });
+});
 
 const source: Provider = {
   id: "source", code: "DEMO", name: "Kho mẫu", type: "API", is_active: true,

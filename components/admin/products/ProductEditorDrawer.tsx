@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { csrfHeader } from "@/lib/client/csrf";
 import { parseMoneyInput } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { isWarrantyPolicy, validTerms } from "@/lib/warranty";
+import { isWarrantyPolicy } from "@/lib/warranty";
 import type { Product } from "@/types/products";
 import type { Provider } from "@/types/providers";
 import { productProviderCode } from "./product-helpers";
@@ -17,7 +17,7 @@ import { ProductInventoryManager } from "./ProductInventoryManager";
 const emptyDraft: ProductDraft = {
   compareAtPrice: "", description: "", isActive: true, name: "", sellPrice: "",
   showOnTelegram: false, showOnWeb: true, supportLevel: "STANDARD", warrantyPolicy: "Không bảo hành", fulfillmentMode: "LOCAL_INVENTORY",
-  checkoutInputMode: "NONE", terms: { usage: null, remedies: [], conditions: "" }, sourcePolicy: "",
+  checkoutInputMode: "NONE",
 };
 
 function draftFromProduct(product: Product): ProductDraft {
@@ -31,8 +31,6 @@ function draftFromProduct(product: Product): ProductDraft {
     showOnWeb: product.show_on_web !== false,
     supportLevel: product.support_level ?? "",
     warrantyPolicy: product.warranty_policy || "",
-    terms: product.warranty_terms ?? emptyDraft.terms,
-    sourcePolicy: product.source_warranty_policy || "",
     fulfillmentMode: product.fulfillment_mode ?? product.fulfillment_type ?? "API",
     checkoutInputMode: product.checkout_input_mode === "EMAIL" ? "EMAIL" : "NONE",
   };
@@ -108,13 +106,9 @@ export function ProductEditorDrawer({
     if (!draft.name.trim() || sellPrice == null) return notify("error", "Tên và giá sản phẩm chưa hợp lệ");
     if (compareAtPrice != null && compareAtPrice <= sellPrice) return notify("error", "Giá gốc phải lớn hơn giá bán");
     const changedPolicy = mode === "CREATE" || draft.warrantyPolicy !== initialDraft.warrantyPolicy;
-    const changedTerms = mode === "CREATE" || JSON.stringify(draft.terms) !== JSON.stringify(initialDraft.terms);
-    const changedSource = linkedSource && draft.sourcePolicy !== initialDraft.sourcePolicy;
-    if ((changedPolicy && !isWarrantyPolicy(draft.warrantyPolicy)) || !validTerms(draft.terms)
-      || (changedSource && draft.sourcePolicy && !isWarrantyPolicy(draft.sourcePolicy))
-      || (draft.warrantyPolicy === "Bảo hành full" && !draft.terms.usage && (changedPolicy || changedTerms))) {
+    if (changedPolicy && !isWarrantyPolicy(draft.warrantyPolicy)) {
       setTab("WARRANTY");
-      return notify("error", "Kiểm tra lại thời hạn sử dụng và bảo hành.");
+      return notify("error", "Chọn thời hạn bảo hành.");
     }
     const body = {
       compare_at_price: compareAtPrice,
@@ -126,9 +120,6 @@ export function ProductEditorDrawer({
       show_on_web: draft.showOnWeb,
       support_level: draft.supportLevel.trim() || null,
       ...(changedPolicy ? { warranty_policy: draft.warrantyPolicy } : {}),
-      ...(changedTerms || changedPolicy ? { warranty_terms: draft.warrantyPolicy === "Không bảo hành"
-        ? { ...draft.terms, remedies: [], conditions: "" } : draft.terms } : {}),
-      ...(changedSource ? { source_warranty_policy: draft.sourcePolicy || null } : {}),
       fulfillment_mode: draft.fulfillmentMode,
       checkout_input_mode: draft.checkoutInputMode,
       ...(mode === "EDIT" && product ? { product_id: product.id } : {}),
