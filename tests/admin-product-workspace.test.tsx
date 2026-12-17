@@ -46,6 +46,19 @@ function render(provider: string, canEdit = true, patch: Partial<Product> = {}) 
 }
 
 describe("product workspace", () => {
+  it("shows package duration separately from the warranty on own and API listings", () => {
+    for (const provider of ["OWN_STORE", source.code, "ALL"]) {
+      const html = render(provider, true, {
+        name: "Drive", warranty_policy: "Bảo hành 7 ngày",
+        warranty_terms: { usage: "6 tháng", remedies: [], conditions: "" },
+      });
+      expect(html).toContain(">Gói 6 tháng</span>");
+      expect(html).toContain('aria-label="Chỉnh sửa Drive · Gói 6 tháng"');
+      if (provider === "OWN_STORE") expect(html).toContain("Bảo hành 7 ngày");
+    }
+    expect(render("OWN_STORE", true, { name: "Drive", warranty_policy: "Bảo hành 2 tháng" })).not.toContain("Gói 2 tháng");
+  });
+
   it("keeps same-name listings distinct across sources in the shop", () => {
     const own = { ...source, id: "own", code: "OWN_STORE", name: "Kho của tôi", type: "MANUAL" as const };
     const local: Product = {

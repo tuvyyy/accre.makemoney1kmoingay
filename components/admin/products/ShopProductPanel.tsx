@@ -12,6 +12,7 @@ import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { Input } from "@/components/ui/Input";
 import { moneyInputHint, parseMoneyInput } from "@/lib/money";
 import { cn, formatCurrency } from "@/lib/utils";
+import { shortTerm } from "@/lib/warranty";
 import { WarrantyEditor } from "./WarrantyEditor";
 import type { ProductInventoryStats } from "@/types/inventory";
 import type { CheckoutInputMode, FulfillmentType, Product } from "@/types/products";
@@ -30,6 +31,7 @@ export type ProductDraft = {
   showOnWeb: boolean;
   supportLevel: string;
   warrantyPolicy: string;
+  packageTerm: string;
 };
 
 type Props = {
@@ -39,6 +41,9 @@ type Props = {
   onManageInventory?: () => void;
   product: Product | null;
 };
+
+const monthTerms = Array.from({ length: 12 }, (_, i) => `${i + 1} tháng`);
+const otherTerms = ["1 ngày", "3 ngày", "7 ngày", "14 ngày", "15 ngày", "30 ngày", "1 năm", "2 năm", "3 năm"];
 
 const selectClass = "h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-ink outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/10";
 
@@ -72,6 +77,7 @@ function ChoiceCard({
 }
 
 export function ShopProductPanel({ tab, draft, onChange, onManageInventory, product }: Props) {
+  const savedTerm = product?.warranty_terms?.usage;
   const sellPrice = parseMoneyInput(draft.sellPrice) ?? 0;
   const linkedSource = Boolean(product && productProviderCode(product) !== "OWN_STORE");
   const cost = linkedSource && hasKnownProductCost(product) ? Number(product?.cost_price) : null;
@@ -121,6 +127,17 @@ export function ShopProductPanel({ tab, draft, onChange, onManageInventory, prod
         <label className="block">
           <span className="mb-1.5 block text-sm font-semibold text-ink">Tên hiển thị <span className="text-red-500">*</span></span>
           <Input autoFocus className="h-10" onChange={(event) => onChange((value) => ({ ...value, name: event.target.value }))} placeholder="Ví dụ: Tài khoản Canva Pro 1 năm" value={draft.name} />
+        </label>
+        <label className="block">
+          <span className="mb-1.5 block text-sm font-semibold text-ink">Thời hạn gói</span>
+          <select className={selectClass} value={draft.packageTerm}
+            onChange={event => onChange(value => ({ ...value, packageTerm: event.target.value }))}>
+            <option value="" disabled={Boolean(savedTerm && draft.warrantyPolicy === "Bảo hành full")}>Chưa đặt</option>
+            {savedTerm && !monthTerms.includes(savedTerm) && !otherTerms.includes(savedTerm) &&
+              <option value={savedTerm}>{shortTerm(savedTerm)}</option>}
+            <optgroup label="Theo tháng">{monthTerms.map(term => <option key={term}>{term}</option>)}</optgroup>
+            <optgroup label="Theo ngày hoặc năm">{otherTerms.map(term => <option key={term}>{term}</option>)}</optgroup>
+          </select>
         </label>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block">

@@ -49,6 +49,8 @@
 .check label span { display:none }
 .identity button { width:100%; gap:12px; text-align:left }
 .identity button>span:last-child { min-width:0 }
+.productTitle { display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px }
+.packageTerm { display:inline-block; border-radius:6px; background:var(--tint); color:var(--accent); font-size:11.5px; line-height:1.5; font-weight:650; padding:2px 7px; white-space:nowrap }
 .identity button:hover strong,.stock button,.list .good { color:var(--accent) }
 .identity button strong { font-size:14px; letter-spacing:-.01em; line-height:1.5; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden }
 .identity strong svg { color:#ef8632; display:inline; margin-left:6px; vertical-align:text-top; fill:#f9b34544 }

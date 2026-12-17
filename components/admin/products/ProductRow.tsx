@@ -2,6 +2,7 @@
 
 import { CopyPlus, Database, ExternalLink, Eye, Flame, Globe, MoreHorizontal, PackagePlus, Pencil, RefreshCw, Send, Trash2, TriangleAlert } from "lucide-react";
 import { useRef } from "react";
+import { shortTerm } from "@/lib/warranty";
 import { formatCurrency } from "@/lib/utils";
 import type { Product } from "@/types/products";
 import { hasKnownProductCost, productAttentionReason, productProviderCode, productProviderName, productStockText } from "./product-helpers";
@@ -22,11 +23,16 @@ export type ProductActions = {
 
 type RowProps = ProductActions & { own: boolean; mixed: boolean; selectable: boolean; product: Product; busy: boolean; checked: boolean };
 
+function listingName(product: Product) {
+  const usage = product.warranty_terms?.usage;
+  return usage ? product.name + " · Gói " + shortTerm(usage) : product.name;
+}
+
 function RowMenu({ product, busy, onCreateOwn, own, canEdit, canSync, onEdit, onSync, onDelete, onFeatured }: RowProps) {
   const menu = useRef<HTMLDetailsElement>(null);
   return <div className={s.actions}>
     <button type="button" disabled={busy} onClick={() => onEdit(product)}
-      aria-label={(canEdit ? "Chỉnh sửa " : "Xem ") + product.name}>
+      aria-label={(canEdit ? "Chỉnh sửa " : "Xem ") + listingName(product)}>
       {canEdit ? <Pencil size={14}/> : <Eye size={15}/>}{canEdit ? "Sửa" : "Xem"}
     </button>
     <details ref={menu} onBlur={event => {
@@ -37,7 +43,7 @@ function RowMenu({ product, busy, onCreateOwn, own, canEdit, canSync, onEdit, on
         event.currentTarget.querySelector("summary")?.focus();
       }
     }}>
-      <summary aria-label={"Thao tác khác cho " + product.name}><MoreHorizontal size={17}/></summary>
+      <summary aria-label={"Thao tác khác cho " + listingName(product)}><MoreHorizontal size={17}/></summary>
       <div className={s.menu} onClick={() => { if (menu.current) menu.current.open = false; }}>
         <a href={`/products?product=${encodeURIComponent(product.slug)}`} rel="noreferrer" target="_blank">
           <ExternalLink size={15}/>Xem trên shop
@@ -88,14 +94,17 @@ export function ProductRow(props: RowProps) {
   const color = ["var(--jade)", "var(--sky)", "var(--iris)", "#d88036", "#db627a"][code % 5];
   return <tr data-selected={checked}>
     {selectable && <td className={s.check}>
-      <input aria-label={"Chọn " + product.name} checked={checked} disabled={busy}
+      <input aria-label={"Chọn " + listingName(product)} checked={checked} disabled={busy}
         onChange={event => onSelect(product, event.target.checked)} type="checkbox"/>
     </td>}
     <td className={s.identity}>
       <button type="button" onClick={() => onEdit(product)} disabled={busy}>
         <span className={s.avatar} style={{color}} aria-hidden>{initial.toLocaleUpperCase("vi")}</span>
         <span>
-          <strong title={product.name}>{product.name}{product.is_featured && <Flame aria-label="Bán chạy" size={14}/>}</strong>
+          <span className={s.productTitle}>
+            <strong title={product.name}>{product.name}{product.is_featured && <Flame aria-label="Bán chạy" size={14}/>}</strong>
+            {product.warranty_terms?.usage && <span className={s.packageTerm}>Gói {shortTerm(product.warranty_terms.usage)}</span>}
+          </span>
           {mixed && <span className={s.origin} data-own={own}>
             {own ? "Kho của tôi" : "API · " + productProviderName(product)}
           </span>}
@@ -122,7 +131,7 @@ export function ProductRow(props: RowProps) {
       {!web && !product.show_on_telegram && <small>Chưa chọn</small>}
     </td>
     <td className={s.status}>
-      <button type="button" role="switch" aria-checked={product.is_active} aria-label={"Mở bán " + product.name + (mixed ? " · " + productProviderName(product) : "")}
+      <button type="button" role="switch" aria-checked={product.is_active} aria-label={"Mở bán " + listingName(product) + (mixed ? " · " + productProviderName(product) : "")}
         disabled={busy || !canEdit} onClick={() => onVisibility(product)}>
         <i/>{product.is_active ? "Đang bán" : "Đang ẩn"}
       </button>

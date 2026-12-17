@@ -17,7 +17,7 @@ import { ProductInventoryManager } from "./ProductInventoryManager";
 const emptyDraft: ProductDraft = {
   compareAtPrice: "", description: "", isActive: true, name: "", sellPrice: "",
   showOnTelegram: false, showOnWeb: true, supportLevel: "STANDARD", warrantyPolicy: "Không bảo hành", fulfillmentMode: "LOCAL_INVENTORY",
-  checkoutInputMode: "NONE",
+  checkoutInputMode: "NONE", packageTerm: "",
 };
 
 function draftFromProduct(product: Product): ProductDraft {
@@ -31,6 +31,7 @@ function draftFromProduct(product: Product): ProductDraft {
     showOnWeb: product.show_on_web !== false,
     supportLevel: product.support_level ?? "",
     warrantyPolicy: product.warranty_policy || "",
+    packageTerm: product.warranty_terms?.usage ?? "",
     fulfillmentMode: product.fulfillment_mode ?? product.fulfillment_type ?? "API",
     checkoutInputMode: product.checkout_input_mode === "EMAIL" ? "EMAIL" : "NONE",
   };
@@ -110,6 +111,7 @@ export function ProductEditorDrawer({
       setTab("WARRANTY");
       return notify("error", "Chọn thời hạn bảo hành.");
     }
+    const changedTerm = draft.packageTerm !== initialDraft.packageTerm;
     const body = {
       compare_at_price: compareAtPrice,
       description: draft.description.trim() || null,
@@ -120,6 +122,10 @@ export function ProductEditorDrawer({
       show_on_web: draft.showOnWeb,
       support_level: draft.supportLevel.trim() || null,
       ...(changedPolicy ? { warranty_policy: draft.warrantyPolicy } : {}),
+      ...(changedTerm ? { warranty_terms: {
+        ...(product?.warranty_terms ?? { remedies: [], conditions: "" }),
+        usage: draft.packageTerm || null,
+      } } : {}),
       fulfillment_mode: draft.fulfillmentMode,
       checkout_input_mode: draft.checkoutInputMode,
       ...(mode === "EDIT" && product ? { product_id: product.id } : {}),
