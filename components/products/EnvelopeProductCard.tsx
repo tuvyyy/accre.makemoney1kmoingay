@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, ShieldCheck } from "lucide-react";
+import { ArrowRight, Flame, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { durationPattern } from "@/lib/catalogue-duration";
 import { rememberEnvelopeOrigin } from "@/lib/envelope-origin";
@@ -224,6 +224,7 @@ export function EnvelopeProductCard({
       className={`${styles.cardShell}${compactOnMobile ? ` ${styles.compactMobile}` : ""}${
         attention ? ` ${styles.attention}` : ""
       }${unavailable ? ` ${styles.unavailable}` : ""}${opening ? ` ${styles.opening}` : ""}`}
+      data-featured={product.featured ? "true" : undefined}
       data-status={product.status ?? "available"}
     >
       <div className={styles.envelope} ref={envelopeRef}>
@@ -234,7 +235,7 @@ export function EnvelopeProductCard({
           <div className={styles.closedFlap} />
         </div>
         <ProductPostage product={product} />
-        {product.featured ? <div aria-hidden="true" className={styles.featuredStamp}>Bán chạy</div> : null}
+        {product.featured ? <div className={styles.featuredStamp}><Flame aria-hidden="true" />Bán chạy</div> : null}
         {unavailable ? <div className={styles.soldOutMark}>Hết hàng</div> : null}
       </div>
 

@@ -172,21 +172,32 @@
 .cardShell:nth-child(3n + 2) .postage { transform: rotate(-2.5deg); }
 .cardShell:nth-child(3n) .postage { transform: rotate(1.5deg); }
 
+/* Best-seller: a gold sticker with a flame on the envelope, and a warm edge on the card. */
 .featuredStamp {
   position: absolute;
   z-index: 4;
-  top: 12px;
-  left: 12px;
-  padding: 4px 9px;
-  border: 1px solid rgba(229, 198, 142, 0.55);
+  top: 10px;
+  left: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 10px 0 8px;
   border-radius: 999px;
-  background: rgba(33, 26, 20, 0.86);
-  color: var(--gold);
-  font-size: 10px;
+  background: linear-gradient(135deg, #f6d68f, #d9a24b 60%, #c4842f);
+  box-shadow: 0 3px 8px rgba(40, 22, 8, 0.35), inset 0 1px 0 rgba(255, 246, 220, 0.7);
+  color: #3a1f0b;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.1em;
   line-height: 1;
-  text-transform: uppercase;
+  transform: rotate(-4deg);
+}
+
+.featuredStamp svg { width: 13px; height: 13px; color: #a33a14; fill: #e8662b; }
+
+.cardShell[data-featured="true"] {
+  border-color: rgba(222, 178, 102, 0.5);
+  box-shadow: 0 0 0 1px rgba(222, 178, 102, 0.12), 0 10px 28px rgba(201, 140, 52, 0.12);
 }
 
 .soldOutMark {
@@ -510,7 +521,6 @@
 
   .compactMobile .envelope { border-radius: 8px; }
   .compactMobile .postage { top: 8px; right: 8px; width: 40px; height: 47px; padding: 4px; }
-  .compactMobile .featuredStamp { top: 8px; left: 8px; padding: 3px 6px; font-size: 8.5px; letter-spacing: 0.06em; }
   .compactMobile .soldOutMark { padding: 3px 7px; font-size: 10px; letter-spacing: 0.1em; }
   .compactMobile .info { padding: 10px 4px 2px; }
   .compactMobile .title { font-size: 15.5px; line-height: 1.25; }
@@ -522,6 +532,8 @@
   .compactMobile .variant span + span { display: none; }
   .compactMobile .info .actionRail { padding-top: 8px; }
   .compactMobile .price { font-size: 17px; }
+  .compactMobile .featuredStamp { top: 7px; left: 7px; height: 21px; padding: 0 8px 0 6px; font-size: 11px; }
+  .compactMobile .featuredStamp svg { width: 11px; height: 11px; }
   .compactMobile .actionButton { width: var(--action-height); justify-content: center; padding: 0; }
   .compactMobile .actionButton > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 }

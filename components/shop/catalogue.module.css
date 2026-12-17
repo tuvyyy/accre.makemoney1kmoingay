@@ -6,6 +6,7 @@
 .search > svg { flex-shrink: 0; }
 .search input { width: 100%; min-width: 0; height: 100%; background: transparent; color: #f0dfc3; border: 0; outline: 0; font-size: 15px; }
 .search input::placeholder { color: #c5b294; opacity: .85; }
+.count { flex-shrink: 0; padding-left: 12px; border-left: 1px solid #a7855540; color: #a8957a; font-size: 13px; white-space: nowrap; }
 .search button { display: grid; width: 32px; height: 36px; place-items: center; flex-shrink: 0; border: 0; border-radius: 4px; background: transparent; color: #ddc6a0; cursor: pointer; }
 .search button:hover { background: #c9a67014; }
 .sort { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

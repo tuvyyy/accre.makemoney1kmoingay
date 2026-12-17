@@ -30,7 +30,7 @@ const PRODUCTS: Product[] = [
   product("slot-drive", "Slot Drive 2TB Chính chủ 1 tháng", "AI", 40_000, 700, { warranty_policy: "Bảo hành 1 tháng" }),
   product("canva-pro", "Canva Pro 1 năm", "Design", 149_000, 860, { warranty_policy: "Bảo hành 12 tháng" }),
   product("capcut-pro", "CapCut Pro 1 tháng", "Design", 39_000, 640),
-  product("gemini-pro", "Gemini Pro 12 tháng", "AI", 79_000, 410),
+  product("gemini-pro", "Gemini Pro 12 tháng", "AI", 79_000, 410, { is_featured: true, warranty_policy: "Bảo hành 12 tháng" }),
   product("netflix-premium", "Netflix Premium 1 tháng", "Streaming", 89_000, 230),
   product("youtube-premium", "YouTube Premium 6 tháng", "Streaming", 29_000, 120),
   product("claude-pro", "Claude Pro 1 tháng", "AI", 449_000, 90, { stock_status: "CONTACT" }),

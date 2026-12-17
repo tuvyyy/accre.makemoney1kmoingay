@@ -19,7 +19,6 @@ import dynamic from "next/dynamic";
 import { useLiveProducts } from "@/components/shop/useLiveProducts";
 import { SortDropdown } from "@/components/shop/SortDropdown";
 import { StoreFooter } from "@/components/shop/storefront/StoreFooter";
-import { CatalogueHeading } from "@/components/shop/storefront/CatalogueHeading";
 import { EmptyEnvelope } from "@/components/shop/storefront/EmptyEnvelope";
 import { ProductGridSkeleton } from "@/components/loading/ProductSkeleton";
 import { getEnvelopeStatus, ProductCatalogueCard, type VintageProductPresentation } from "@/components/vintage/ProductCatalogueCard";
@@ -134,7 +133,8 @@ export function MagazineProductsPage({
       if (availabilityOrder !== 0) return availabilityOrder;
       if (sort === "price_asc") return a.sell_price - b.sell_price;
       if (sort === "price_desc") return b.sell_price - a.sell_price;
-      return (b.sold_count ?? 0) - (a.sold_count ?? 0) || Number(b.is_featured) - Number(a.is_featured);
+      // Best-sellers first; is_featured can be missing, and Number(undefined) is NaN.
+      return Number(Boolean(b.is_featured)) - Number(Boolean(a.is_featured)) || (b.sold_count ?? 0) - (a.sold_count ?? 0);
     });
   }, [category, displayProducts, query, sort]);
 
@@ -224,13 +224,9 @@ export function MagazineProductsPage({
       }
     >
       {banner}
-      <CatalogueHeading
-        count={category === DEFAULT_CATEGORY ? displayProducts.length : displayProducts.filter((product) => product.displayCategory === category).length}
-        title={category === DEFAULT_CATEGORY ? "Sản phẩm" : category}
-      />
-
         <section className={catalogueStyles.catalogue} id="products" aria-label="Danh sách sản phẩm">
           <div className="customerContainer">
+            <h1 className={catalogueStyles.srOnly}>Sản phẩm</h1>
             <div className={catalogueStyles.topbar} id="top">
               <div className={catalogueStyles.search}>
                 <Search aria-hidden="true" size={17} />
@@ -240,6 +236,7 @@ export function MagazineProductsPage({
                   placeholder="Tìm sản phẩm…"
                   value={query}
                 />
+                <span aria-live="polite" className={catalogueStyles.count}>{list.length} gói</span>
                 {query ? (
                   <button aria-label="Xóa tìm kiếm" onClick={() => updateQuery("")} type="button">
                     <X aria-hidden="true" size={15} />
