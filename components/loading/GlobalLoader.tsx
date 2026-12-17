@@ -37,7 +37,6 @@ const INK_ORIGINS = [
   { x: 980, y: 820, angle: -12, sx: 1.14, sy: .8, delay: 160, duration: 1280, seed: 5.3 },
   { x: 420, y: 740, angle: 32, sx: .86, sy: .78, delay: 260, duration: 1150, seed: 7.8 },
 ].map(origin => ({ ...origin, path: inkContour(origin.seed) }));
-const CORNERS = ["tl", "tr", "bl", "br"] as const;
 const INK_TIME_SCALE = 1.504;
 
 function InkCurtain({ id }: { id: string }) {
@@ -66,18 +65,16 @@ export function GlobalLoader({ leaving = false, message = "Đang mở kho lưu t
   return <div role="status" aria-label={message} aria-live="polite" aria-busy="true" data-archive-loader="" data-phase={leaving ? "leaving" : "loading"}
     className={styles.loadingTheme + " " + styles.globalOverlay + (leaving ? " " + styles.globalOverlayLeaving : "")}>
     <InkCurtain id={id} />
-    <div className={styles.archiveEmblem}>
-      {CORNERS.map((corner, index) => <div key={corner} aria-hidden="true" data-loader-corner={corner}
-        className={styles.emblemCorner + " " + styles["emblemCorner" + corner.toUpperCase()]} style={{ "--corner-order": index } as CSSProperties}>
-        <Image alt="" src={"/vintage-frame/corner-" + corner + ".png"} width={158} height={162} unoptimized priority />
-        <span className={styles.cornerGilding} style={{ maskImage: "url(/vintage-frame/corner-" + corner + ".png)", WebkitMaskImage: "url(/vintage-frame/corner-" + corner + ".png)" }} />
-      </div>)}
-      <div className={styles.emblemCopy}>
-        <span aria-hidden="true" className={styles.archiveWordmark}>
-          {Array.from("acc re.").map((letter, index) => <span key={index} className={styles.archiveLetter}
-            style={{ "--letter-order": index } as CSSProperties}>{letter === " " ? "\u00a0" : letter}</span>)}
-        </span>
-      </div>
+    <div className={styles.seal}>
+      <span aria-hidden="true" className={styles.sealMark}>
+        <svg className={styles.sealRing} viewBox="0 0 100 100" focusable="false">
+          <circle className={styles.sealTrack} cx="50" cy="50" r="46" />
+          <circle className={styles.sealArc} cx="50" cy="50" r="46" pathLength="100" />
+        </svg>
+        <Image alt="" className={styles.sealLogo} src="/brand/acc-re-logo.png" width={76} height={76} priority />
+      </span>
+      <span aria-hidden="true" className={styles.sealName}>acc re<span>.</span></span>
+      <span aria-hidden="true" className={styles.sealBar} />
     </div>
   </div>;
 }

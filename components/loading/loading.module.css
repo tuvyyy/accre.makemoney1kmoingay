@@ -9,11 +9,6 @@
 }
 
 .globalOverlay {
-  --cartouche-width: min(420px, calc(100vw - 48px));
-  --cartouche-height: 224px;
-  --flight-x: calc((100vw - var(--cartouche-width)) / 2);
-  --flight-y: calc((100dvh - var(--cartouche-height)) / 2);
-  --corner-scale: .78;
   position: fixed;
   z-index: 80;
   inset: 0;
@@ -42,52 +37,35 @@
   background: url("/envelope-textures/grain-overlay.webp") center / 600px;
 }
 .globalOverlayLeaving::before { opacity: 0; transition: opacity 220ms ease; }
-.archiveEmblem { position: relative; width: var(--cartouche-width); height: var(--cartouche-height); }
-.emblemCorner {
-  position: absolute; width: 96px; height: auto; aspect-ratio: 158 / 162; transform-origin: center;
-  animation: flourishIn 700ms cubic-bezier(.2,.65,.3,1) calc(var(--corner-order) * 55ms) both;
+/* Seal: the round logo inside a turning gold arc, the wordmark and a running hairline.
+   Fades in after a short delay so fast navigations do not flash it. */
+.seal {
+  display: grid; justify-items: center; gap: 16px;
+  animation: sealIn 380ms ease 160ms both;
 }
-@keyframes flourishIn {
-  from { opacity: 0; transform: translate(calc(var(--sign-x) * 10px),calc(var(--sign-y) * 8px)); }
-  to { opacity: 1; transform: none; }
+@keyframes sealIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.sealMark { position: relative; display: grid; place-items: center; width: 108px; height: 108px; }
+.sealRing { position: absolute; inset: 0; width: 100%; height: 100%; animation: sealTurn 1.4s linear infinite; }
+.sealTrack, .sealArc { fill: none; stroke-width: 2; }
+.sealTrack { stroke: #cba36024; }
+.sealArc { stroke: var(--loader-gold); stroke-linecap: round; stroke-dasharray: 26 74; filter: drop-shadow(0 0 4px #f3d79b66); }
+@keyframes sealTurn { to { transform: rotate(360deg); } }
+.sealLogo {
+  width: 76px; height: 76px; border-radius: 50%;
+  box-shadow: 0 0 0 1px #cba36059, 0 10px 30px #00000073;
+  animation: sealBreathe 2.8s ease-in-out infinite;
 }
-.emblemCorner img { width: 100%; height: 100%; opacity: .72; }
-.emblemCornerTL { top: 0; left: 0; --sign-x: -1; --sign-y: -1; }
-.emblemCornerTR { top: 0; right: 0; --sign-x: 1; --sign-y: -1; }
-.emblemCornerBL { bottom: 0; left: 0; --sign-x: -1; --sign-y: 1; }
-.emblemCornerBR { bottom: 0; right: 0; --sign-x: 1; --sign-y: 1; }
-.cornerGilding {
-  position: absolute; inset: 0;
-  mask-size: contain; mask-repeat: no-repeat;
-  -webkit-mask-size: contain; -webkit-mask-repeat: no-repeat;
-  background: linear-gradient(125deg, transparent 25%, #ffe6ad 48%, transparent 70%) 150% 0 / 300% 100%;
-  animation: cornerGild 2400ms ease-in-out calc(var(--corner-order) * 100ms) infinite;
+@keyframes sealBreathe { 50% { transform: scale(.96); } }
+.sealName { color: #ead6b2; font: italic 500 26px/1 var(--font-vintage-heading), Georgia, serif; letter-spacing: .01em; }
+.sealName span { color: var(--loader-gold); }
+.sealBar { position: relative; width: 112px; height: 1px; overflow: hidden; background: #cba36029; }
+.sealBar::after {
+  position: absolute; inset: 0; width: 40%; content: "";
+  background: linear-gradient(90deg, transparent, var(--loader-gold-light), transparent);
+  animation: sealRun 1.4s ease-in-out infinite;
 }
-@keyframes cornerGild {
-  0%, 10% { background-position: 150% 0; opacity: 0; }
-  24% { opacity: .55; }
-  55%, 100% { background-position: -50% 0; opacity: 0; }
-}
-.emblemCopy { position: absolute; inset: 0; display: grid; place-items: center; }
-.archiveWordmark {
-  display: inline-flex; align-items: baseline; white-space: nowrap;
-  color: #f0dec0; font: italic 96px/1.15 Georgia, "Times New Roman", serif;
-  letter-spacing: -5px; padding: 0 10px 10px 0;
-}
-.archiveLetter { display: inline-block; animation: letterInk 2000ms ease-in-out calc(var(--letter-order) * 125ms) infinite both; }
-@keyframes letterInk {
-  0%, 78%, 100% { opacity: .32; }
-  30%, 46% { opacity: 1; }
-}
-
-.globalOverlayLeaving .emblemCopy { opacity: 0; transform: translateY(-5px); transition: opacity 200ms ease, transform 300ms ease; }
-.globalOverlayLeaving .emblemCorner { animation: cornerFlight 920ms cubic-bezier(.22, .68, .24, 1) both; }
-.globalOverlayLeaving .cornerGilding { animation: none; opacity: 0; }
-@keyframes cornerFlight {
-  0% { opacity: 1; transform: translate(0, 0) scale(1); }
-  75% { opacity: .75; }
-  100% { opacity: 0; transform: translate(calc(var(--sign-x) * var(--flight-x)), calc(var(--sign-y) * var(--flight-y))) scale(var(--corner-scale)); }
-}
+@keyframes sealRun { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+.globalOverlayLeaving .seal { opacity: 0; transform: scale(.94); transition: opacity 220ms ease, transform 300ms ease; animation: none; }
 
 .initialLoaderGate { position: fixed; z-index: 9999; inset: 0; pointer-events: auto; }
 .initialLoaderGate .globalOverlay { z-index: 9999; }
@@ -99,20 +77,8 @@
 }
 .previewControls:hover { background: #3b2b1d; }
 
-@media (max-width: 480px) {
-  .globalOverlay { --cartouche-height: 212px; --corner-scale: .86; }
-  .archiveWordmark { font-size: clamp(66px, 19vw, 80px); letter-spacing: -4px; }
-  .emblemCorner { width: 84px; }
-}
-@media (max-height: 500px) {
-  .globalOverlay { --cartouche-height: 190px; --cartouche-width: min(380px, calc(100vw - 48px)); }
-  .archiveWordmark { font-size: 78px; }
-  .emblemCorner { width: 80px; }
-}
 @media (prefers-reduced-motion: reduce) {
-  .cornerGilding, .emblemCorner, .archiveLetter { animation: none; }
-  .archiveLetter { opacity: 1; }
-  .globalOverlayLeaving .emblemCorner { animation: none; opacity: 0; }
+  .seal, .sealRing, .sealLogo, .sealBar::after { animation: none; }
   .globalOverlayLeaving .inkAperture { animation-duration: 1ms; animation-delay: 0ms; }
 }
 
