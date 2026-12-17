@@ -235,11 +235,8 @@ async function getActiveProductsForChannel(channel: ProductSalesChannel, filter?
             select 1 from private.product_inventory_items inventory
             where inventory.shop_product_id = sp.id and inventory.status = 'AVAILABLE'
           ) then 'AVAILABLE' else 'OUT_OF_STOCK' end
-          when p.id is not null and (
-            (p.health_status = 'FAIL' and p.circuit_open_until is null)
-            or p.balance_status = 'LOW'
-            or (p.circuit_open_until is not null and p.circuit_open_until > now())
-          ) then 'CONTACT'
+          -- Known-empty or disabled supplier stock wins over provider health: an unhealthy
+          -- provider must not turn a sold-out product back into a buyable one.
           when lower(coalesce(pp.raw_data->>'api_enabled', 'true')) = 'false' then 'DISABLED'
           when coalesce(
             pp.raw_data->>'stock', pp.raw_data->>'quantity',
@@ -252,6 +249,11 @@ async function getActiveProductsForChannel(channel: ProductSalesChannel, filter?
           when lower(coalesce(
             pp.raw_data->>'inStock', pp.raw_data->>'in_stock', pp.raw_data->>'available', ''
           )) = 'false' then 'OUT_OF_STOCK'
+          when p.id is not null and (
+            (p.health_status = 'FAIL' and p.circuit_open_until is null)
+            or p.balance_status = 'LOW'
+            or (p.circuit_open_until is not null and p.circuit_open_until > now())
+          ) then 'CONTACT'
           else 'AVAILABLE' end as stock_status,
         case
           when sp.fulfillment_mode = 'LOCAL_INVENTORY' then (
