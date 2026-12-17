@@ -143,8 +143,6 @@ export function MagazineProductsPage({
   const pageCount = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   const currentPage = Math.min(pageState.key === resultKey ? pageState.page : 1, pageCount);
   const visibleProducts = list.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
-  // On the plain best-selling view the first three slips get a wax seal with their rank.
-  const showRanks = sort === "best_selling" && category === DEFAULT_CATEGORY && !query.trim() && currentPage === 1;
   function clearFilters() {
     setQuery("");
     setCategory(DEFAULT_CATEGORY);
@@ -286,14 +284,13 @@ export function MagazineProductsPage({
               <ProductGridSkeleton />
             ) : list.length > 0 ? (
               <>
-                <div className={catalogueStyles.grid}>
+                <div className={`vintage-product-grid ${catalogueStyles.grid}`}>
                   {visibleProducts.map((product, index) => (
                     <ProductCatalogueCard
-                      index={index}
+                      attention={index === 0}
                       key={product.id}
                       onView={openProductDetail}
                       product={product}
-                      rank={showRanks && index < 3 && (product.sold_count ?? 0) > 0 ? index + 1 : undefined}
                     />
                   ))}
                 </div>

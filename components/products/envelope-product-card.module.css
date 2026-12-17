@@ -1,0 +1,530 @@
+/* Product card: a small, clean envelope illustration above a dark info panel. */
+.cardShell {
+  --rise-delay: 0ms;
+  --gold: #e5c68e;
+  --gold-soft: #c7a776;
+  --cream: #f3e7d0;
+  --muted: #a8957a;
+  --line: rgba(199, 167, 118, 0.16);
+  --envelope-height: 176px;
+  --action-height: 34px;
+
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(180deg, #251d16 0%, #1b1511 100%);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.22);
+  isolation: isolate;
+  transition:
+    transform 420ms cubic-bezier(0.34, 1.3, 0.64, 1),
+    border-color 240ms ease,
+    box-shadow 320ms ease;
+  animation: card-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) var(--rise-delay) both;
+}
+
+.cardShell:nth-child(2) { --rise-delay: 60ms; }
+.cardShell:nth-child(3) { --rise-delay: 120ms; }
+.cardShell:nth-child(4) { --rise-delay: 180ms; }
+.cardShell:nth-child(5) { --rise-delay: 240ms; }
+.cardShell:nth-child(6) { --rise-delay: 300ms; }
+.cardShell:nth-child(7) { --rise-delay: 360ms; }
+.cardShell:nth-child(8) { --rise-delay: 420ms; }
+.cardShell:nth-child(n + 9) { --rise-delay: 480ms; }
+
+/* ---- Envelope illustration ---- */
+.envelope {
+  position: relative;
+  height: var(--envelope-height);
+  overflow: hidden;
+  border-radius: 9px;
+  background: #e2c69c;
+  isolation: isolate;
+}
+
+.envelopeBack,
+.frontPocket,
+.closedFlap {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.envelopeBack { z-index: 0; }
+.letterPeek { z-index: 1; }
+.frontPocket { z-index: 2; }
+.closedFlap { z-index: 3; }
+
+.envelopeBack {
+  background:
+    linear-gradient(rgba(250, 232, 204, 0.5), rgba(236, 210, 172, 0.42)),
+    url("/envelope-textures/paper-main.webp") center / cover,
+    #e2c69c;
+}
+
+.frontPocket {
+  top: auto;
+  height: 62%;
+  background:
+    linear-gradient(180deg, rgba(246, 224, 190, 0.5), rgba(226, 196, 154, 0.4)),
+    url("/envelope-textures/paper-dark.webp") center / cover,
+    #d8b98c;
+  clip-path: polygon(0 0, 50% 42%, 100% 0, 100% 100%, 0 100%);
+  filter: drop-shadow(0 -1px 0 rgba(255, 246, 228, 0.7)) drop-shadow(0 -1px 1px rgba(120, 84, 48, 0.25));
+}
+
+.closedFlap {
+  bottom: auto;
+  height: 58%;
+  background:
+    linear-gradient(180deg, rgba(255, 244, 222, 0.55), rgba(244, 222, 188, 0.45)),
+    url("/envelope-textures/paper-light.webp") center / cover,
+    #ead2ac;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  filter: drop-shadow(0 3px 5px rgba(60, 36, 18, 0.34));
+  transform-origin: top center;
+  transition: transform 460ms cubic-bezier(0.34, 1.45, 0.64, 1);
+}
+
+.closedFlap::after {
+  position: absolute;
+  inset: 0;
+  background: url("/envelope/acc-re-letterpress.webp") center 58% / clamp(22px, 14%, 34px) auto no-repeat;
+  mix-blend-mode: multiply;
+  opacity: 0.84;
+  content: "";
+}
+
+/* Folded letter tucked inside; only seen once the flap is lifted. */
+.letterPeek {
+  position: absolute;
+  top: 16%;
+  left: 12%;
+  width: 76%;
+  height: 74%;
+  /* Same paper as the letter inside the detail envelope. */
+  border: 1px solid rgba(137, 104, 63, 0.55);
+  border-radius: 7px;
+  background:
+    linear-gradient(rgba(248, 235, 207, 0.58), rgba(248, 235, 207, 0.58)),
+    url("/envelope-textures/paper-light.webp") center top / 100% auto,
+    #f5ead5;
+  box-shadow:
+    0 -4px 12px rgba(0, 0, 0, 0.16),
+    inset 0 0 14px rgba(116, 81, 42, 0.07);
+  opacity: 0;
+  transform: translateY(46%);
+}
+
+/* ---- Postage stamp with the product logo ---- */
+.postage {
+  position: absolute;
+  z-index: 3;
+  top: 12px;
+  right: 12px;
+  width: 58px;
+  height: 68px;
+  padding: 5px;
+  filter: drop-shadow(0 3px 5px rgba(58, 39, 25, 0.25));
+  transform: rotate(3deg);
+  transition: transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.postage::before {
+  position: absolute;
+  inset: 0;
+  background: #f1e3c5;
+  content: "";
+  -webkit-mask: url("/envelope/stamp-edge.svg") center / 100% 100% no-repeat;
+  mask: url("/envelope/stamp-edge.svg") center / 100% 100% no-repeat;
+}
+
+.postagePaper {
+  position: relative;
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid rgba(101, 72, 43, 0.18);
+  background: #f7ecd6;
+}
+
+.postageLogo {
+  display: block;
+  width: 64%;
+  height: 64%;
+  object-fit: contain;
+}
+
+.postagePhoto {
+  width: 86%;
+  height: 86%;
+  border-radius: 2px;
+  object-fit: cover;
+}
+
+.cardShell:nth-child(3n + 2) .postage { transform: rotate(-2.5deg); }
+.cardShell:nth-child(3n) .postage { transform: rotate(1.5deg); }
+
+.featuredStamp {
+  position: absolute;
+  z-index: 4;
+  top: 12px;
+  left: 12px;
+  padding: 4px 9px;
+  border: 1px solid rgba(229, 198, 142, 0.55);
+  border-radius: 999px;
+  background: rgba(33, 26, 20, 0.86);
+  color: var(--gold);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.soldOutMark {
+  position: absolute;
+  z-index: 4;
+  top: 60%;
+  left: 50%;
+  padding: 5px 12px;
+  border: 2px double rgba(128, 38, 38, 0.8);
+  border-radius: 5px;
+  color: rgba(128, 38, 38, 0.9);
+  font-family: var(--font-vintage-mono), Consolas, monospace;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  mix-blend-mode: multiply;
+  transform: translate(-50%, -50%) rotate(-10deg);
+}
+
+/* ---- Info panel ---- */
+.info {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  padding: 14px 8px 4px;
+}
+
+.infoTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.category {
+  overflow: hidden;
+  color: var(--gold-soft);
+  font-family: var(--font-vintage-mono), Consolas, monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.duration {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.title {
+  margin: 6px 0 4px;
+  overflow: hidden;
+  color: var(--cream);
+  font-family: var(--font-vintage-heading), Georgia, serif;
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stats {
+  display: flex;
+  min-width: 0;
+  min-height: 1.5em;
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.stats span + span::before {
+  margin: 0 7px;
+  color: rgba(168, 149, 122, 0.55);
+  content: "·";
+}
+
+.stats span[data-tone="low"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #ef9a7c;
+  font-weight: 600;
+}
+
+.stats span[data-tone="low"]::after {
+  order: -1;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  content: "";
+  animation: low-stock-pulse 1.8s ease-in-out infinite;
+}
+
+.actionRail {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 12px;
+}
+
+.info .actionRail {
+  margin-top: 12px;
+  border-top: 1px solid rgba(199, 167, 118, 0.12);
+}
+
+.price {
+  color: var(--gold);
+  font-family: var(--font-vintage-heading), Georgia, serif;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: var(--action-height);
+  white-space: nowrap;
+}
+
+.actionButton {
+  position: relative;
+  z-index: 6;
+  display: inline-flex;
+  height: var(--action-height);
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  padding: 0 13px;
+  border: 1px solid rgba(229, 198, 142, 0.42);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--gold);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 220ms ease,
+    color 220ms ease,
+    border-color 220ms ease,
+    transform 220ms ease;
+}
+
+.actionButton svg {
+  width: 14px;
+  height: 14px;
+  transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.actionButton:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.clickTarget {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.clickTarget:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+/* ---- States ---- */
+.unavailable .envelope {
+  filter: grayscale(0.55);
+  opacity: 0.72;
+}
+
+.unavailable .title,
+.unavailable .price {
+  color: var(--muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cardShell:hover {
+    border-color: rgba(229, 198, 142, 0.42);
+    box-shadow: 0 22px 40px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(229, 198, 142, 0.08);
+    transform: translateY(-5px);
+  }
+
+  .cardShell:hover .closedFlap {
+    transform: scaleY(0.86);
+  }
+
+  .cardShell:hover .postage {
+    transform: rotate(-4deg) translateY(-2px);
+  }
+
+  .cardShell:hover .actionButton {
+    border-color: var(--gold);
+    background: var(--gold);
+    color: #211a14;
+  }
+
+  .cardShell:hover .actionButton svg {
+    transform: translateX(3px);
+  }
+}
+
+/* The flap flips up as the letter slides out. */
+.cardShell.opening {
+  z-index: 20;
+}
+
+.cardShell.opening .envelope {
+  overflow: visible;
+  animation: envelope-hop 320ms cubic-bezier(0.3, 0, 0.3, 1);
+}
+
+.cardShell.opening .closedFlap {
+  transform: perspective(520px) rotateX(-180deg);
+  transition: transform 360ms cubic-bezier(0.55, 0, 0.3, 1) 160ms;
+  animation: flap-behind 520ms step-end forwards;
+}
+
+.cardShell.opening .envelopeBack {
+  box-shadow: inset 0 16px 18px -8px rgba(60, 36, 18, 0.32);
+}
+
+.cardShell.opening .letterPeek {
+  animation: letter-pop 520ms cubic-bezier(0.22, 1, 0.36, 1) 380ms forwards;
+}
+
+/* The stamp sits on the back wall, so the rising letter passes in front of it. */
+.cardShell.opening .postage {
+  z-index: 0;
+  transform: rotate(-6deg) translateY(-3px);
+}
+
+.cardShell.opening .featuredStamp {
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.cardShell:active {
+  transform: translateY(-1px) scale(0.985);
+  transition-duration: 120ms;
+}
+
+.attention {
+  animation:
+    card-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) var(--rise-delay) both,
+    envelope-invite 3.8s cubic-bezier(0.22, 1, 0.36, 1) 1.4s infinite;
+}
+
+.attention:hover {
+  animation: none;
+}
+
+@keyframes card-rise {
+  from { opacity: 0; transform: translateY(24px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes envelope-hop {
+  0% { transform: none; }
+  35% { transform: translateY(-14px) scale(1.03); }
+  70% { transform: translateY(2px) scale(1.01, 0.97); }
+  100% { transform: none; }
+}
+
+/* Flap stays on top while it starts flipping, then drops behind the rising letter. */
+@keyframes flap-behind {
+  0% { z-index: 3; }
+  60% { z-index: 0; }
+  100% { z-index: 0; }
+}
+
+@keyframes letter-pop {
+  0% { opacity: 1; transform: translateY(46%); }
+  65% { opacity: 1; transform: translateY(-60%) rotate(-2deg); }
+  100% { opacity: 1; transform: translateY(-50%) rotate(-1deg); }
+}
+
+@keyframes low-stock-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(239, 154, 124, 0.5); }
+  50% { box-shadow: 0 0 0 4px rgba(239, 154, 124, 0); }
+}
+
+@keyframes envelope-invite {
+  0%, 12%, 24%, 100% { transform: translateY(0); }
+  6% { transform: translateY(-8px); }
+  18% { transform: translateY(-4px); }
+}
+
+/* ---- Phones: two compact cards per row ---- */
+@media (max-width: 767px) {
+  .compactMobile {
+    --envelope-height: 112px;
+    --action-height: 30px;
+    padding: 6px;
+    border-radius: 12px;
+  }
+
+  .compactMobile .envelope { border-radius: 8px; }
+  .compactMobile .postage { top: 8px; right: 8px; width: 40px; height: 47px; padding: 4px; }
+  .compactMobile .featuredStamp { top: 8px; left: 8px; padding: 3px 6px; font-size: 8.5px; letter-spacing: 0.06em; }
+  .compactMobile .soldOutMark { padding: 3px 7px; font-size: 10px; letter-spacing: 0.1em; }
+  .compactMobile .info { padding: 10px 4px 2px; }
+  .compactMobile .duration { display: none; }
+  .compactMobile .category { font-size: 9px; letter-spacing: 0.12em; }
+  .compactMobile .title { margin: 4px 0 2px; font-size: 15.5px; }
+  .compactMobile .stats { font-size: 11px; }
+  .compactMobile .stats span + span { display: none; }
+  .compactMobile .info .actionRail { margin-top: 8px; padding-top: 8px; }
+  .compactMobile .price { font-size: 17px; }
+  .compactMobile .actionButton { width: var(--action-height); justify-content: center; padding: 0; }
+  .compactMobile .actionButton > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cardShell,
+  .attention,
+  .stats span::after,
+  .envelope,
+  .closedFlap,
+  .letterPeek {
+    animation: none !important;
+  }
+
+  .cardShell,
+  .closedFlap,
+  .letterPeek,
+  .postage,
+  .actionButton svg {
+    transition-duration: 1ms;
+  }
+}

@@ -1,13 +1,13 @@
 "use client";
 
-import { ArrowRight } from "lucide-react";
-import { useRef, type CSSProperties } from "react";
+import {
+  EnvelopeProductCard,
+  type EnvelopeProduct,
+} from "@/components/products/EnvelopeProductCard";
 import { resolveProductArtwork } from "@/components/shop/ProductArtwork";
 import { ProductPurchaseButton } from "@/components/shop/ProductPurchaseButton";
-import styles from "@/components/shop/storefront/product-slip.module.css";
-import { rememberEnvelopeOrigin } from "@/lib/envelope-origin";
-import { stockLabel } from "@/lib/product-stats";
-import { formatCurrency } from "@/lib/utils";
+import { displayWarrantyPolicy } from "@/lib/warranty";
+import { soldLabel, stockLabel } from "@/lib/product-stats";
 import type { Product } from "@/types";
 
 export type VintageProductPresentation = Product & {
@@ -19,9 +19,32 @@ export type VintageProductPresentation = Product & {
   originalPrice: number;
 };
 
-export type EnvelopeStatus = "available" | "contact" | "unavailable";
+function getDeliveryLabel(product: Product) {
+  if (product.stock_status === "CONTACT") return "Admin giao";
+  return product.fulfillment_type === "API" ? "Giao tự động" : "Shop giao";
+}
 
-export function getEnvelopeStatus(product: Product): EnvelopeStatus {
+function getDurationLabel(product: VintageProductPresentation) {
+  const source = product.name
+    .replace(/\b(bảo hành|warranty)\b.*$/iu, "")
+    .trim();
+  const match = source.match(
+    /(\d+(?:[.,]\d+)?)\s*(giờ|hour|hours|h|ngày|day|days|d|tháng|thang|month|months|năm|nam|year|years)(?=\s|$|[),./+\-])/iu,
+  );
+
+  if (!match) return undefined;
+
+  const amount = match[1].replace(",", ".");
+  const unit = match[2].toLocaleLowerCase("vi-VN");
+  if (["giờ", "hour", "hours", "h"].includes(unit)) return `${amount} giờ`;
+  if (["ngày", "day", "days", "d"].includes(unit)) return `${amount} ngày`;
+  if (["tháng", "thang", "month", "months"].includes(unit)) {
+    return `${amount} tháng`;
+  }
+  return `${amount} năm`;
+}
+
+export function getEnvelopeStatus(product: Product): EnvelopeProduct["status"] {
   if (
     product.stock_status === "OUT_OF_STOCK" ||
     product.stock_status === "DISABLED"
@@ -32,89 +55,57 @@ export function getEnvelopeStatus(product: Product): EnvelopeStatus {
   return "available";
 }
 
-// Small, stable tilt per product so the grid looks hand-laid rather than printed.
-function tiltFor(id: string) {
-  let hash = 0;
-  for (let index = 0; index < id.length; index += 1) hash = (hash * 31 + id.charCodeAt(index)) | 0;
-  return ((Math.abs(hash) % 7) - 3) * 0.35;
+function getCategoryTag(category: string) {
+  const normalized = category.toLocaleLowerCase("vi-VN");
+  if (normalized.includes("mail")) return "DIGITAL MAIL";
+  if (normalized.includes("ai")) return "AI SERVICE";
+  if (normalized.includes("design")) return "DESIGN TOOL";
+  return "DIGITAL ACCESS";
 }
 
-/** Catalogue tile: a paper slip with the product's stamp, its name, price and "Mua ngay". */
 export function ProductCatalogueCard({
-  index = 0,
+  attention = false,
   onView,
   product,
-  rank,
 }: {
-  index?: number;
+  attention?: boolean;
   onView: (product: VintageProductPresentation) => void;
   product: VintageProductPresentation;
-  /** 1-3 for the top sellers; shows a wax seal with the number. */
-  rank?: number;
 }) {
-  const slipRef = useRef<HTMLElement>(null);
   const artwork = resolveProductArtwork(product);
-  const status = getEnvelopeStatus(product);
-  const unavailable = status === "unavailable";
-  const stock = stockLabel(product);
-
-  function open() {
-    if (slipRef.current) rememberEnvelopeOrigin(slipRef.current);
-    onView(product);
-  }
+  const warranty = displayWarrantyPolicy(product.warranty_policy);
 
   return (
-    <article
-      className={styles.slip}
-      data-status={status}
-      ref={slipRef}
-      style={{ "--tilt": `${tiltFor(product.id)}deg`, "--i": Math.min(index, 11) } as CSSProperties}
-    >
-      <div className={styles.top}>
-        <span aria-hidden="true" className={styles.stamp}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            alt=""
-            className={artwork.kind === "photo" ? styles.stampPhoto : undefined}
-            loading="lazy"
-            src={artwork.src}
-          />
-        </span>
-        {rank && !unavailable ? (
-          <span aria-label={`Bán chạy hạng ${rank}`} className={styles.seal}>{rank}</span>
-        ) : null}
-      </div>
-
-      <h3 className={styles.name} title={product.name}>{product.name}</h3>
-      {stock?.low && !unavailable ? <p className={styles.low}>{stock.text}</p> : null}
-
-      <div className={styles.bottom}>
-        <strong className={styles.price}>{formatCurrency(product.sell_price)}</strong>
-        {unavailable ? null : (
-          <ProductPurchaseButton
-            checkoutInputMode={product.checkout_input_mode}
-            className={styles.actionButton}
-            productSlug={product.slug}
-            source="catalogue_card"
-          >
-            <span>Mua ngay</span>
-            <ArrowRight aria-hidden="true" size={14} />
-          </ProductPurchaseButton>
-        )}
-      </div>
-
-      {unavailable ? (
-        <span aria-hidden="true" className={styles.mark}>
-          {product.stock_status === "DISABLED" ? "Tạm ngưng" : "Hết hàng"}
-        </span>
-      ) : null}
-
-      <button
-        aria-label={`Xem ${product.name}`}
-        className={styles.open}
-        onClick={open}
-        type="button"
-      />
-    </article>
+    <EnvelopeProductCard
+      compactOnMobile
+      attention={attention}
+      onOpen={() => onView(product)}
+      renderBuy={({ children, className }) => (
+        <ProductPurchaseButton
+          checkoutInputMode={product.checkout_input_mode}
+          className={className}
+          productSlug={product.slug}
+          source="catalogue_card"
+        >
+          {children}
+        </ProductPurchaseButton>
+      )}
+      product={{
+        id: product.id,
+        name: product.name,
+        category: product.displayCategory,
+        duration: getDurationLabel(product),
+        price: product.sell_price,
+        image: artwork.src,
+        imageKind: artwork.kind,
+        status: getEnvelopeStatus(product),
+        warranty: warranty || undefined,
+        delivery: getDeliveryLabel(product),
+        featured: Boolean(product.is_featured),
+        tag: getCategoryTag(product.displayCategory),
+        sold: soldLabel(product.sold_count),
+        stock: stockLabel(product),
+      }}
+    />
   );
 }

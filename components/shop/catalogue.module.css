@@ -41,9 +41,7 @@
   .sort { gap: 4px; }
   .sortOption .tab { padding-inline: 6px; }
 }
-/* Paper slips laid out on the desk. */
-.grid { --desk-bg: #1b140e; display: grid; grid-template-columns: repeat(auto-fill, minmax(212px, 1fr)); gap: 26px 22px; padding-top: 6px; }
-@media (max-width: 767px) { .catalogue .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; } }
+@media (max-width: 767px) { .catalogue .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } }
 .serviceBand { padding: 0 0 24px; }
 .serviceGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .serviceCard { display: flex; flex-direction: column; gap: 24px; min-width: 0; padding: 26px; border: 1px solid #a7855542; border-radius: 12px; background: linear-gradient(135deg, #2d23165c, #1a151047); color: #edddc3; }
