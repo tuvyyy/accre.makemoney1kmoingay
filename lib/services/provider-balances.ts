@@ -336,3 +336,21 @@ export async function getProviderBalances(options: { forceRefresh?: boolean } = 
 
   return balanceRequest;
 }
+
+/**
+ * Re-checks supplier wallets at most once a minute across all instances.
+ * balance_status = 'LOW' turns every product of that supplier into CONTACT on the storefront;
+ * without this it was only cleared when an admin opened the balances page or an order succeeded,
+ * so a topped-up wallet could leave the shop stuck in CONTACT.
+ */
+export async function refreshProviderBalancesWhenDue() {
+  const [claimed] = await database()<Array<{ claimed: boolean }>>`
+    insert into private.settings as s (key, value, description, updated_at)
+    values ('provider_balance_tick', to_jsonb(now()::text), 'Last automatic supplier balance check', now())
+    on conflict (key) do update set value = excluded.value, updated_at = now()
+    where s.updated_at < now() - interval '60 seconds'
+    returning true as claimed
+  `;
+  if (!claimed) return null;
+  return getProviderBalances({ forceRefresh: true });
+}
