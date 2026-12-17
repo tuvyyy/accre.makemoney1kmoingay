@@ -1,5 +1,6 @@
 import "server-only";
 
+import { filterAdminProducts } from "@/lib/admin-product-search";
 import { fallbackProducts } from "@/lib/constants";
 import { hasDatabaseConfig, withDatabaseReadRetry } from "@/lib/database";
 import type { AdminProductListQuery, AdminProductListResult, Product } from "@/types/products";
@@ -34,72 +35,31 @@ function normalizeProduct(row: Product): Product {
   };
 }
 
-function needsAttention(product: Product) {
-  const isOwn = product.provider?.code?.toUpperCase() === "OWN_STORE";
-  return product.is_active && (
-    product.stock_status === "OUT_OF_STOCK"
-    || product.stock_status === "DISABLED"
-    || (!isOwn && product.cost_price_known === true && product.sell_price <= product.cost_price)
-    || !product.provider
-    || !product.provider_product
-    || product.provider.is_active === false
-    || product.provider_product.is_active === false
-  );
+// A complete, ordered list can be searched in memory. Never expose a partial
+// snapshot as a complete catalog or relax the normal 100-row page limit.
+const SNAPSHOT_LIMIT = 500;
+
+export async function getAdminProductSnapshot() {
+  const result = await readProductsPage({
+    page: 1, pageSize: SNAPSHOT_LIMIT, status: "ALL", providerCode: null, query: "", view: "SHOP",
+  }, SNAPSHOT_LIMIT);
+  return result.items.length === result.total ? result : null;
 }
 
-function fallbackPage(query: AdminProductListQuery): AdminProductListResult {
-  const providerCode = query.providerCode?.toUpperCase() ?? null;
-  const needle = query.query.trim().toLocaleLowerCase("vi");
-  const base = fallbackProducts.filter((product) => {
-    const code = product.provider?.code?.toUpperCase() ?? "";
-    if (["HSOULZ", "QUAN_CANBOSO", "VH_CANBOSO", "API_B", "MANUAL"].includes(code)) return false;
-    if (providerCode === "API_ONLY" && code === "OWN_STORE") return false;
-    if (providerCode && providerCode !== "API_ONLY" && code !== providerCode) return false;
-    if (!needle) return true;
-    return [product.name, product.slug, product.external_product_id, product.provider_product?.name]
-      .some((value) => value?.toLocaleLowerCase("vi").includes(needle));
-  });
-  const counts = {
-    all: base.length,
-    active: base.filter((product) => product.is_active).length,
-    hidden: base.filter((product) => !product.is_active).length,
-    outOfStock: base.filter((product) => product.stock_status === "OUT_OF_STOCK").length,
-    attention: base.filter(needsAttention).length,
-  };
-  const recentThreshold = Date.now() - (7 * 24 * 60 * 60 * 1000);
-  const filtered = base.filter((product) => {
-    if (query.status === "ALL") return true;
-    if (query.status === "ACTIVE") return product.is_active;
-    if (query.status === "HIDDEN") return !product.is_active;
-    if (query.status === "OUT_OF_STOCK") return product.stock_status === "OUT_OF_STOCK";
-    if (query.status === "AVAILABLE") return product.stock_status === "AVAILABLE";
-    if (query.status === "ATTENTION") return needsAttention(product);
-    return Date.parse(product.updated_at) >= recentThreshold;
-  });
-  const sorted = [...filtered].sort((left, right) => {
-    if (query.view === "SOURCE") {
-      return (left.provider_product?.name ?? left.name).localeCompare(right.provider_product?.name ?? right.name, "vi");
-    }
-    return Number(right.is_active) - Number(left.is_active)
-      || Number(right.is_featured) - Number(left.is_featured)
-      || left.name.localeCompare(right.name, "vi");
-  });
-  const page = Math.max(1, query.page);
-  const pageSize = Math.min(100, Math.max(1, query.pageSize));
-  const start = (page - 1) * pageSize;
-  return { items: sorted.slice(start, start + pageSize), page, pageSize, total: sorted.length, counts };
+export function getAdminProductsPage(input: AdminProductListQuery) {
+  return readProductsPage(input, 100);
 }
 
-export async function getAdminProductsPage(input: AdminProductListQuery): Promise<AdminProductListResult> {
+async function readProductsPage(input: AdminProductListQuery, limit: number): Promise<AdminProductListResult> {
   const query: AdminProductListQuery = {
     page: Math.max(1, Math.trunc(input.page)),
-    pageSize: Math.min(100, Math.max(1, Math.trunc(input.pageSize))),
+    pageSize: Math.min(limit, Math.max(1, Math.trunc(input.pageSize))),
     providerCode: input.providerCode?.trim().toUpperCase() || null,
     view: input.view === "SOURCE" ? "SOURCE" : "SHOP",
     status: input.status,
     query: input.query.trim().slice(0, 120),
   };
-  if (!hasDatabaseConfig()) return fallbackPage(query);
+  if (!hasDatabaseConfig()) return filterAdminProducts(fallbackProducts, query, false);
   const offset = (query.page - 1) * query.pageSize;
   const searchPattern = `%${query.query.replace(/[\\%_]/g, "\\$&")}%`;
   const [result] = await withDatabaseReadRetry((sql) => sql<Array<{

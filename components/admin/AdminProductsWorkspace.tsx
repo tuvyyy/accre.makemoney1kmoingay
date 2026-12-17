@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertTriangle, Check, LoaderCircle, Plus, RefreshCw, Trash2, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import s from "./products/catalog.module.css";
 import report from "./reports.module.css";
 import { ProductEditorDrawer } from "@/components/admin/products/ProductEditorDrawer";
@@ -10,13 +10,7 @@ import { ProductsTable } from "@/components/admin/products/ProductsTable";
 import { ProductsToolbar } from "@/components/admin/products/ProductsToolbar";
 import { Button } from "@/components/ui/Button";
 import { csrfHeader } from "@/lib/client/csrf";
-import {
-  fetchAdminProductList,
-  invalidateAdminProductListCache,
-  readAdminProductListCache,
-  updateAdminProductListCaches,
-  writeAdminProductListCache,
-} from "@/lib/client/admin-product-list-cache";
+import { useAdminProductList } from "@/lib/client/admin-product-list-cache";
 import { cn, formatCurrency } from "@/lib/utils";
 import type { AdminProductListResult, AdminProductListStatus, AdminProductView, Product } from "@/types/products";
 import type { Provider } from "@/types/providers";
@@ -26,17 +20,6 @@ type Editor = { mode: "CREATE"; basedOn?: string } | { mode: "EDIT"; product: Pr
 type ProviderBalance = { amount?: number; amountText?: string; code: string; currency?: string; message: string; name: string; status: "OK" | "ERROR" | "SKIPPED"; vndAmount?: number };
 
 const PAGE_SIZE = 40;
-
-function listKey(view: AdminProductView, provider: string, status: AdminProductListStatus, query: string, page: number) {
-  return [view, provider, status, query.trim().toLocaleLowerCase("vi"), page].join("|");
-}
-
-function listUrl(view: AdminProductView, provider: string, status: AdminProductListStatus, query: string, page: number) {
-  const params = new URLSearchParams({ page: String(page), page_size: String(PAGE_SIZE), status, view });
-  if (provider !== "ALL") params.set("provider_code", provider);
-  if (query.trim()) params.set("q", query.trim());
-  return `/api/admin/products?${params}`;
-}
 
 function balanceText(balance: ProviderBalance | null, loading: boolean) {
   if (loading) return "Đang lấy số dư…";
@@ -68,13 +51,11 @@ export function AdminProductsWorkspace({
   const view: AdminProductView = "SHOP";
   const normalizedInitialProvider = initialProvider.trim().toUpperCase();
   const [sources, setSources] = useState(providers);
-  const [data, setData] = useState(initialData);
   const [provider, setProvider] = useState(normalizedInitialProvider);
   const [lastApiProvider, setLastApiProvider] = useState(
     ["ALL", "OWN_STORE"].includes(normalizedInitialProvider) ? "API_ONLY" : normalizedInitialProvider,
   );
   const [status, setStatus] = useState<AdminProductListStatus>(initialStatus);
-  const [queryInput, setQueryInput] = useState(initialQuery);
   const [query, setQuery] = useState(initialQuery);
   const [page, setPage] = useState(initialData.page);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -82,7 +63,6 @@ export function AdminProductsWorkspace({
   const [inventoryTarget, setInventoryTarget] = useState<Product | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
-  const [revalidating, setRevalidating] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
   const [syncing, setSyncing] = useState<string | null>(null);
   const [balance, setBalance] = useState<ProviderBalance | null>(null);
@@ -92,45 +72,19 @@ export function AdminProductsWorkspace({
   );
   const [allBalances, setAllBalances] = useState<ProviderBalance[] | null>(null);
   const [showAllBalances, setShowAllBalances] = useState(false);
-  const initialKey = useRef(listKey(view, normalizedInitialProvider, initialStatus, initialQuery, initialData.page));
-  const currentKey = listKey(view, provider, status, query, page);
-  const [dataKey, setDataKey] = useState(currentKey);
-  const [errorKey, setErrorKey] = useState(initialError ? currentKey : "");
-  const activeKey = useRef(currentKey);
+  const filters = useMemo(() => ({
+    view, providerCode: provider === "ALL" ? null : provider, status, query, page, pageSize: PAGE_SIZE,
+  }), [view, provider, status, query, page]);
+  const { data, source, setData, loadCurrent, revalidating, activeKey, currentKey, pending, failed } =
+    useAdminProductList(initialData, initialError, filters);
   const activeProvider = useRef(provider);
   const tab = provider === "ALL" ? "SHOP" : provider === "OWN_STORE" ? "OWN" : "API";
-  const pending = dataKey !== currentKey;
-  const failed = errorKey === currentKey;
   const balancesAllowed = canReadProviders && tab === "API";
 
   const notify = useCallback((tone: "success" | "error", text: string) => {
     setToast({ tone, text });
     window.setTimeout(() => setToast((current) => current?.text === text ? null : current), 3200);
   }, []);
-
-  const loadCurrent = useCallback(async (force = false) => {
-    const key = listKey(view, provider, status, query, page);
-    if (activeKey.current !== key) return;
-    setErrorKey("");
-    const cached = readAdminProductListCache(key);
-    if (cached && !force) {
-      setData(cached.value);
-      setDataKey(key);
-    }
-    setRevalidating(true);
-    try {
-      const next = await fetchAdminProductList(key, listUrl(view, provider, status, query, page));
-      if (activeKey.current !== key) return;
-      setData(next);
-      setDataKey(key);
-    } catch (error) {
-      if (activeKey.current !== key) return;
-      setErrorKey(key);
-      notify("error", error instanceof Error ? error.message : "Không thể tải sản phẩm");
-    } finally {
-      if (activeKey.current === key) setRevalidating(false);
-    }
-  }, [notify, page, provider, query, status, view]);
 
   // An edit or sync can finish after the user changes filters.
   const refreshList = useRef(loadCurrent);
@@ -157,29 +111,6 @@ export function AdminProductsWorkspace({
       if (!signal?.aborted && activeProvider.current === code) setBalanceLoading(false);
     }
   }, []);
-
-  useEffect(() => {
-    if (!initialError && initialKey.current) writeAdminProductListCache(initialKey.current, initialData);
-  }, [initialData, initialError]);
-
-  useEffect(() => {
-    if (queryInput === query) return;
-    const timer = window.setTimeout(() => {
-      setQuery(queryInput);
-      setSelectedIds(new Set());
-      setPage(1);
-    }, 300);
-    return () => window.clearTimeout(timer);
-  }, [queryInput, query]);
-
-  useEffect(() => {
-    activeKey.current = currentKey;
-    if (currentKey === initialKey.current) {
-      initialKey.current = "";
-      return;
-    }
-    void loadCurrent();
-  }, [currentKey, loadCurrent]);
 
   useEffect(() => {
     const params = new URLSearchParams();
@@ -224,13 +155,12 @@ export function AdminProductsWorkspace({
   }
 
   function optimisticProduct(productId: string, patch: Partial<Product>) {
-    const previous = data;
+    const previous = source;
     const update = (value: AdminProductListResult): AdminProductListResult => ({
       ...value,
       items: value.items.map((item) => item.id === productId ? { ...item, ...patch } : item),
     });
     setData(update);
-    updateAdminProductListCaches(update);
     return previous;
   }
 
@@ -241,13 +171,12 @@ export function AdminProductsWorkspace({
       const response = await fetch("/api/admin/products", { body: JSON.stringify({ product_id: product.id, ...patch }), headers: { "content-type": "application/json", ...csrfHeader("admin_csrf") }, method: "PATCH" });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || !payload.ok) throw new Error(payload.message ?? "Không thể cập nhật sản phẩm");
-      invalidateAdminProductListCache();
       notify("success", message);
       void refreshList.current(true);
       return true;
     } catch (error) {
-      invalidateAdminProductListCache();
       if (activeKey.current === currentKey) setData(previous);
+      else void refreshList.current(true);
       notify("error", error instanceof Error ? error.message : "Không thể cập nhật sản phẩm");
       return false;
     } finally {
@@ -272,7 +201,7 @@ export function AdminProductsWorkspace({
 
   async function bulkVisibility(ids: string[], active: boolean) {
     if (!ids.length) return;
-    const previous = data;
+    const previous = source;
     const idSet = new Set(ids);
     setData((current) => ({ ...current, items: current.items.map((item) => idSet.has(item.id) ? { ...item, is_active: active } : item) }));
     setBusyIds(idSet);
@@ -281,11 +210,11 @@ export function AdminProductsWorkspace({
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || !payload.ok) throw new Error(payload.message ?? "Không thể cập nhật sản phẩm đã chọn");
       setSelectedIds(new Set());
-      invalidateAdminProductListCache();
       notify("success", `Đã cập nhật ${ids.length} sản phẩm`);
       void refreshList.current(true);
     } catch (error) {
       if (activeKey.current === currentKey) setData(previous);
+      else void refreshList.current(true);
       notify("error", error instanceof Error ? error.message : "Không thể cập nhật sản phẩm đã chọn");
     } finally {
       setBusyIds(new Set());
@@ -300,7 +229,6 @@ export function AdminProductsWorkspace({
       if (!response.ok || !payload.ok) throw new Error(payload.message ?? "Không thể xóa sản phẩm");
       setDeleteTarget(null);
       if (activeKey.current === currentKey) setData((current) => ({ ...current, items: current.items.filter((item) => item.id !== product.id), total: Math.max(0, current.total - 1) }));
-      invalidateAdminProductListCache();
       notify("success", "Đã xóa sản phẩm");
       void refreshList.current(true);
     } catch (error) {
@@ -323,7 +251,6 @@ export function AdminProductsWorkspace({
         const polled = await poll.json().catch(() => ({}));
         const current = Array.isArray(polled.data) ? polled.data[0] as Provider | undefined : undefined;
         if (current?.last_sync_status === "SUCCESS") {
-          invalidateAdminProductListCache();
           setSources(rows => rows.map(item => item.code === code ? current : item));
           setShowAllBalances(false);
           setAllBalances(null);
@@ -405,10 +332,10 @@ export function AdminProductsWorkspace({
       counts={pending || failed ? null : data.counts}
       onCloseBalances={() => setShowAllBalances(false)}
       onOpenBalances={() => void openAllBalances()} onProvider={changeProvider}
-      onQuery={setQueryInput} onSwitch={switchTab}
+      onQuery={value => { setQuery(value); setSelectedIds(new Set()); setPage(1); }} onSwitch={switchTab}
       onStatus={next => { setStatus(next); setPage(1); setSelectedIds(new Set()); }}
       onSync={() => void syncProvider()} provider={provider} providers={sources}
-      query={queryInput} revalidating={revalidating} showAllBalances={showAllBalances}
+      query={query} revalidating={revalidating} showAllBalances={showAllBalances}
       status={status} syncing={syncing}
     />
 
@@ -524,14 +451,11 @@ export function AdminProductsWorkspace({
       product={editor.mode === "EDIT" ? editor.product : null} providers={sources} canEdit={canEdit}
       onSaved={(productResult, created) => {
         setEditor(null);
-        invalidateAdminProductListCache();
         if (created) {
           changeProvider("OWN_STORE");
           setStatus("ALL");
-          setQueryInput("");
           setQuery("");
           setPage(1);
-          if (provider !== "OWN_STORE" || status !== "ALL" || query || page !== 1) return;
         } else if (productResult) {
           setData(current => ({
             ...current, items: current.items.map(item => item.id === productResult.id ? productResult : item),
@@ -545,7 +469,6 @@ export function AdminProductsWorkspace({
       <ProductInventoryManager
         onClose={() => {
           setInventoryTarget(null);
-          invalidateAdminProductListCache();
           void refreshList.current(true);
         }}
         productId={inventoryTarget.id}

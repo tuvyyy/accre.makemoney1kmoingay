@@ -1,57 +1,92 @@
-import type { AdminProductListResult } from "@/types/products";
+"use client";
 
-const TTL_MS = 45_000;
-const MAX_ENTRIES = 24;
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { filterAdminProducts } from "@/lib/admin-product-search";
+import type { AdminProductListQuery, AdminProductListResult } from "@/types/products";
 
-type Entry = { expiresAt: number; value: AdminProductListResult };
+const SNAPSHOT = "/api/admin/products?snapshot=1";
+const FRESH_MS = 20_000;
 
-const entries = new Map<string, Entry>();
-const requests = new Map<string, Promise<AdminProductListResult>>();
-
-function trimCache() {
-  while (entries.size > MAX_ENTRIES) {
-    const oldestKey = entries.keys().next().value as string | undefined;
-    if (!oldestKey) return;
-    entries.delete(oldestKey);
-  }
+function pageUrl({ view, providerCode, status, query, page, pageSize }: AdminProductListQuery) {
+  const params = new URLSearchParams({ page: String(page), page_size: String(pageSize), status, view });
+  if (providerCode) params.set("provider_code", providerCode);
+  if (query.trim()) params.set("q", query.trim());
+  return "/api/admin/products?" + params;
 }
 
-export function readAdminProductListCache(key: string) {
-  const entry = entries.get(key);
-  if (!entry) return null;
-  entries.delete(key);
-  entries.set(key, entry);
-  return { fresh: entry.expiresAt > Date.now(), value: entry.value };
-}
+// Scope the catalog to the mounted admin screen. The server-rendered page
+// remains usable while the one shared search snapshot loads in the background.
+export function useAdminProductList(
+  initial: AdminProductListResult,
+  initialError: boolean,
+  filters: AdminProductListQuery,
+) {
+  const key = pageUrl(filters);
+  const [source, setData] = useState(initial);
+  const [loaded, setLoaded] = useState(key);
+  const [errorKey, setErrorKey] = useState(initialError ? key : "");
+  const [paged, setPaged] = useState(false);
+  const [revalidating, setRevalidating] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  const expires = useRef(0);
+  const activeKey = useRef(key);
+  const url = paged ? key : SNAPSHOT;
 
-export function writeAdminProductListCache(key: string, value: AdminProductListResult) {
-  entries.delete(key);
-  entries.set(key, { expiresAt: Date.now() + TTL_MS, value });
-  trimCache();
-}
+  const loadCurrent = useCallback(async (force = false) => {
+    if (request.current && !force) return;
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setRevalidating(true);
+    setErrorKey("");
+    try {
+      const response = await fetch(url, {
+        cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
+      });
+      if (!response.ok) throw new Error("Product request failed");
+      const value: AdminProductListResult | null = (await response.json()).data;
+      if (controller.signal.aborted) return;
+      if (!value || !Array.isArray(value.items) || (url === SNAPSHOT && value.items.length !== value.total)) {
+        throw new Error("Incomplete product list");
+      }
+      expires.current = Date.now() + FRESH_MS;
+      setData(value);
+      setLoaded(url);
+    } catch {
+      if (controller.signal.aborted) return;
+      if (url === SNAPSHOT) {
+        // An oversized catalog or failed prefetch can still use the paginated API.
+        setPaged(true);
+        setLoaded("");
+      } else setErrorKey(url);
+    } finally {
+      if (request.current === controller) {
+        request.current = null;
+        setRevalidating(false);
+      }
+    }
+  }, [url]);
 
-export function updateAdminProductListCaches(updater: (value: AdminProductListResult) => AdminProductListResult) {
-  for (const [key, entry] of entries) {
-    entries.set(key, { ...entry, value: updater(entry.value) });
-  }
-}
+  useEffect(() => {
+    activeKey.current = key;
+    const timer = window.setTimeout(() => {
+      if (paged || Date.now() >= expires.current) void loadCurrent();
+    }, paged ? 140 : 0);
+    return () => window.clearTimeout(timer);
+  }, [key, paged, loadCurrent]);
 
-export function invalidateAdminProductListCache() {
-  entries.clear();
-}
+  // A new paginated search cancels the old one. Local filtering never
+  // interrupts a snapshot refresh, even if the user changes providers.
+  useEffect(() => () => {
+    request.current?.abort();
+    request.current = null;
+  }, [url]);
 
-export async function fetchAdminProductList(key: string, url: string, signal?: AbortSignal) {
-  const active = requests.get(key);
-  if (active) return active;
-  const request = fetch(url, { cache: "no-store", signal })
-    .then(async (response) => {
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok || !payload.data?.items) throw new Error(payload.message ?? "Không thể tải danh sách sản phẩm");
-      const value = payload.data as AdminProductListResult;
-      writeAdminProductListCache(key, value);
-      return value;
-    })
-    .finally(() => requests.delete(key));
-  requests.set(key, request);
-  return request;
+  const local = loaded === SNAPSHOT;
+  const data = useMemo(() => local ? filterAdminProducts(source.items, filters) : source,
+    [source, local, filters]);
+  return {
+    data, source, setData, loadCurrent, revalidating, activeKey, currentKey: key,
+    pending: !local && loaded !== key, failed: !local && errorKey === key,
+  };
 }

@@ -1,6 +1,6 @@
 import { after, NextResponse } from "next/server";
 import { requireAdminApi } from "@/lib/api-auth";
-import { getAdminProductById, getAdminProductsPage } from "@/lib/db/admin-products";
+import { getAdminProductById, getAdminProductsPage, getAdminProductSnapshot } from "@/lib/db/admin-products";
 import { parseMoneyInput } from "@/lib/money";
 import { database, withTransaction, type DatabaseTransaction } from "@/lib/database";
 import { randomUUID } from "node:crypto";
@@ -31,6 +31,10 @@ export async function GET(request: Request) {
   }
 
   const searchParams = new URL(request.url).searchParams;
+  if (searchParams.get("snapshot") === "1") {
+    const data = await getAdminProductSnapshot();
+    return NextResponse.json({ ok: true, data }, { headers: { "Cache-Control": "private, no-store" } });
+  }
   if (searchParams.get("warranty_templates") === "1") {
     const templates = await database()`
       select distinct on (warranty_policy, warranty_terms) name, warranty_policy, warranty_terms
