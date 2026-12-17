@@ -96,6 +96,8 @@ export async function claimProviderSyncLock(providerId: string, providerCode: st
       last_sync_stats = '{}'::jsonb,
       updated_at = now()
     where id = ${providerId} and code = ${providerCode} and is_active and archived_at is null
+      and not exists (select 1 from private.settings s where s.key = 'stock_pause_' || providers.code
+                      and (s.value->>'until')::timestamptz > now())
       and (
         last_sync_status <> 'RUNNING'
         or last_synced_at is null
@@ -114,6 +116,8 @@ export async function claimDueProviderSyncs(codes: string[], force: boolean) {
     with due as (
       select id from private.providers
       where code = any(${codes}::text[]) and is_active and archived_at is null
+        and not exists (select 1 from private.settings s where s.key = 'stock_pause_' || providers.code
+                        and (s.value->>'until')::timestamptz > now())
         and (
           last_synced_at is null
           or (last_sync_status = 'RUNNING' and last_synced_at <= now() -
