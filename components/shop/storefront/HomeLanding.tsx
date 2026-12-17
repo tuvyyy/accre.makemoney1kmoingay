@@ -139,7 +139,8 @@ export function HomeLanding({
     () =>
       displayProducts
         .filter((product) => getEnvelopeStatus(product) !== "unavailable")
-        .sort((a, b) => (b.sold_count ?? 0) - (a.sold_count ?? 0) || Number(b.is_featured) - Number(a.is_featured))
+        // Best-sellers first; is_featured can be missing, and Number(undefined) is NaN.
+        .sort((a, b) => Number(Boolean(b.is_featured)) - Number(Boolean(a.is_featured)) || (b.sold_count ?? 0) - (a.sold_count ?? 0))
         .slice(0, FEATURED_LIMIT),
     [displayProducts],
   );

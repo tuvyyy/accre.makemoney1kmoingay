@@ -22,7 +22,7 @@ const PRODUCTS: Product[] = [
   product("capcut-pro", "CapCut Pro", "Design", 39_000, 640),
   product("gemini-pro", "Gemini Pro", "AI", 79_000, 410),
   product("netflix-premium", "Netflix Premium", "Streaming", 89_000, 230),
-  product("youtube-premium", "YouTube Premium", "Streaming", 29_000, 120),
+  { ...product("youtube-premium", "YouTube Premium", "Streaming", 29_000, 120), is_featured: true },
 ];
 
 const SUPPORT: PaymentSettings = {
