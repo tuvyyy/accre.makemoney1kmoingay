@@ -38,6 +38,13 @@ const PRODUCTS: Product[] = [
   product("outlook", "Outlook mail mới", "Mail", 3_000, 50),
 ];
 
+// Mirrors a sparse live catalogue: one category, same product in three packs.
+const FEW: Product[] = [
+  product("drive-gemini-1", "Drive 1TB + Gemini Pro (1 tháng)", "AI", 30_000, 4),
+  product("drive-gemini-12", "Drive 1TB + Gemini Pro 12 tháng", "AI", 210_000, 2),
+  product("drive-gemini-3", "Drive 1TB + Gemini Pro (3 tháng, mail riêng)", "AI", 60_000, 0),
+];
+
 const SUPPORT: PaymentSettings = {
   payment_bank_name: "", payment_bank_code: "", payment_account_number: "", payment_account_name: "", payment_qr_note: "",
   support_zalo_name: "acc re", support_zalo_phone: "0368878419", support_zalo_url: "", support_zalo_qr_image: "",
@@ -47,16 +54,16 @@ const SUPPORT: PaymentSettings = {
 export default async function ProductsPreviewPage({
   searchParams,
 }: {
-  searchParams: Promise<{ category?: string; product?: string }>;
+  searchParams: Promise<{ category?: string; few?: string; product?: string }>;
 }) {
   if (process.env.NODE_ENV !== "development" || process.env.VERCEL) notFound();
-  const { category, product: productSlug } = await searchParams;
+  const { category, few, product: productSlug } = await searchParams;
   return (
     <MagazineProductsPage
       customer={null}
       initialCategory={category}
       initialProductSlug={productSlug}
-      products={PRODUCTS}
+      products={few ? FEW : PRODUCTS}
       refreshProducts={false}
       support={SUPPORT}
     />

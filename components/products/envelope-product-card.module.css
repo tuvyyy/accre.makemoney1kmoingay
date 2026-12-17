@@ -6,7 +6,7 @@
   --cream: #f3e7d0;
   --muted: #a8957a;
   --line: rgba(199, 167, 118, 0.16);
-  --envelope-height: 176px;
+  --envelope-height: 112px;
   --action-height: 34px;
 
   position: relative;
@@ -123,11 +123,11 @@
 .postage {
   position: absolute;
   z-index: 3;
-  top: 12px;
-  right: 12px;
-  width: 58px;
-  height: 68px;
-  padding: 5px;
+  top: 10px;
+  right: 10px;
+  width: 50px;
+  height: 58px;
+  padding: 4px;
   filter: drop-shadow(0 3px 5px rgba(58, 39, 25, 0.25));
   transform: rotate(3deg);
   transition: transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -215,34 +215,8 @@
   padding: 14px 8px 4px;
 }
 
-.infoTop {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-
-.category {
-  overflow: hidden;
-  color: var(--gold-soft);
-  font-family: var(--font-vintage-mono), Consolas, monospace;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-overflow: ellipsis;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-.duration {
-  flex: 0 0 auto;
-  color: var(--muted);
-  font-size: 11.5px;
-}
-
 .title {
-  margin: 6px 0 4px;
+  margin: 0 0 4px;
   overflow: hidden;
   color: var(--cream);
   font-family: var(--font-vintage-heading), Georgia, serif;
@@ -254,25 +228,26 @@
   white-space: nowrap;
 }
 
-.stats {
+.variant {
   display: flex;
   min-width: 0;
   min-height: 1.5em;
   margin: 0;
   overflow: hidden;
-  color: var(--muted);
-  font-size: 12px;
+  color: var(--gold);
+  font-size: 13.5px;
+  font-weight: 700;
   line-height: 1.5;
   white-space: nowrap;
 }
 
-.stats span + span::before {
+.variant span + span::before {
   margin: 0 7px;
   color: rgba(168, 149, 122, 0.55);
   content: "·";
 }
 
-.stats span[data-tone="low"] {
+.variant span[data-tone="low"] {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -280,7 +255,7 @@
   font-weight: 600;
 }
 
-.stats span[data-tone="low"]::after {
+.variant span[data-tone="low"]::after {
   order: -1;
   width: 6px;
   height: 6px;
@@ -439,13 +414,13 @@
   transition-duration: 120ms;
 }
 
-.attention {
-  animation:
-    card-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) var(--rise-delay) both,
-    envelope-invite 3.8s cubic-bezier(0.22, 1, 0.36, 1) 1.4s infinite;
+/* The invite bounce lives on the envelope, not the card: stopping it on hover must not
+   restart the card's fade-in (which starts at opacity 0 and made the card vanish on mouse-out). */
+.attention .envelope {
+  animation: envelope-invite 3.8s cubic-bezier(0.22, 1, 0.36, 1) 1.4s infinite;
 }
 
-.attention:hover {
+.attention:hover .envelope {
   animation: none;
 }
 
@@ -488,7 +463,7 @@
 /* ---- Phones: two compact cards per row ---- */
 @media (max-width: 767px) {
   .compactMobile {
-    --envelope-height: 112px;
+    --envelope-height: 84px;
     --action-height: 30px;
     padding: 6px;
     border-radius: 12px;
@@ -499,11 +474,9 @@
   .compactMobile .featuredStamp { top: 8px; left: 8px; padding: 3px 6px; font-size: 8.5px; letter-spacing: 0.06em; }
   .compactMobile .soldOutMark { padding: 3px 7px; font-size: 10px; letter-spacing: 0.1em; }
   .compactMobile .info { padding: 10px 4px 2px; }
-  .compactMobile .duration { display: none; }
-  .compactMobile .category { font-size: 9px; letter-spacing: 0.12em; }
-  .compactMobile .title { margin: 4px 0 2px; font-size: 15.5px; }
-  .compactMobile .stats { font-size: 11px; }
-  .compactMobile .stats span + span { display: none; }
+  .compactMobile .title { display: -webkit-box; margin: 0 0 2px; font-size: 15.5px; line-height: 1.2; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+  .compactMobile .variant { font-size: 12px; }
+  .compactMobile .variant span + span { display: none; }
   .compactMobile .info .actionRail { margin-top: 8px; padding-top: 8px; }
   .compactMobile .price { font-size: 17px; }
   .compactMobile .actionButton { width: var(--action-height); justify-content: center; padding: 0; }
@@ -513,7 +486,7 @@
 @media (prefers-reduced-motion: reduce) {
   .cardShell,
   .attention,
-  .stats span::after,
+  .variant span::after,
   .envelope,
   .closedFlap,
   .letterPeek {

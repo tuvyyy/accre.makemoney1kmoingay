@@ -85,21 +85,20 @@ function normalizeProductCasing(value: string) {
     .replace(/\bcodex\b/giu, "Codex");
 }
 
-function getShortCategory(category: string) {
-  const normalized = category.replace(/\s+/g, " ").trim();
-  const uppercase = normalized.toLocaleUpperCase("vi-VN");
-
-  if (uppercase.includes("CHAT GPT")) return "CHAT GPT";
-  if (uppercase.includes("CHATGPT")) return "CHATGPT";
-  if (uppercase.includes("VOUCHER")) return "VOUCHER";
-  if (uppercase.includes("STREAM")) return "STREAMING";
-  if (uppercase.includes("DESIGN")) return "DESIGN";
-  if (uppercase.includes("DIGITAL")) return "DIGITAL";
-  if (uppercase.includes("CLOUD")) return "CLOUD";
-  if (uppercase.includes("MAIL")) return "MAIL";
-  if (uppercase.includes("AI")) return "AI";
-
-  return uppercase.split(/[\s/|•-]+/u).filter(Boolean).slice(0, 2).join(" ");
+/** What tells packs of the same product apart: duration, the bracketed note, a buy-X-get-Y deal. */
+function getVariant(product: EnvelopeProduct, source: string) {
+  const parts: string[] = [];
+  const add = (value: string | undefined) => {
+    const text = value?.replace(/\s+/g, " ").trim();
+    if (!text) return;
+    const lower = text.toLocaleLowerCase("vi-VN");
+    if (parts.some((part) => part.toLocaleLowerCase("vi-VN").includes(lower) || lower.includes(part.toLocaleLowerCase("vi-VN")))) return;
+    parts.push(text);
+  };
+  add(product.duration);
+  for (const match of source.matchAll(/\(([^)]+)\)/gu)) add(match[1]);
+  add(source.match(/\bmua\s*\d+\s*tặng\s*\d+\b/iu)?.[0]);
+  return parts.slice(0, 2).join(" · ");
 }
 
 function getProductHeading(product: EnvelopeProduct) {
@@ -156,7 +155,7 @@ function getProductHeading(product: EnvelopeProduct) {
 
   return {
     displayTitle: title || source,
-    shortCategory: getShortCategory(product.category),
+    variant: getVariant(product, source),
   };
 }
 
@@ -211,12 +210,7 @@ export function EnvelopeProductCard({
     }, 760);
   };
   const unavailable = product.status === "unavailable";
-  // Low stock leads: it is the most urgent signal (phones show only the first item).
-  const stats = [
-    product.stock?.low ? { text: product.stock.text, tone: "low" } : null,
-    product.sold ? { text: product.sold, tone: "sold" } : null,
-    product.stock && !product.stock.low ? { text: product.stock.text, tone: "stock" } : null,
-  ].filter(Boolean).slice(0, 2) as { text: string; tone: string }[];
+  const lowStock = !unavailable && product.stock?.low ? product.stock.text : null;
 
   return (
     <article
@@ -238,17 +232,10 @@ export function EnvelopeProductCard({
       </div>
 
       <div className={styles.info}>
-        <div className={styles.infoTop}>
-          <span className={styles.category}>{heading.shortCategory}</span>
-          {product.duration ? <span className={styles.duration}>{product.duration}</span> : null}
-        </div>
         <h3 className={styles.title} title={heading.displayTitle}>{heading.displayTitle}</h3>
-        <p className={styles.stats}>
-          {stats.length > 0
-            ? stats.map((item) => (
-                <span data-tone={item.tone} key={item.text}>{item.text}</span>
-              ))
-            : !unavailable && <span>{product.delivery ?? "Sẵn sàng giao"}</span>}
+        <p className={styles.variant}>
+          {heading.variant ? <span>{heading.variant}</span> : null}
+          {lowStock ? <span data-tone="low">{lowStock}</span> : null}
         </p>
         <div className={styles.actionRail}>
           <strong className={styles.price}>{formatPrice(product.price)}</strong>

@@ -37,6 +37,8 @@ const ProductDetailDrawer = dynamic(
 
 const DEFAULT_CATEGORY = "Tất cả";
 const PAGE_SIZE = 12;
+// Below this many packs, search and sort only add noise.
+const TOOLS_MIN_PRODUCTS = 8;
 const SORT_OPTIONS = [
   { value: "best_selling", label: "Bán chạy" },
   { value: "price_asc", label: "Giá thấp" },
@@ -143,6 +145,9 @@ export function MagazineProductsPage({
   const pageCount = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   const currentPage = Math.min(pageState.key === resultKey ? pageState.page : 1, pageCount);
   const visibleProducts = list.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const showTools = displayProducts.length >= TOOLS_MIN_PRODUCTS || Boolean(query);
+  // "Tất cả" plus a single category filters nothing.
+  const showCategories = categories.length > 2;
   function clearFilters() {
     setQuery("");
     setCategory(DEFAULT_CATEGORY);
@@ -231,6 +236,7 @@ export function MagazineProductsPage({
 
         <section className={catalogueStyles.catalogue} id="products" aria-label="Danh sách sản phẩm">
           <div className="customerContainer">
+            {showTools ? (
             <div className={catalogueStyles.topbar} id="top">
               <div className={catalogueStyles.search}>
                 <Search aria-hidden="true" size={17} />
@@ -256,7 +262,9 @@ export function MagazineProductsPage({
                 value={sort}
               />
             </div>
+            ) : null}
 
+            {showCategories ? (
             <div className={catalogueStyles.filters}>
               <span className={catalogueStyles.filterLabel}>Danh mục</span>
               <div className={catalogueStyles.tabs} role="tablist" aria-label="Danh mục">
@@ -279,6 +287,7 @@ export function MagazineProductsPage({
                 ))}
               </div>
             </div>
+            ) : null}
 
             {liveStatus === "loading" && list.length === 0 ? (
               <ProductGridSkeleton />
