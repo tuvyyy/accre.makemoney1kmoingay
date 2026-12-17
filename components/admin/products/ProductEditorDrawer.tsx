@@ -37,8 +37,10 @@ function draftFromProduct(product: Product): ProductDraft {
 }
 
 export function ProductEditorDrawer({
-  initialTab = "SHOP", mode, onClose, onSaved, product, providers, notify,
+  initialTab = "SHOP", canEdit, basedOn, mode, onClose, onSaved, product, providers, notify,
 }: {
+  canEdit: boolean;
+  basedOn?: string;
   initialTab?: "SHOP" | "SOURCE";
   mode: "CREATE" | "EDIT";
   onClose: () => void;
@@ -47,7 +49,11 @@ export function ProductEditorDrawer({
   providers: Provider[];
   notify: (tone: "success" | "error", text: string) => void;
 }) {
-  const initial = useMemo(() => product ? draftFromProduct(product) : emptyDraft, [product]);
+  const initial = useMemo<ProductDraft>(() => {
+    if (product) return draftFromProduct(product);
+    if (basedOn) return { ...emptyDraft, name: basedOn, fulfillmentMode: "MANUAL" };
+    return emptyDraft;
+  }, [product, basedOn]);
   const [draft, setDraft] = useState(initial);
   const [initialDraft] = useState(initial);
   const [detail, setDetail] = useState<Product | null>(product);
@@ -94,6 +100,7 @@ export function ProductEditorDrawer({
   }
 
   async function save() {
+    if (!canEdit) return;
     const sellPrice = parseMoneyInput(draft.sellPrice);
     const compareAtPrice = draft.compareAtPrice.trim() ? parseMoneyInput(draft.compareAtPrice) : null;
     if (!draft.name.trim() || sellPrice == null) return notify("error", "Tên và giá sản phẩm chưa hợp lệ");
@@ -135,26 +142,29 @@ export function ProductEditorDrawer({
 
   return <>
     <button aria-label="Đóng trình chỉnh sửa" className="fixed inset-0 z-[90] bg-slate-950/45" onClick={close} type="button" />
-    <aside aria-modal="true" className="fixed inset-y-0 right-0 z-[100] flex h-[100dvh] w-full max-w-[1120px] flex-col overscroll-contain border-l border-slate-200 bg-white shadow-2xl sm:w-[calc(100vw-1.5rem)] lg:w-[min(1120px,calc(100vw-3rem))]" role="dialog">
+    <aside aria-modal="true" className="fixed inset-y-0 right-0 z-[100] sm:rounded-l-2xl flex h-[100dvh] w-full max-w-[1120px] flex-col overscroll-contain border-l border-slate-200 bg-white shadow-2xl sm:w-[calc(100vw-1.5rem)] lg:w-[min(1120px,calc(100vw-3rem))]" role="dialog">
       <header className="shrink-0 border-b border-slate-200 px-4 py-3 sm:px-5">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-emerald-700">{mode === "CREATE" ? "Sản phẩm mới" : "Chỉnh sửa sản phẩm"}</p>
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-emerald-700">{mode === "CREATE" ? "Kho của tôi · Sản phẩm mới" : canEdit ? "Chỉnh sửa sản phẩm" : "Chi tiết sản phẩm"}</p>
             <h3 className="mt-1 truncate text-lg font-bold text-ink" title={draft.name || undefined}>{draft.name || "Tạo sản phẩm thủ công"}</h3>
           </div>
           <button aria-label="Đóng" className="grid h-9 w-9 shrink-0 place-items-center rounded-md text-slate-500 hover:bg-slate-100" onClick={close} type="button"><X size={18} /></button>
         </div>
       </header>
+      {basedOn && <p className="shrink-0 border-b border-emerald-100 bg-emerald-50 px-5 py-3 text-sm text-emerald-800">
+        Chỉ tên được điền sẵn. Hãy đặt giá và bảo hành cho sản phẩm tự làm. Bản API vẫn bán riêng.
+      </p>}
       {linkedSource ? <div className="flex shrink-0 gap-1 border-b border-slate-200 bg-slate-50 px-4 pt-1 sm:px-5">
         <button className={cn("h-9 border-b-2 px-3 text-sm font-bold", tab === "SHOP" ? "border-emerald-600 text-ink" : "border-transparent text-slate-400 hover:text-slate-700")} onClick={() => setTab("SHOP")} type="button">Thông tin bán</button>
         <button className={cn("h-9 border-b-2 px-3 text-sm font-bold", tab === "SOURCE" ? "border-emerald-600 text-ink" : "border-transparent text-slate-400 hover:text-slate-700")} onClick={() => setTab("SOURCE")} type="button">Dữ liệu nguồn</button>
       </div> : null}
       <div className="min-h-0 flex-1 overflow-y-auto bg-slate-50/50">
-        {linkedSource && tab === "SOURCE" ? <section className="mx-auto w-full max-w-5xl px-4 py-4 sm:px-5">{displayProduct ? <SourceProductPanel loading={detailLoading} product={displayProduct} provider={provider} /> : null}</section> : <section className="mx-auto w-full max-w-none px-3 py-3 sm:px-5 sm:py-4"><ShopProductPanel draft={draft} onChange={setDraft} onManageInventory={() => setInventoryOpen(true)} product={product} /></section>}
+        {linkedSource && tab === "SOURCE" ? <section className="mx-auto w-full max-w-5xl px-4 py-4 sm:px-5">{displayProduct ? <SourceProductPanel loading={detailLoading} product={displayProduct} provider={provider} /> : null}</section> : <section className="mx-auto w-full max-w-none px-3 py-3 sm:px-5 sm:py-4"><fieldset disabled={!canEdit} className="min-w-0"><ShopProductPanel draft={draft} onChange={setDraft} onManageInventory={() => setInventoryOpen(true)} product={product} /></fieldset></section>}
       </div>
       <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white px-4 py-2.5 sm:px-5">
         <p className="text-xs text-slate-400">{dirty ? "Có thay đổi chưa lưu" : "Chưa có thay đổi"}</p>
-        <div className="flex gap-2"><Button className="h-10" disabled={busy} onClick={close} variant="secondary">Hủy</Button><Button className="h-10" disabled={busy || !dirty} onClick={() => void save()}>{busy ? <LoaderCircle className="animate-spin" size={16} /> : <Check size={16} />}{busy ? "Đang lưu…" : mode === "CREATE" ? "Tạo sản phẩm" : "Lưu thay đổi"}</Button></div>
+        <div className="flex gap-2"><Button className="h-10" disabled={busy} onClick={close} variant="secondary">Hủy</Button><Button className="h-10 rounded-lg bg-emerald-700 text-white hover:bg-emerald-800" disabled={!canEdit || busy || !dirty} onClick={() => void save()}>{busy ? <LoaderCircle className="animate-spin" size={16} /> : <Check size={16} />}{busy ? "Đang lưu…" : mode === "CREATE" ? "Tạo sản phẩm" : "Lưu thay đổi"}</Button></div>
       </footer>
     </aside>
     {confirmClose ? <div className="fixed inset-0 z-[110] grid place-items-center bg-slate-950/20 p-4"><section className="w-full max-w-sm rounded-lg border border-slate-200 bg-white p-4 shadow-xl"><h4 className="font-bold text-ink">Bạn có thay đổi chưa lưu</h4><p className="mt-1 text-sm text-slate-500">Tiếp tục chỉnh sửa hoặc bỏ các thay đổi vừa nhập.</p><div className="mt-4 flex justify-end gap-2"><Button className="h-9" onClick={() => setConfirmClose(false)} variant="secondary">Tiếp tục chỉnh</Button><Button className="h-9" onClick={onClose} variant="danger">Bỏ thay đổi</Button></div></section></div> : null}

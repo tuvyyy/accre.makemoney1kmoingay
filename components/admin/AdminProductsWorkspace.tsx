@@ -1,8 +1,9 @@
 "use client";
 
-import { AlertTriangle, Check, Database, LoaderCircle, Package, Plus, Trash2, X } from "lucide-react";
+import { AlertTriangle, Check, LoaderCircle, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { OwnProductsSection } from "@/components/admin/products/OwnProductsSection";
+import s from "./products/catalog.module.css";
+import report from "./reports.module.css";
 import { ProductEditorDrawer } from "@/components/admin/products/ProductEditorDrawer";
 import { ProductInventoryManager } from "@/components/admin/products/ProductInventoryManager";
 import { ProductsTable } from "@/components/admin/products/ProductsTable";
@@ -21,7 +22,7 @@ import type { AdminProductListResult, AdminProductListStatus, AdminProductView, 
 import type { Provider } from "@/types/providers";
 
 type Toast = { tone: "success" | "error"; text: string };
-type Editor = { mode: "CREATE" } | { mode: "EDIT"; product: Product; tab: "SHOP" | "SOURCE" } | null;
+type Editor = { mode: "CREATE"; basedOn?: string } | { mode: "EDIT"; product: Product; tab: "SHOP" | "SOURCE" } | null;
 type ProviderBalance = { amount?: number; amountText?: string; code: string; currency?: string; message: string; name: string; status: "OK" | "ERROR" | "SKIPPED"; vndAmount?: number };
 
 const PAGE_SIZE = 40;
@@ -48,28 +49,29 @@ function balanceText(balance: ProviderBalance | null, loading: boolean) {
 }
 
 export function AdminProductsWorkspace({
-  initialData,
-  initialProvider = "OWN_STORE",
+  initialData, initialError, canEdit, canReadProviders, canSync,
+  initialProvider = "ALL",
   initialQuery = "",
   initialStatus = "ALL",
   providers,
 }: {
   initialData: AdminProductListResult;
+  initialError: boolean;
+  canEdit: boolean;
+  canReadProviders: boolean;
+  canSync: boolean;
   initialProvider?: string;
   initialQuery?: string;
   initialStatus?: AdminProductListStatus;
   providers: Provider[];
 }) {
   const view: AdminProductView = "SHOP";
-  const normalizedInitialProvider = ["API_B", "MANUAL", "ALL"].includes(initialProvider.trim().toUpperCase())
-    ? "API_ONLY"
-    : initialProvider.trim().toUpperCase() === "OWN_STORE"
-      ? "OWN_STORE"
-      : initialProvider;
+  const normalizedInitialProvider = initialProvider.trim().toUpperCase();
+  const [sources, setSources] = useState(providers);
   const [data, setData] = useState(initialData);
   const [provider, setProvider] = useState(normalizedInitialProvider);
   const [lastApiProvider, setLastApiProvider] = useState(
-    normalizedInitialProvider !== "OWN_STORE" ? normalizedInitialProvider : "API_ONLY",
+    ["ALL", "OWN_STORE"].includes(normalizedInitialProvider) ? "API_ONLY" : normalizedInitialProvider,
   );
   const [status, setStatus] = useState<AdminProductListStatus>(initialStatus);
   const [queryInput, setQueryInput] = useState(initialQuery);
@@ -92,7 +94,14 @@ export function AdminProductsWorkspace({
   const [showAllBalances, setShowAllBalances] = useState(false);
   const initialKey = useRef(listKey(view, normalizedInitialProvider, initialStatus, initialQuery, initialData.page));
   const currentKey = listKey(view, provider, status, query, page);
-  const isOwnTab = provider === "OWN_STORE";
+  const [dataKey, setDataKey] = useState(currentKey);
+  const [errorKey, setErrorKey] = useState(initialError ? currentKey : "");
+  const activeKey = useRef(currentKey);
+  const activeProvider = useRef(provider);
+  const tab = provider === "ALL" ? "SHOP" : provider === "OWN_STORE" ? "OWN" : "API";
+  const pending = dataKey !== currentKey;
+  const failed = errorKey === currentKey;
+  const balancesAllowed = canReadProviders && tab === "API";
 
   const notify = useCallback((tone: "success" | "error", text: string) => {
     setToast({ tone, text });
@@ -101,20 +110,31 @@ export function AdminProductsWorkspace({
 
   const loadCurrent = useCallback(async (force = false) => {
     const key = listKey(view, provider, status, query, page);
+    if (activeKey.current !== key) return;
+    setErrorKey("");
     const cached = readAdminProductListCache(key);
     if (cached && !force) {
       setData(cached.value);
+      setDataKey(key);
     }
     setRevalidating(true);
     try {
       const next = await fetchAdminProductList(key, listUrl(view, provider, status, query, page));
+      if (activeKey.current !== key) return;
       setData(next);
+      setDataKey(key);
     } catch (error) {
+      if (activeKey.current !== key) return;
+      setErrorKey(key);
       notify("error", error instanceof Error ? error.message : "Không thể tải sản phẩm");
     } finally {
-      setRevalidating(false);
+      if (activeKey.current === key) setRevalidating(false);
     }
   }, [notify, page, provider, query, status, view]);
+
+  // An edit or sync can finish after the user changes filters.
+  const refreshList = useRef(loadCurrent);
+  useEffect(() => { refreshList.current = loadCurrent; }, [loadCurrent]);
 
   const refreshProviderBalance = useCallback(async (code: string, force = false, signal?: AbortSignal) => {
     if (["ALL", "API_ONLY", "OWN_STORE"].includes(code)) {
@@ -126,31 +146,34 @@ export function AdminProductsWorkspace({
       const response = await fetch(`/api/admin/providers?${params}`, { cache: "no-store", signal });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.message ?? "Không thể lấy số dư");
-      if (!signal?.aborted) {
+      if (!signal?.aborted && activeProvider.current === code) {
         const nextBalance = payload.balance as ProviderBalance | null ?? null;
         setBalance(nextBalance);
         if (nextBalance) setBalanceLabels((current) => ({ ...current, [code]: balanceText(nextBalance, false) }));
       }
-    } catch (error) {
-      if (!(error instanceof DOMException && error.name === "AbortError")) setBalance(null);
+    } catch {
+      if (!signal?.aborted && activeProvider.current === code) setBalance(null);
     } finally {
-      if (!signal?.aborted) setBalanceLoading(false);
+      if (!signal?.aborted && activeProvider.current === code) setBalanceLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    writeAdminProductListCache(initialKey.current, initialData);
-  }, [initialData]);
+    if (!initialError && initialKey.current) writeAdminProductListCache(initialKey.current, initialData);
+  }, [initialData, initialError]);
 
   useEffect(() => {
+    if (queryInput === query) return;
     const timer = window.setTimeout(() => {
       setQuery(queryInput);
+      setSelectedIds(new Set());
       setPage(1);
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [queryInput]);
+  }, [queryInput, query]);
 
   useEffect(() => {
+    activeKey.current = currentKey;
     if (currentKey === initialKey.current) {
       initialKey.current = "";
       return;
@@ -160,13 +183,11 @@ export function AdminProductsWorkspace({
 
   useEffect(() => {
     const params = new URLSearchParams();
-    if (provider === "OWN_STORE") {
-      params.set("tab", "own");
-      if (status !== "ALL") params.set("status", status.toLowerCase());
-    } else {
-      if (provider !== "API_ONLY" && provider !== "ALL") params.set("provider", provider);
-      else params.set("provider", "API_ONLY");
-      if (status !== "ACTIVE") params.set("status", status.toLowerCase());
+    if (provider === "OWN_STORE") params.set("tab", "own");
+    else if (provider === "ALL") params.set("tab", "shop");
+    else params.set("provider", provider);
+    if (status !== (provider === "OWN_STORE" ? "ALL" : "ACTIVE")) {
+      params.set("status", status.toLowerCase());
     }
     if (query) params.set("q", query);
     if (page > 1) params.set("page", String(page));
@@ -174,29 +195,20 @@ export function AdminProductsWorkspace({
   }, [page, provider, query, status]);
 
   useEffect(() => {
-    if (["ALL", "API_ONLY", "OWN_STORE"].includes(provider)) return;
+    activeProvider.current = provider;
+    if (!balancesAllowed || provider === "API_ONLY") return;
     const controller = new AbortController();
-    const params = new URLSearchParams({ include_balance: "true", provider_code: provider });
-    void fetch(`/api/admin/providers?${params}`, { cache: "no-store", signal: controller.signal })
-      .then(async (response) => {
-        const payload = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(payload.message ?? "Không thể lấy số dư");
-        if (!controller.signal.aborted) {
-          const nextBalance = payload.balance as ProviderBalance | null ?? null;
-          setBalance(nextBalance);
-          if (nextBalance) setBalanceLabels((current) => ({ ...current, [provider]: balanceText(nextBalance, false) }));
-        }
-      })
-      .catch((error: unknown) => {
-        if (!(error instanceof DOMException && error.name === "AbortError")) setBalance(null);
-      })
-      .finally(() => { if (!controller.signal.aborted) setBalanceLoading(false); });
-    return () => controller.abort();
-  }, [provider]);
+    const timer = window.setTimeout(() => {
+      void refreshProviderBalance(provider, false, controller.signal);
+    }, 120);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [provider, balancesAllowed, refreshProviderBalance]);
 
   function changeProvider(next: string) {
+    if (next === provider) return;
     setProvider(next);
-    if (next !== "OWN_STORE") {
+    setShowAllBalances(false);
+    if (next !== "OWN_STORE" && next !== "ALL") {
       setLastApiProvider(next);
     }
     if (["ALL", "API_ONLY", "OWN_STORE"].includes(next)) setBalance(null);
@@ -205,20 +217,10 @@ export function AdminProductsWorkspace({
     setSelectedIds(new Set());
   }
 
-  function switchTab(target: "OWN" | "API") {
-    if (target === "OWN") {
-      setProvider("OWN_STORE");
-      setStatus("ALL");
-      setBalance(null);
-      setBalanceLoading(false);
-    } else {
-      const nextApi = lastApiProvider === "OWN_STORE" ? "API_ONLY" : lastApiProvider;
-      setProvider(nextApi);
-      setStatus("ACTIVE");
-      setBalanceLoading(!["ALL", "API_ONLY", "OWN_STORE"].includes(nextApi));
-    }
-    setPage(1);
-    setSelectedIds(new Set());
+  function switchTab(target: "SHOP" | "OWN" | "API") {
+    if (target === tab) return;
+    changeProvider(target === "SHOP" ? "ALL" : target === "OWN" ? "OWN_STORE" : lastApiProvider);
+    setStatus(target === "OWN" ? "ALL" : "ACTIVE");
   }
 
   function optimisticProduct(productId: string, patch: Partial<Product>) {
@@ -241,10 +243,11 @@ export function AdminProductsWorkspace({
       if (!response.ok || !payload.ok) throw new Error(payload.message ?? "Không thể cập nhật sản phẩm");
       invalidateAdminProductListCache();
       notify("success", message);
-      void loadCurrent(true);
+      void refreshList.current(true);
       return true;
     } catch (error) {
-      setData(previous);
+      invalidateAdminProductListCache();
+      if (activeKey.current === currentKey) setData(previous);
       notify("error", error instanceof Error ? error.message : "Không thể cập nhật sản phẩm");
       return false;
     } finally {
@@ -254,6 +257,7 @@ export function AdminProductsWorkspace({
 
   async function openQuickInventory(product: Product) {
     if (product.fulfillment_mode !== "LOCAL_INVENTORY") {
+      if (!window.confirm(`Chuyển “${product.name}” từ giao thủ công sang kho tự động? Bạn cần nạp hàng để hệ thống có thể giao đơn.`)) return;
       const ok = await patchProduct(
         product,
         { fulfillment_mode: "LOCAL_INVENTORY" },
@@ -279,9 +283,9 @@ export function AdminProductsWorkspace({
       setSelectedIds(new Set());
       invalidateAdminProductListCache();
       notify("success", `Đã cập nhật ${ids.length} sản phẩm`);
-      void loadCurrent(true);
+      void refreshList.current(true);
     } catch (error) {
-      setData(previous);
+      if (activeKey.current === currentKey) setData(previous);
       notify("error", error instanceof Error ? error.message : "Không thể cập nhật sản phẩm đã chọn");
     } finally {
       setBusyIds(new Set());
@@ -295,10 +299,10 @@ export function AdminProductsWorkspace({
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || !payload.ok) throw new Error(payload.message ?? "Không thể xóa sản phẩm");
       setDeleteTarget(null);
-      setData((current) => ({ ...current, items: current.items.filter((item) => item.id !== product.id), total: Math.max(0, current.total - 1) }));
+      if (activeKey.current === currentKey) setData((current) => ({ ...current, items: current.items.filter((item) => item.id !== product.id), total: Math.max(0, current.total - 1) }));
       invalidateAdminProductListCache();
       notify("success", "Đã xóa sản phẩm");
-      void loadCurrent(true);
+      void refreshList.current(true);
     } catch (error) {
       notify("error", error instanceof Error ? error.message : "Không thể xóa sản phẩm");
     } finally {
@@ -320,8 +324,14 @@ export function AdminProductsWorkspace({
         const current = Array.isArray(polled.data) ? polled.data[0] as Provider | undefined : undefined;
         if (current?.last_sync_status === "SUCCESS") {
           invalidateAdminProductListCache();
-          setBalanceLoading(true);
-          await Promise.all([loadCurrent(true), refreshProviderBalance(code, true)]);
+          setSources(rows => rows.map(item => item.code === code ? current : item));
+          setShowAllBalances(false);
+          setAllBalances(null);
+          if (activeProvider.current === code) {
+            setBalanceLoading(true);
+            void refreshProviderBalance(code, true);
+          }
+          await refreshList.current(true);
           notify("success", current.last_sync_message ?? `Đã đồng bộ ${current.name}`);
           return;
         }
@@ -337,7 +347,7 @@ export function AdminProductsWorkspace({
 
   async function openAllBalances() {
     setShowAllBalances(true);
-    if (allBalances) return;
+    setAllBalances(null);
     try {
       const response = await fetch("/api/admin/providers?include_balances=true", { cache: "no-store" });
       const payload = await response.json().catch(() => ({}));
@@ -349,18 +359,19 @@ export function AdminProductsWorkspace({
         ...nextBalances.map((item) => [item.code, balanceText(item, false)]),
       ]));
     } catch (error) {
+      setShowAllBalances(false);
       notify("error", error instanceof Error ? error.message : "Không thể lấy số dư các nguồn");
     }
   }
 
   const selectable = data.items;
-  const allBalanceViews = allBalances ? providers.map((source) => {
+  const allBalanceViews = allBalances ? sources.filter(item => item.type === "API").map((source) => {
     const item = allBalances.find((candidate) => candidate.code === source.code);
     return item ? {
       code: item.code,
       label: balanceText(item, false),
       message: item.message,
-      name: item.name,
+      name: item.name || source.name,
       status: item.status,
     } : {
       code: source.code,
@@ -371,91 +382,64 @@ export function AdminProductsWorkspace({
     };
   }) : null;
 
-  return <div className="space-y-3">
-    {toast ? <div className={cn("fixed right-5 top-5 z-[160] flex max-w-sm items-center gap-3 rounded-md px-4 py-3 text-sm font-semibold text-white shadow-2xl", toast.tone === "success" ? "bg-emerald-600" : "bg-red-600")}>{toast.tone === "success" ? <Check size={17} /> : <AlertTriangle size={17} />}{toast.text}</div> : null}
+  return <div className={report.report}>
+    {toast ? <div role="status" className={cn("fixed right-5 top-5 z-[160] flex max-w-[min(24rem,90vw)] items-center gap-3 rounded-md px-4 py-3 text-sm font-semibold text-white shadow-2xl", toast.tone === "success" ? "bg-emerald-600" : "bg-red-600")}>{toast.tone === "success" ? <Check size={17} /> : <AlertTriangle size={17} />}{toast.text}</div> : null}
 
-    {/* Top Workspace Switcher: Sản phẩm của tôi vs Sản phẩm nguồn API */}
-    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-      <div className="grid w-full grid-cols-2 gap-1.5 rounded-xl border border-slate-200/90 bg-slate-100/90 p-1.5 shadow-2xs sm:w-auto sm:min-w-[460px] md:min-w-[560px]">
-        <button
-          type="button"
-          onClick={() => switchTab("OWN")}
-          className={cn(
-            "inline-flex h-10 items-center justify-center gap-2 rounded-lg px-5 text-sm font-bold transition-all cursor-pointer",
-            isOwnTab
-              ? "bg-emerald-600 text-white shadow-sm ring-1 ring-emerald-500"
-              : "text-slate-600 hover:text-ink hover:bg-slate-200/70",
-          )}
-        >
-          <Package className={cn("h-4 w-4", isOwnTab ? "text-white" : "text-slate-500")} />
-          <span>Sản phẩm của tôi</span>
+    <header className={report.heading}>
+      <h2>Quản lý sản phẩm</h2>
+      <div className={report.tools}>
+        <button type="button" className={report.action} disabled={revalidating}
+          onClick={() => void refreshList.current(true)} aria-label="Làm mới danh sách" title="Làm mới danh sách">
+          <RefreshCw className={revalidating ? "animate-spin" : ""} size={16}/>
         </button>
-
-        <button
-          type="button"
-          onClick={() => switchTab("API")}
-          className={cn(
-            "inline-flex h-10 items-center justify-center gap-2 rounded-lg px-5 text-sm font-bold transition-all cursor-pointer",
-            !isOwnTab
-              ? "bg-blue-600 text-white shadow-sm ring-1 ring-blue-500"
-              : "text-slate-600 hover:text-ink hover:bg-slate-200/70",
-          )}
-        >
-          <Database className={cn("h-4 w-4", !isOwnTab ? "text-white" : "text-slate-500")} />
-          <span>Sản phẩm nguồn API</span>
-        </button>
+        {canEdit && <button type="button" className={report.primary} onClick={() => setEditor({ mode: "CREATE" })}>
+          <Plus size={16}/>Thêm sản phẩm
+        </button>}
       </div>
+    </header>
 
-      <Button
-        className="h-10 shrink-0 gap-2 rounded-xl bg-navy px-4 text-xs font-bold text-white shadow-sm hover:bg-navy/90"
-        onClick={() => setEditor({ mode: "CREATE" })}
-      >
-        <Plus size={16} />
-        <span>Tạo sản phẩm mới</span>
-      </Button>
-    </div>
+    <ProductsToolbar
+      allBalances={allBalanceViews} balanceLabel={balanceText(balance, false)}
+      balanceLabels={balanceLabels} balanceLoading={balanceLoading}
+      canReadProviders={canReadProviders} canSync={canSync}
+      counts={pending || failed ? null : data.counts}
+      onCloseBalances={() => setShowAllBalances(false)}
+      onOpenBalances={() => void openAllBalances()} onProvider={changeProvider}
+      onQuery={setQueryInput} onSwitch={switchTab}
+      onStatus={next => { setStatus(next); setPage(1); setSelectedIds(new Set()); }}
+      onSync={() => void syncProvider()} provider={provider} providers={sources}
+      query={queryInput} revalidating={revalidating} showAllBalances={showAllBalances}
+      status={status} syncing={syncing}
+    />
 
-    {isOwnTab ? (
-      <OwnProductsSection
-        busyIds={busyIds}
-        data={data}
-        onCreate={() => setEditor({ mode: "CREATE" })}
-        onDelete={(item) => setDeleteTarget(item)}
-        onEdit={(item) => setEditor({ mode: "EDIT", product: item, tab: "SHOP" })}
-        onFeatured={(item) =>
-          void patchProduct(
-            item,
-            { is_featured: !item.is_featured },
-            item.is_featured ? "Đã bỏ đánh dấu bán chạy" : "Đã đánh dấu bán chạy",
-          )
-        }
-        onManageInventory={(item) => void openQuickInventory(item)}
-        onPage={setPage}
-        onQuery={setQueryInput}
-        onStatus={(next) => {
-          setStatus(next);
-          setPage(1);
-        }}
-        onVisibility={(item) =>
-          void patchProduct(
-            item,
-            { is_active: !item.is_active },
-            item.is_active ? "Đã ẩn sản phẩm" : "Đã mở bán sản phẩm",
-          )
-        }
-        query={queryInput}
-        revalidating={revalidating}
-        status={status}
+    {failed ? <div className={s.empty} role="alert">
+      <AlertTriangle/>Không thể tải danh sách sản phẩm.
+      <button type="button" className={report.action} onClick={() => void refreshList.current(true)}>Thử lại</button>
+    </div> : pending ? <div className={s.empty} role="status"><LoaderCircle className="animate-spin"/>Đang tải sản phẩm…</div> : <>
+      {selectedIds.size > 0 && tab === "API" && canEdit && <section className={s.selection}>
+        <strong>Đã chọn {selectedIds.size} sản phẩm</strong>
+        <Button disabled={busyIds.size > 0} onClick={() => void bulkVisibility(Array.from(selectedIds), true)}>Hiện trên shop</Button>
+        <Button disabled={busyIds.size > 0} onClick={() => void bulkVisibility(Array.from(selectedIds), false)} variant="secondary">Ẩn khỏi shop</Button>
+        <button type="button" onClick={() => setSelectedIds(new Set())}>Bỏ chọn</button>
+      </section>}
+      <ProductsTable
+        busyIds={busyIds} data={data} tab={tab} canEdit={canEdit} canSync={canSync && !syncing}
+        onCreateOwn={item => setEditor({ mode: "CREATE", basedOn: item.name })}
+        onDelete={setDeleteTarget} onEdit={(product, tab = "SHOP") => setEditor({ mode: "EDIT", product, tab })}
+        onManageInventory={item => void openQuickInventory(item)}
+        onFeatured={item => void patchProduct(item, { is_featured: !item.is_featured }, item.is_featured ? "Đã bỏ bán chạy" : "Đã đánh dấu bán chạy")}
+        onPage={next => { setPage(next); setSelectedIds(new Set()); }}
+        onSelect={(item, selected) => setSelectedIds(current => {
+          const next = new Set(current);
+          if (selected) next.add(item.id); else next.delete(item.id);
+          return next;
+        })}
+        onSelectAll={selected => setSelectedIds(selected ? new Set(selectable.map(item => item.id)) : new Set())}
+        onSync={code => void syncProvider(code)}
+        onVisibility={item => void patchProduct(item, { is_active: !item.is_active }, item.is_active ? "Đã ẩn sản phẩm" : "Đã mở bán sản phẩm")}
+        selectedIds={selectedIds}
       />
-    ) : (
-      <>
-        <ProductsToolbar allBalances={allBalanceViews} balanceLabel={balanceText(balance, false)} balanceLabels={balanceLabels} balanceLoading={balanceLoading} counts={data.counts} onCloseBalances={() => setShowAllBalances(false)} onCreate={() => setEditor({ mode: "CREATE" })} onOpenBalances={() => void openAllBalances()} onProvider={changeProvider} onQuery={setQueryInput} onStatus={(next) => { setStatus(next); setPage(1); setSelectedIds(new Set()); }} onSync={() => void syncProvider()} provider={provider} providers={providers} query={queryInput} revalidating={revalidating} showAllBalances={showAllBalances} status={status} syncing={syncing === provider} />
-
-        {selectedIds.size ? <section className="sticky top-3 z-20 flex flex-wrap items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-3 shadow-lg shadow-slate-900/5"><strong className="mr-2 text-sm text-ink">Đã chọn {selectedIds.size} sản phẩm</strong><Button className="h-9" disabled={busyIds.size > 0} onClick={() => void bulkVisibility(Array.from(selectedIds), true)}>Hiện trên shop</Button><Button className="h-9" disabled={busyIds.size > 0} onClick={() => void bulkVisibility(Array.from(selectedIds), false)} variant="secondary">Ẩn khỏi shop</Button><button className="ml-auto h-9 px-2 text-sm font-semibold text-slate-500 hover:text-ink" onClick={() => setSelectedIds(new Set())} type="button">Bỏ chọn</button></section> : null}
-
-        <ProductsTable busyIds={busyIds} data={data} onAdd={(item) => void patchProduct(item, { is_active: true }, `Đã thêm ${item.name} vào shop`).then((ok) => { if (ok) setEditor({ mode: "EDIT", product: { ...item, is_active: true }, tab: "SHOP" }); })} onDelete={(item) => setDeleteTarget(item)} onEdit={(item, tab = "SHOP") => setEditor({ mode: "EDIT", product: item, tab })} onFeatured={(item) => void patchProduct(item, { is_featured: !item.is_featured }, item.is_featured ? "Đã bỏ bán chạy" : "Đã đánh dấu bán chạy")} onPage={setPage} onSelect={(item, selected) => setSelectedIds((current) => { const next = new Set(current); if (selected) next.add(item.id); else next.delete(item.id); return next; })} onSelectAll={(selected) => setSelectedIds(selected ? new Set(selectable.map((item) => item.id)) : new Set())} onSync={(code) => void syncProvider(code)} onVisibility={(item) => void patchProduct(item, { is_active: !item.is_active }, item.is_active ? "Đã ẩn sản phẩm" : "Đã đưa sản phẩm lên bán")} selectedIds={selectedIds} view={view} />
-      </>
-    )}
+    </>}
 
     {deleteTarget ? (
       <div className="fixed inset-0 z-[120] grid place-items-center bg-slate-950/50 p-4 backdrop-blur-[2px]">
@@ -533,14 +517,36 @@ export function AdminProductsWorkspace({
       </div>
     ) : null}
 
-    {editor ? <ProductEditorDrawer initialTab={editor.mode === "EDIT" ? editor.tab : "SHOP"} mode={editor.mode} notify={notify} onClose={() => setEditor(null)} onSaved={(productResult, created) => { setEditor(null); invalidateAdminProductListCache(); if (productResult && !created) { setData((current) => ({ ...current, items: current.items.map((item) => item.id === productResult.id ? productResult : item) })); void loadCurrent(true); return; } if (created) { setProvider("OWN_STORE"); setStatus("ALL"); setPage(1); void loadCurrent(true); } }} product={editor.mode === "EDIT" ? editor.product : null} providers={providers} /> : null}
+    {editor && <ProductEditorDrawer
+      initialTab={editor.mode === "EDIT" ? editor.tab : "SHOP"}
+      mode={editor.mode} notify={notify} onClose={() => setEditor(null)}
+      basedOn={editor.mode === "CREATE" ? editor.basedOn : undefined}
+      product={editor.mode === "EDIT" ? editor.product : null} providers={sources} canEdit={canEdit}
+      onSaved={(productResult, created) => {
+        setEditor(null);
+        invalidateAdminProductListCache();
+        if (created) {
+          changeProvider("OWN_STORE");
+          setStatus("ALL");
+          setQueryInput("");
+          setQuery("");
+          setPage(1);
+          if (provider !== "OWN_STORE" || status !== "ALL" || query || page !== 1) return;
+        } else if (productResult) {
+          setData(current => ({
+            ...current, items: current.items.map(item => item.id === productResult.id ? productResult : item),
+          }));
+        }
+        void refreshList.current(true);
+      }}
+    />}
 
     {inventoryTarget ? (
       <ProductInventoryManager
         onClose={() => {
           setInventoryTarget(null);
           invalidateAdminProductListCache();
-          void loadCurrent(true);
+          void refreshList.current(true);
         }}
         productId={inventoryTarget.id}
         productName={inventoryTarget.name}

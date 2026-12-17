@@ -27,12 +27,12 @@ export function productAttentionReason(product: Product) {
   if (!product.is_active) return null;
   const isOwn = productProviderCode(product).toUpperCase() === "OWN_STORE";
   if (product.stock_status === "OUT_OF_STOCK") {
-    return isOwn ? "Kho tài khoản đã hết hàng nhưng sản phẩm đang bật bán" : "Nguồn hết hàng nhưng shop đang bán";
+    return isOwn ? "Hết hàng, vẫn đang mở bán" : "Nguồn hết hàng, vẫn đang mở bán";
   }
   if (product.stock_status === "DISABLED") return "Sản phẩm nguồn đã bị khóa";
   if (!isOwn && product.cost_price_known === true && product.sell_price <= product.cost_price) return "Giá bán không cao hơn giá vốn";
   if (!product.provider) return "Không tìm thấy nguồn hàng";
-  if (!product.provider_product) return "Mapping sản phẩm nguồn bị thiếu";
+  if (!product.provider_product) return "Thiếu liên kết với sản phẩm nguồn";
   if (product.provider.is_active === false) return "Nguồn hàng đang tắt";
   if (product.provider_product.is_active === false) return "Sản phẩm nguồn không còn hoạt động";
   return null;

@@ -1,24 +1,27 @@
 "use client";
 
-import {
-  AlertTriangle,
-  LoaderCircle,
-  Search,
-  X,
-} from "lucide-react";
+import { AlertTriangle, Boxes, Database, Eye, EyeOff, LoaderCircle, PackageOpen, Search, Store, Warehouse, X } from "lucide-react";
 import { Input } from "@/components/ui/Input";
-import { cn } from "@/lib/utils";
 import type { AdminProductListCounts, AdminProductListStatus } from "@/types/products";
 import type { Provider } from "@/types/providers";
 import { SourceContextBar, type ProviderBalanceView } from "./SourceContextBar";
 import { SourceSelector } from "./SourceSelector";
+import s from "./catalog.module.css";
+
+const filters = [
+  { id: "ALL", key: "all", label: "Tất cả", icon: Boxes, color: "var(--sky)" },
+  { id: "ACTIVE", key: "active", label: "Đang bán", icon: Eye, color: "var(--jade)" },
+  { id: "HIDDEN", key: "hidden", label: "Đang ẩn", icon: EyeOff, color: "var(--sub)" },
+  { id: "OUT_OF_STOCK", key: "outOfStock", label: "Hết hàng", icon: PackageOpen, color: "var(--gold)" },
+  { id: "ATTENTION", key: "attention", label: "Cần xử lý", icon: AlertTriangle, color: "#e76858" },
+] as const;
 
 export function ProductsToolbar({
   allBalances,
   balanceLabel,
   balanceLabels,
   balanceLoading,
-  counts,
+  counts, canReadProviders, canSync, onSwitch,
   onCloseBalances,
   onOpenBalances,
   onProvider,
@@ -37,9 +40,11 @@ export function ProductsToolbar({
   balanceLabel: string;
   balanceLabels: Record<string, string | undefined>;
   balanceLoading: boolean;
-  counts: AdminProductListCounts;
+  counts: AdminProductListCounts | null;
+  canReadProviders: boolean;
+  canSync: boolean;
+  onSwitch: (tab: "SHOP" | "OWN" | "API") => void;
   onCloseBalances: () => void;
-  onCreate?: () => void;
   onOpenBalances: () => void;
   onProvider: (provider: string) => void;
   onQuery: (query: string) => void;
@@ -51,128 +56,40 @@ export function ProductsToolbar({
   revalidating: boolean;
   showAllBalances: boolean;
   status: AdminProductListStatus;
-  syncing: boolean;
+  syncing: string | null;
 }) {
-  const secondaryStatus = ["ALL", "HIDDEN", "OUT_OF_STOCK"].includes(status) ? status : "";
-
-  return (
-    <div className="space-y-3">
-      <h2 className="sr-only">Trung tâm quản lý sản phẩm</h2>
-
-      <section className="overflow-visible rounded-xl border border-slate-200 bg-white shadow-soft">
-        {/* Row 1: Status Filter Tabs + Action Button */}
-        <div className="flex flex-col gap-3 border-b border-slate-200/80 bg-slate-50/70 p-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-1.5 overflow-x-auto">
-            <button
-              className={cn(
-                "inline-flex h-9 items-center gap-2 rounded-lg px-3.5 text-xs font-bold transition whitespace-nowrap",
-                status === "ACTIVE"
-                  ? "bg-white text-slate-900 shadow-2xs ring-1 ring-slate-200/80"
-                  : "text-slate-600 hover:text-slate-900 hover:bg-white/60",
-              )}
-              onClick={() => onStatus("ACTIVE")}
-              type="button"
-            >
-              <span className="h-2 w-2 rounded-full bg-emerald-500" />
-              <span>Đang bán</span>
-              <span
-                className={cn(
-                  "rounded-full px-1.5 py-0.5 text-[11px] tabular-nums",
-                  status === "ACTIVE" ? "bg-slate-100 text-slate-700" : "bg-slate-200/60 text-slate-500",
-                )}
-              >
-                {counts.active}
-              </span>
-            </button>
-
-            <button
-              className={cn(
-                "inline-flex h-9 items-center gap-2 rounded-lg px-3.5 text-xs font-bold transition whitespace-nowrap",
-                status === "ATTENTION"
-                  ? "bg-amber-50 text-amber-900 shadow-2xs ring-1 ring-amber-300"
-                  : "text-slate-600 hover:text-slate-900 hover:bg-white/60",
-              )}
-              onClick={() => onStatus("ATTENTION")}
-              type="button"
-            >
-              <AlertTriangle className={status === "ATTENTION" ? "text-amber-600" : "text-slate-400"} size={14} />
-              <span>Cần xử lý</span>
-              <span
-                className={cn(
-                  "rounded-full px-1.5 py-0.5 text-[11px] tabular-nums",
-                  status === "ATTENTION" ? "bg-amber-100 text-amber-800" : "bg-slate-200/60 text-slate-500",
-                )}
-              >
-                {counts.attention}
-              </span>
-            </button>
-
-            <span aria-hidden className="mx-1 hidden h-5 w-px bg-slate-200 sm:block" />
-
-            <select
-              className={cn(
-                "h-9 rounded-lg border bg-white px-3 text-xs font-semibold outline-none transition",
-                secondaryStatus
-                  ? "border-slate-400 text-slate-900 bg-slate-100/60 shadow-2xs"
-                  : "border-slate-200 text-slate-600 hover:border-slate-300",
-              )}
-              onChange={(event) => onStatus(event.target.value as AdminProductListStatus)}
-              value={secondaryStatus}
-            >
-              <option disabled value="">Bộ lọc khác</option>
-              <option value="ALL">Tất cả ({counts.all})</option>
-              <option value="HIDDEN">Đang ẩn ({counts.hidden})</option>
-              <option value="OUT_OF_STOCK">Hết hàng ({counts.outOfStock})</option>
-            </select>
-          </div>
-
-          <div className="flex flex-1 flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:max-w-xl sm:ml-auto">
-            <div className="w-full sm:w-[210px] shrink-0">
-              <SourceSelector
-                balanceLabels={balanceLabels}
-                onProvider={onProvider}
-                provider={provider}
-                providers={providers}
-                view="SHOP"
-              />
-            </div>
-            <div className="relative flex-1 min-w-0">
-              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
-              <Input
-                className="h-9 pl-9 pr-9 text-xs rounded-lg border-slate-200 transition focus:border-slate-400"
-                onChange={(event) => onQuery(event.target.value)}
-                placeholder="Tìm tên, mã hoặc slug sản phẩm API..."
-                value={query}
-              />
-              {query ? (
-                <button
-                  aria-label="Xóa tìm kiếm"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                  onClick={() => onQuery("")}
-                  type="button"
-                >
-                  <X size={14} />
-                </button>
-              ) : revalidating ? (
-                <LoaderCircle className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-slate-400" size={14} />
-              ) : null}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <SourceContextBar
-        allBalances={allBalances}
-        balanceLabel={balanceLabel}
-        balanceLoading={balanceLoading}
-        onCloseBalances={onCloseBalances}
-        onOpenBalances={onOpenBalances}
-        onSync={onSync}
-        provider={provider}
-        providers={providers}
-        showAllBalances={showAllBalances}
-        syncing={syncing}
-      />
+  const own = provider === "OWN_STORE";
+  const shop = provider === "ALL";
+  const api = !own && !shop;
+  return <section className={s.toolbar} aria-label="Lọc sản phẩm">
+    <div className={s.controls}>
+      <div className={s.tabs}>
+        <button type="button" aria-pressed={shop} onClick={() => onSwitch("SHOP")}><Store size={16}/>Gian hàng</button>
+        <button type="button" aria-pressed={own} onClick={() => onSwitch("OWN")}><Warehouse size={16}/>Kho của tôi</button>
+        <button type="button" aria-pressed={api} onClick={() => onSwitch("API")}><Database size={16}/>Nguồn API</button>
+      </div>
+      {api && <SourceSelector balanceLabels={balanceLabels} onProvider={onProvider} provider={provider} providers={providers} view="SHOP"/>}
+      <div className={s.search}>
+        <Search size={16}/>
+        <Input aria-label="Tìm sản phẩm" maxLength={120} value={query} onChange={event => onQuery(event.target.value)}
+          placeholder={shop ? "Tìm sản phẩm trong cả hai kho…" : own ? "Tìm tên hoặc đường dẫn sản phẩm…" : "Tìm tên, mã nguồn hoặc đường dẫn…"}/>
+        {query ? <button aria-label="Xóa tìm kiếm" type="button" onClick={() => onQuery("")}><X size={15}/></button>
+          : revalidating && <LoaderCircle className="animate-spin" size={15}/>}
+      </div>
     </div>
-  );
+    {shop && <p className={s.explain}>Mỗi dòng là một sản phẩm riêng. Đổi giá hoặc ẩn một dòng chỉ áp dụng cho sản phẩm đó.</p>}
+    {api && canReadProviders && <SourceContextBar
+      allBalances={allBalances} balanceLabel={balanceLabel} balanceLoading={balanceLoading}
+      onCloseBalances={onCloseBalances} onOpenBalances={onOpenBalances} onSync={onSync}
+      provider={provider} providers={providers} showAllBalances={showAllBalances}
+      syncing={syncing} canSync={canSync}
+    />}
+    <div className={s.filters} role="group" aria-label="Trạng thái sản phẩm">
+      {filters.map(({id, key, label, icon: Icon, color}) =>
+        <button type="button" key={id} aria-pressed={status === id} onClick={() => onStatus(id)}>
+          <span style={{color}}><Icon size={18}/></span>
+          <span>{label}<b>{counts ? counts[key].toLocaleString("vi-VN") : "—"}</b></span>
+        </button>)}
+    </div>
+  </section>;
 }

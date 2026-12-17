@@ -43,16 +43,25 @@ export function SourceSelector({
     detailsRef.current?.removeAttribute("open");
   }
 
-  return <details className="group relative min-w-0" ref={detailsRef}>
+  return <details className="group relative min-w-0" ref={detailsRef}
+    onBlur={event => {
+      if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+    }}
+    onKeyDown={event => {
+      if (event.key === "Escape") {
+        event.currentTarget.open = false;
+        event.currentTarget.querySelector("summary")?.focus();
+      }
+    }}>
     <summary className="flex h-9 w-full cursor-pointer list-none items-center justify-between gap-2.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-ink hover:border-slate-400 transition shadow-2xs">
       <span className="truncate">{selected.name}</span>
       <ChevronDown className="shrink-0 text-slate-400 transition group-open:rotate-180" size={14} />
     </summary>
-    <div className="absolute left-0 top-11 z-40 w-[min(320px,calc(100vw-3rem))] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
+    <div className="absolute left-0 top-11 z-40 w-[min(300px,calc(100vw-4rem))] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
       <div className="relative border-b border-slate-200 p-2.5">
         <Search className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
         <input
-          autoFocus
+          aria-label="Tìm nguồn hàng"
           className="h-9 w-full rounded-md border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs outline-none focus:border-slate-400"
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Tìm nguồn hàng..."

@@ -74,14 +74,14 @@ function ChoiceCard({
 
 export function ShopProductPanel({ draft, onChange, onManageInventory, product }: Props) {
   const sellPrice = parseMoneyInput(draft.sellPrice) ?? 0;
-  const cost = hasKnownProductCost(product) ? Number(product?.cost_price) : null;
+  const linkedSource = Boolean(product && productProviderCode(product) !== "OWN_STORE");
+  const cost = linkedSource && hasKnownProductCost(product) ? Number(product?.cost_price) : null;
   const profit = cost == null ? null : sellPrice - cost;
   const margin = cost == null || sellPrice <= 0 ? null : (profit! / sellPrice) * 100;
   const attention = product
     ? productAttentionReason({ ...product, is_active: draft.isActive, sell_price: sellPrice })
     : null;
   const savedLocalInventory = product?.fulfillment_mode === "LOCAL_INVENTORY";
-  const linkedSource = Boolean(product && productProviderCode(product) !== "OWN_STORE");
   const [advancedOpen, setAdvancedOpen] = useState(Boolean(
     draft.description || draft.warrantyPolicy !== "Không bảo hành",
   ));
@@ -114,8 +114,8 @@ export function ShopProductPanel({ draft, onChange, onManageInventory, product }
   return <div className="grid gap-3 lg:grid-cols-2 lg:items-start">
     {attention ? <div className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs font-semibold leading-5 text-amber-800 lg:col-span-2"><AlertTriangle className="mt-0.5 shrink-0" size={14} />{attention}.</div> : null}
 
-    <section className="rounded-lg border border-slate-200 bg-slate-50/70 p-4">
-      <SectionTitle hint="Những thông tin chính khách nhìn thấy khi chọn sản phẩm.">Thông tin cơ bản</SectionTitle>
+    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <SectionTitle hint="Tên và giá hiển thị cho khách hàng.">Thông tin cơ bản</SectionTitle>
       <div className="mt-3 space-y-3">
         <label className="block">
           <span className="mb-1.5 block text-sm font-semibold text-ink">Tên hiển thị <span className="text-red-500">*</span></span>
@@ -139,8 +139,8 @@ export function ShopProductPanel({ draft, onChange, onManageInventory, product }
       </div>
     </section>
 
-    <section className="rounded-lg border border-emerald-200 bg-emerald-50/40 p-4">
-      <SectionTitle hint="Chọn nơi sản phẩm xuất hiện và có thể tạm ẩn bất kỳ lúc nào.">Nơi bán</SectionTitle>
+    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <SectionTitle hint="Chọn kênh hiển thị và trạng thái bán.">Kênh bán</SectionTitle>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <ChoiceCard checked={draft.showOnWeb} description="Hiện trong danh mục và trang sản phẩm" icon={Globe2} label="Website" onChange={(checked) => onChange((value) => ({ ...value, showOnWeb: checked }))} />
         <ChoiceCard checked={draft.showOnTelegram} description="Hiện trong bot và gửi thông báo khi mở bán" icon={MessageCircle} label="Telegram" onChange={(checked) => onChange((value) => ({ ...value, showOnTelegram: checked }))} />
@@ -157,7 +157,7 @@ export function ShopProductPanel({ draft, onChange, onManageInventory, product }
       </label>
     </section>
 
-    <section className="rounded-lg border border-sky-200 bg-sky-50/40 p-4">
+    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <SectionTitle hint="Quyết định hệ thống lấy hàng ở đâu sau khi khách thanh toán.">Giao hàng</SectionTitle>
         {savedLocalInventory && draft.fulfillmentMode === "LOCAL_INVENTORY" && onManageInventory ? <button className="inline-flex h-9 items-center gap-2 rounded-md bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-700" onClick={onManageInventory} type="button"><PackageOpen size={15} />Quản lý kho</button> : null}
@@ -168,7 +168,7 @@ export function ShopProductPanel({ draft, onChange, onManageInventory, product }
           <select className={selectClass} onChange={(event) => onChange((value) => ({ ...value, fulfillmentMode: event.target.value as FulfillmentType }))} value={draft.fulfillmentMode}>
             {linkedSource ? <option value="API">Tự động qua API nguồn</option> : null}
             <option value="LOCAL_INVENTORY">Tự động từ kho tài khoản</option>
-            <option value="MANUAL">Admin giao thủ công</option>
+            <option value="MANUAL">Tự làm và giao thủ công</option>
           </select>
         </label>
         <label className="block">
@@ -184,12 +184,12 @@ export function ShopProductPanel({ draft, onChange, onManageInventory, product }
         {draft.checkoutInputMode === "EMAIL" ? "Checkout sẽ yêu cầu khách nhập email và lưu email cùng đơn hàng." : "Khách có thể thanh toán ngay mà không phải nhập thêm dữ liệu giao hàng."}
       </div>
       {draft.fulfillmentMode === "LOCAL_INVENTORY" && savedLocalInventory ? <p className="mt-3 text-xs font-medium text-slate-600">{inventoryStats ? <>Sẵn sàng <strong className="text-emerald-700">{inventoryStats.available}</strong> · Đã giao <strong>{inventoryStats.delivered}</strong> · Tạm khóa <strong>{inventoryStats.disabled}</strong> · Đang giữ <strong>{inventoryStats.reserved}</strong></> : "Đang tải số lượng kho…"}</p> : null}
-      {draft.fulfillmentMode === "LOCAL_INVENTORY" && !savedLocalInventory ? <p className="mt-3 text-xs font-medium text-amber-700">Sau khi lưu, bạn có thể bấm nút &ldquo;Nạp / Xem kho&rdquo; ngay ngoài bảng để nạp tài khoản.</p> : null}
+      {draft.fulfillmentMode === "LOCAL_INVENTORY" && !savedLocalInventory ? <p className="mt-3 text-xs font-medium text-amber-700">Sau khi lưu, chọn “Quản lý kho” trong danh sách sản phẩm để nạp tài khoản.</p> : null}
     </section>
 
-    <details className="group rounded-lg border border-amber-200 bg-amber-50/35" onToggle={(event) => setAdvancedOpen(event.currentTarget.open)} open={advancedOpen}>
+    <details className="group rounded-2xl border border-slate-200 bg-white shadow-sm" onToggle={(event) => setAdvancedOpen(event.currentTarget.open)} open={advancedOpen}>
       <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3.5">
-        <ShieldCheck className="text-amber-600" size={18} />
+        <ShieldCheck className="text-emerald-600" size={18} />
         <span className="min-w-0 flex-1"><strong className="block text-sm text-ink">Chính sách và mô tả</strong><small className="mt-0.5 block text-xs text-slate-500">Tùy chọn nâng cao, có thể bổ sung sau.</small></span>
         <ChevronDown className="text-slate-400 transition group-open:rotate-180" size={17} />
       </summary>

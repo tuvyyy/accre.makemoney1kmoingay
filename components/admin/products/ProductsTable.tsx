@@ -2,66 +2,49 @@
 
 import { PackageOpen } from "lucide-react";
 import { ProductPagination } from "./ProductPagination";
-import { ProductMobileCard, ProductRow } from "./ProductRow";
-import type { AdminProductListResult, AdminProductView, Product } from "@/types/products";
+import { ProductRow, type ProductActions } from "./ProductRow";
+import type { AdminProductListResult } from "@/types/products";
+import { productProviderCode } from "./product-helpers";
+import s from "./catalog.module.css";
 
-export function ProductsTable({
-  busyIds, data, onAdd, onDelete, onEdit, onFeatured, onPage, onSelect, onSelectAll,
-  onSync, onVisibility, selectedIds, view,
-}: {
+export function ProductsTable({ busyIds, data, onPage, onSelectAll, selectedIds, tab, ...actions }: ProductActions & {
+  tab: "SHOP" | "OWN" | "API";
   busyIds: Set<string>;
   data: AdminProductListResult;
-  onAdd: (product: Product) => void;
-  onDelete: (product: Product) => void;
-  onEdit: (product: Product, tab?: "SHOP" | "SOURCE") => void;
-  onFeatured: (product: Product) => void;
   onPage: (page: number) => void;
-  onSelect: (product: Product, selected: boolean) => void;
   onSelectAll: (selected: boolean) => void;
-  onSync: (code: string) => void;
-  onVisibility: (product: Product) => void;
   selectedIds: Set<string>;
-  view: AdminProductView;
 }) {
-  const selectable = data.items.filter((item) => view === "SHOP" || !item.is_active);
-  const allSelected = selectable.length > 0 && selectable.every((item) => selectedIds.has(item.id));
-  const first = data.total === 0 ? 0 : ((data.page - 1) * data.pageSize) + 1;
-  const last = Math.min(data.total, data.page * data.pageSize);
-  const sourceView = view === "SOURCE";
-  const rowProps = (product: Product) => ({
-    busy: busyIds.has(product.id),
-    checked: selectedIds.has(product.id),
-    onAdd,
-    onDelete,
-    onEdit,
-    onFeatured,
-    onSelect,
-    onSync,
-    onVisibility,
-    product,
-    view,
-  });
-
-  return <section className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-    {data.items.length ? <>
-      <div className="hidden overflow-x-auto md:block">
-        <table className="w-full min-w-[840px] border-collapse text-left text-sm">
-          <thead className="h-10 bg-slate-50 text-[11px] font-bold uppercase tracking-wide text-slate-500"><tr className="border-b border-slate-200">
-            <th className="w-11 px-3"><input aria-label="Chọn tất cả" checked={allSelected} onChange={(event) => onSelectAll(event.target.checked)} type="checkbox" /></th>
-            <th className="px-3">{sourceView ? "Sản phẩm nguồn" : "Sản phẩm"}</th>
-            <th className="w-40 px-3">{sourceView ? "Giá vốn" : "Giá và lợi nhuận"}</th>
-            <th className="w-28 px-3">Tồn kho</th>
-            <th className="w-28 px-3">{sourceView ? "Trong shop" : "Trạng thái"}</th>
-            <th className="w-28 px-3 text-right">Thao tác</th>
-          </tr></thead>
-          <tbody>{data.items.map((product) => <ProductRow key={product.id} {...rowProps(product)} />)}</tbody>
-        </table>
-      </div>
-      <div className="divide-y divide-slate-100 md:hidden">
-        <label className="flex items-center gap-2 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-600"><input checked={allSelected} onChange={(event) => onSelectAll(event.target.checked)} type="checkbox" />Chọn tất cả trên trang</label>
-        {data.items.map((product) => <ProductMobileCard key={product.id} {...rowProps(product)} />)}
-      </div>
-    </> : <div className="px-6 py-20 text-center"><PackageOpen className="mx-auto text-slate-300" size={34} /><p className="mt-3 font-semibold text-slate-700">{sourceView ? "Không có sản phẩm nguồn phù hợp" : "Chưa có sản phẩm phù hợp bộ lọc"}</p><p className="mt-1 text-sm text-slate-400">{sourceView ? "Thử đổi kho hoặc từ khóa tìm kiếm." : "Thử đổi nguồn, trạng thái hoặc từ khóa tìm kiếm."}</p></div>}
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3"><span className="text-sm text-slate-500">Hiển thị {first}–{last} / {data.total}</span><ProductPagination onPage={onPage} page={data.page} pageSize={data.pageSize} total={data.total} /></div>
+  const selectable = tab === "API" && actions.canEdit;
+  const allSelected = data.items.length > 0 && data.items.every(item => selectedIds.has(item.id));
+  const first = data.items.length ? (data.page - 1) * data.pageSize + 1 : 0;
+  const last = data.items.length ? first + data.items.length - 1 : 0;
+  return <section className={s.list} aria-label="Danh sách sản phẩm">
+    {data.items.length ? <table>
+      <thead><tr>
+        {selectable && <th className={s.check}>
+          <label><input type="checkbox" aria-label="Chọn tất cả trên trang" checked={allSelected}
+            ref={input => { if (input) input.indeterminate = !allSelected && data.items.some(item => selectedIds.has(item.id)); }}
+            onChange={event => onSelectAll(event.target.checked)}/><span>Chọn cả trang</span></label>
+        </th>}
+        <th>Sản phẩm</th>
+        <th className={s.price}>{tab === "API" ? "Giá bán & lãi" : "Giá bán"}</th>
+        <th className={s.stock}>Tồn kho</th>
+        <th className={s.channels}>Kênh bán</th>
+        <th className={s.status}>Trạng thái</th>
+        <th className={s.last}>Thao tác</th>
+      </tr></thead>
+      <tbody>{data.items.map(product => <ProductRow key={product.id} {...actions} product={product}
+        own={tab === "OWN" || (tab === "SHOP" && productProviderCode(product).toUpperCase() === "OWN_STORE")}
+        mixed={tab === "SHOP"} selectable={selectable}
+        busy={busyIds.has(product.id)} checked={selectedIds.has(product.id)}/>)}</tbody>
+    </table> : <div className={s.empty}>
+      <PackageOpen size={30}/><strong>Không có sản phẩm phù hợp</strong>
+      <span>Thử chọn trạng thái khác hoặc đổi từ khóa tìm kiếm.</span>
+    </div>}
+    <footer>
+      <span>{first}–{last} / {data.total.toLocaleString("vi-VN")} sản phẩm</span>
+      <ProductPagination onPage={onPage} page={data.page} pageSize={data.pageSize} total={data.total}/>
+    </footer>
   </section>;
 }
