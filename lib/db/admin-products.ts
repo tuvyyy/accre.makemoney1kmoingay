@@ -110,7 +110,7 @@ export async function getAdminProductsPage(input: AdminProductListQuery): Promis
     with source as (
       select
         sp.id, sp.provider_product_id, sp.slug, sp.name, sp.sell_price,
-        sp.compare_at_price, sp.description, sp.warranty_policy, sp.support_level,
+        sp.compare_at_price, sp.description, sp.warranty_policy, sp.warranty_terms, pp.source_warranty_policy, sp.support_level,
         coalesce(
           to_jsonb(sp)->>'checkout_input_mode',
           case when lower(sp.name) like '%gemini%' then 'EMAIL' else 'NONE' end
@@ -201,7 +201,7 @@ export async function getAdminProductsPage(input: AdminProductListQuery): Promis
     ), paged as (
       select
         id, provider_product_id, slug, name, sell_price, compare_at_price, description,
-        warranty_policy, support_level, checkout_input_mode, is_active, show_on_web, show_on_telegram, created_at, updated_at,
+        warranty_policy, warranty_terms, source_warranty_policy, support_level, checkout_input_mode, is_active, show_on_web, show_on_telegram, created_at, updated_at,
         provider_id, external_product_id, cost_price, cost_price_known, category, image_url,
         fulfillment_mode, fulfillment_type, stock_quantity, stock_known, stock_status, is_featured,
         provider_code, provider_name, provider_type, provider_is_active,
@@ -268,7 +268,7 @@ export async function getAdminProductsPage(input: AdminProductListQuery): Promis
 export async function getAdminProductById(productId: string): Promise<Product | null> {
   if (!hasDatabaseConfig()) return fallbackProducts.find((product) => product.id === productId) ?? null;
   const [row] = await withDatabaseReadRetry((sql) => sql<Product[]>`
-    select sp.*,
+    select sp.*, pp.source_warranty_policy,
       pp.provider_id, pp.external_product_id, pp.cost_price,
       (pp.id is not null and pp.cost_price is not null) as cost_price_known,
       coalesce(pp.raw_data->>'category_name', pp.raw_data->>'category') as category,

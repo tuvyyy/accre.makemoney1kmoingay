@@ -22,7 +22,8 @@ import type { VintageProductPresentation } from "@/components/vintage/ProductCat
 import styles from "@/components/vintage/product-detail-envelope.module.css";
 import { takeEnvelopeOrigin } from "@/lib/envelope-origin";
 import { formatCurrency } from "@/lib/utils";
-import { displayWarrantyPolicy } from "@/lib/warranty";
+import { WarrantyDetails } from "@/components/shop/WarrantyDetails";
+import { displayWarrantyPolicy, policyLabel } from "@/lib/warranty";
 import { soldLabel, stockLabel } from "@/lib/product-stats";
 
 const RELATED_LIMIT = 3;
@@ -135,7 +136,7 @@ export function ProductDetailContent({
   const warranty = displayWarrantyPolicy(product.warranty_policy);
   const artwork = resolveProductArtwork(product);
   const facts = [
-    warranty ? { icon: ShieldCheck, text: warranty } : null,
+    warranty ? { icon: ShieldCheck, text: policyLabel(warranty, product.warranty_terms?.usage) } : null,
     status.unavailable ? null : { icon: PackageCheck, text: getDelivery(product) },
   ].filter((fact) => fact !== null);
 
@@ -175,6 +176,7 @@ export function ProductDetailContent({
         </ul>
       ) : null}
 
+      <WarrantyDetails terms={product.warranty_terms} policy={warranty} />
       <section className={styles.description}>
         <FormattedProductDescription
           className={styles.descriptionContent}

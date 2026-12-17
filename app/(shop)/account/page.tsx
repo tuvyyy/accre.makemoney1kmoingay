@@ -1,3 +1,5 @@
+import { WarrantyDetails } from "@/components/shop/WarrantyDetails";
+import { policyLabel } from "@/lib/warranty";
 import { LifeBuoy, PackageCheck } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -41,11 +43,16 @@ export default async function CustomerAccountPage() {
             return (
               <article className={styles.card} key={order.order_code}>
                 <div className="grid gap-4 sm:grid-cols-[minmax(0,1.6fr)_minmax(10rem,0.8fr)_auto] sm:items-center">
-                  <div><p className="font-semibold">{order.product_name}</p><p className={styles.code}>{order.order_code}</p><p className={styles.warranty}>{publicWarrantySummary(warranty)}</p></div>
+                  <div><p className="font-semibold">{order.product_name}</p><p className={styles.code}>{order.order_code}</p><p className={styles.warranty}>{publicWarrantySummary(warranty)}</p>
+                    {(order.warranty_terms_snapshot?.usage || order.warranty_terms_snapshot?.conditions || !!order.warranty_terms_snapshot?.remedies.length) && <details className="mt-2 text-sm">
+                      <summary className="cursor-pointer font-semibold">{policyLabel(order.warranty_policy_snapshot || "Chi tiết gói", order.warranty_terms_snapshot.usage)}</summary>
+                      <WarrantyDetails terms={order.warranty_terms_snapshot} policy={order.warranty_policy_snapshot} />
+                    </details>}
+                  </div>
                   <div><p className={styles.price}>{formatCurrency(order.sell_price)}</p><p className={styles.status}>{statusLabels[order.status]}</p></div>
                   <div className="flex flex-wrap gap-2 sm:justify-end">
                     <Link className={styles.button} href={`/order/${encodeURIComponent(order.order_code)}`}>Xem đơn</Link>
-                    <Link className={`${styles.button} ${styles.primary}`} href={`/account/orders/${encodeURIComponent(order.order_code)}/support`}><LifeBuoy size={16} />Yêu cầu hỗ trợ</Link>
+                    <Link className={`${styles.button} ${styles.primary}`} href={`/account/orders/${encodeURIComponent(order.order_code)}/support`}><LifeBuoy size={16} />{warranty.status === "ELIGIBLE" ? "Yêu cầu bảo hành" : "Yêu cầu hỗ trợ"}</Link>
                   </div>
                 </div>
               </article>

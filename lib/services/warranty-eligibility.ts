@@ -50,12 +50,12 @@ export function evaluateWarrantyEligibility(input: {
   if (definition.kind === "LOGIN") {
     return { status: "MANUAL_REVIEW", reason: "LOGIN_WARRANTY_REQUIRES_REVIEW", startedAt, expiresAt: null };
   }
-  if (definition.kind === "FULL") {
+  if (definition.kind === "FULL" && !validDate(order.warranty_expires_at)) {
     return { status: "ELIGIBLE", reason: "FULL_WARRANTY", startedAt, expiresAt: null };
   }
 
   const expiresAt = validDate(order.warranty_expires_at)
-    ?? new Date(startedAt.getTime() + definition.durationMinutes * 60_000);
+    ?? new Date(startedAt.getTime() + (definition.kind === "DURATION" ? definition.durationMinutes : 0) * 60_000);
   return now.getTime() <= expiresAt.getTime()
     ? { status: "ELIGIBLE", reason: "WITHIN_WARRANTY_WINDOW", startedAt, expiresAt }
     : { status: "EXPIRED", reason: "WARRANTY_WINDOW_EXPIRED", startedAt, expiresAt };

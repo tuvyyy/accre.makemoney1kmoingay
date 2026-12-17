@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { csrfHeader } from "@/lib/client/csrf";
 import { parseMoneyInput } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { normalizeWarrantyPolicy } from "@/lib/warranty";
+import { isWarrantyPolicy, validTerms } from "@/lib/warranty";
 import type { Product } from "@/types/products";
 import type { Provider } from "@/types/providers";
 import { productProviderCode } from "./product-helpers";
@@ -17,7 +17,7 @@ import { ProductInventoryManager } from "./ProductInventoryManager";
 const emptyDraft: ProductDraft = {
   compareAtPrice: "", description: "", isActive: true, name: "", sellPrice: "",
   showOnTelegram: false, showOnWeb: true, supportLevel: "STANDARD", warrantyPolicy: "Không bảo hành", fulfillmentMode: "LOCAL_INVENTORY",
-  checkoutInputMode: "NONE",
+  checkoutInputMode: "NONE", terms: { usage: null, remedies: [], conditions: "" }, sourcePolicy: "",
 };
 
 function draftFromProduct(product: Product): ProductDraft {
@@ -30,7 +30,9 @@ function draftFromProduct(product: Product): ProductDraft {
     showOnTelegram: product.show_on_telegram === true,
     showOnWeb: product.show_on_web !== false,
     supportLevel: product.support_level ?? "",
-    warrantyPolicy: normalizeWarrantyPolicy(product.warranty_policy),
+    warrantyPolicy: product.warranty_policy || "",
+    terms: product.warranty_terms ?? emptyDraft.terms,
+    sourcePolicy: product.source_warranty_policy || "",
     fulfillmentMode: product.fulfillment_mode ?? product.fulfillment_type ?? "API",
     checkoutInputMode: product.checkout_input_mode === "EMAIL" ? "EMAIL" : "NONE",
   };
@@ -58,7 +60,7 @@ export function ProductEditorDrawer({
   const [initialDraft] = useState(initial);
   const [detail, setDetail] = useState<Product | null>(product);
   const [detailLoading, setDetailLoading] = useState(Boolean(product && productProviderCode(product) !== "OWN_STORE"));
-  const [tab, setTab] = useState(initialTab);
+  const [tab, setTab] = useState<"SHOP" | "WARRANTY" | "CONTENT" | "SOURCE">(initialTab);
   const [busy, setBusy] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const [inventoryOpen, setInventoryOpen] = useState(false);
@@ -105,6 +107,15 @@ export function ProductEditorDrawer({
     const compareAtPrice = draft.compareAtPrice.trim() ? parseMoneyInput(draft.compareAtPrice) : null;
     if (!draft.name.trim() || sellPrice == null) return notify("error", "Tên và giá sản phẩm chưa hợp lệ");
     if (compareAtPrice != null && compareAtPrice <= sellPrice) return notify("error", "Giá gốc phải lớn hơn giá bán");
+    const changedPolicy = mode === "CREATE" || draft.warrantyPolicy !== initialDraft.warrantyPolicy;
+    const changedTerms = mode === "CREATE" || JSON.stringify(draft.terms) !== JSON.stringify(initialDraft.terms);
+    const changedSource = linkedSource && draft.sourcePolicy !== initialDraft.sourcePolicy;
+    if ((changedPolicy && !isWarrantyPolicy(draft.warrantyPolicy)) || !validTerms(draft.terms)
+      || (changedSource && draft.sourcePolicy && !isWarrantyPolicy(draft.sourcePolicy))
+      || (draft.warrantyPolicy === "Bảo hành full" && !draft.terms.usage && (changedPolicy || changedTerms))) {
+      setTab("WARRANTY");
+      return notify("error", "Kiểm tra lại thời hạn sử dụng và bảo hành.");
+    }
     const body = {
       compare_at_price: compareAtPrice,
       description: draft.description.trim() || null,
@@ -114,7 +125,10 @@ export function ProductEditorDrawer({
       show_on_telegram: draft.showOnTelegram,
       show_on_web: draft.showOnWeb,
       support_level: draft.supportLevel.trim() || null,
-      warranty_policy: draft.warrantyPolicy.trim() || null,
+      ...(changedPolicy ? { warranty_policy: draft.warrantyPolicy } : {}),
+      ...(changedTerms || changedPolicy ? { warranty_terms: draft.warrantyPolicy === "Không bảo hành"
+        ? { ...draft.terms, remedies: [], conditions: "" } : draft.terms } : {}),
+      ...(changedSource ? { source_warranty_policy: draft.sourcePolicy || null } : {}),
       fulfillment_mode: draft.fulfillmentMode,
       checkout_input_mode: draft.checkoutInputMode,
       ...(mode === "EDIT" && product ? { product_id: product.id } : {}),
@@ -155,12 +169,14 @@ export function ProductEditorDrawer({
       {basedOn && <p className="shrink-0 border-b border-emerald-100 bg-emerald-50 px-5 py-3 text-sm text-emerald-800">
         Chỉ tên được điền sẵn. Hãy đặt giá và bảo hành cho sản phẩm tự làm. Bản API vẫn bán riêng.
       </p>}
-      {linkedSource ? <div className="flex shrink-0 gap-1 border-b border-slate-200 bg-slate-50 px-4 pt-1 sm:px-5">
-        <button className={cn("h-9 border-b-2 px-3 text-sm font-bold", tab === "SHOP" ? "border-emerald-600 text-ink" : "border-transparent text-slate-400 hover:text-slate-700")} onClick={() => setTab("SHOP")} type="button">Thông tin bán</button>
-        <button className={cn("h-9 border-b-2 px-3 text-sm font-bold", tab === "SOURCE" ? "border-emerald-600 text-ink" : "border-transparent text-slate-400 hover:text-slate-700")} onClick={() => setTab("SOURCE")} type="button">Dữ liệu nguồn</button>
-      </div> : null}
-      <div className="min-h-0 flex-1 overflow-y-auto bg-slate-50/50">
-        {linkedSource && tab === "SOURCE" ? <section className="mx-auto w-full max-w-5xl px-4 py-4 sm:px-5">{displayProduct ? <SourceProductPanel loading={detailLoading} product={displayProduct} provider={provider} /> : null}</section> : <section className="mx-auto w-full max-w-none px-3 py-3 sm:px-5 sm:py-4"><fieldset disabled={!canEdit} className="min-w-0"><ShopProductPanel draft={draft} onChange={setDraft} onManageInventory={() => setInventoryOpen(true)} product={product} /></fieldset></section>}
+      <nav aria-label="Chỉnh sửa sản phẩm" className="flex shrink-0 gap-1 overflow-x-auto border-b border-slate-200 bg-white px-2 sm:px-5">
+        {([["SHOP", "Thông tin bán"], ["WARRANTY", "Giao & bảo hành"], ["CONTENT", "Nội dung"], ["SOURCE", "Nguồn API"]] as const)
+          .map(([key, title]) => key === "SOURCE" && !linkedSource ? null :
+            <button key={key} aria-pressed={tab === key} className={cn("shrink-0 border-b-2 px-2 py-3 text-xs font-bold sm:px-4 sm:text-sm", tab === key ? "border-emerald-600 text-emerald-700" : "border-transparent text-slate-500 hover:text-slate-800")}
+              onClick={() => setTab(key)} type="button">{title}</button>)}
+      </nav>
+      <div key={tab} className="min-h-0 flex-1 overflow-y-auto bg-slate-50/50">
+        {linkedSource && tab === "SOURCE" ? <section className="mx-auto w-full max-w-5xl px-4 py-4 sm:px-5">{displayProduct ? <SourceProductPanel loading={detailLoading} product={displayProduct} provider={provider} /> : null}</section> : <section className="mx-auto w-full max-w-none px-3 py-3 sm:px-5 sm:py-4"><fieldset disabled={!canEdit} className="min-w-0"><ShopProductPanel tab={tab} draft={draft} onChange={setDraft} onManageInventory={() => setInventoryOpen(true)} product={displayProduct} /></fieldset></section>}
       </div>
       <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white px-4 py-2.5 sm:px-5">
         <p className="text-xs text-slate-400">{dirty ? "Có thay đổi chưa lưu" : "Chưa có thay đổi"}</p>

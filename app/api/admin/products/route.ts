@@ -2,9 +2,9 @@ import { after, NextResponse } from "next/server";
 import { requireAdminApi } from "@/lib/api-auth";
 import { getAdminProductById, getAdminProductsPage } from "@/lib/db/admin-products";
 import { parseMoneyInput } from "@/lib/money";
-import { withTransaction, type DatabaseTransaction } from "@/lib/database";
+import { database, withTransaction, type DatabaseTransaction } from "@/lib/database";
 import { randomUUID } from "node:crypto";
-import { isWarrantyPolicy } from "@/lib/warranty";
+import { isWarrantyPolicy, validTerms } from "@/lib/warranty";
 import { getAdminSession } from "@/lib/auth/session";
 import { writeAuditLog } from "@/lib/security/audit";
 import { enqueueTelegramProductPublishedNotification } from "@/lib/db/telegram-notifications";
@@ -31,6 +31,15 @@ export async function GET(request: Request) {
   }
 
   const searchParams = new URL(request.url).searchParams;
+  if (searchParams.get("warranty_templates") === "1") {
+    const templates = await database()`
+      select distinct on (warranty_policy, warranty_terms) name, warranty_policy, warranty_terms
+      from public.shop_products where warranty_terms is not null and warranty_policy is not null
+        and warranty_policy <> 'Không bảo hành'
+      order by warranty_policy, warranty_terms, updated_at desc limit 100
+    `;
+    return NextResponse.json({ ok: true, data: templates }, { headers: { "Cache-Control": "no-store" } });
+  }
   const productId = searchParams.get("id");
   if (productId) {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(productId)) {
@@ -113,6 +122,7 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null) as {
     compare_at_price?: number | string | null; cost_price?: number | string; description?: string | null; is_active?: boolean;
     name?: string; sell_price?: number | string; show_on_telegram?: boolean; show_on_web?: boolean; support_level?: string | null;
+    warranty_terms?: unknown;
     warranty_policy?: string | null; fulfillment_mode?: FulfillmentType; checkout_input_mode?: CheckoutInputMode;
   } | null;
   const name = body?.name?.trim() ?? "";
@@ -132,6 +142,13 @@ export async function POST(request: Request) {
   }
   if (body?.warranty_policy != null && !isWarrantyPolicy(body.warranty_policy)) {
     return NextResponse.json({ message: "Chính sách bảo hành không hợp lệ", ok: false }, { status: 400 });
+  }
+  const terms = body?.warranty_terms;
+  if (terms != null && !validTerms(terms)) {
+    return NextResponse.json({ ok: false, message: "Thời hạn hoặc điều kiện bảo hành không hợp lệ" }, { status: 400 });
+  }
+  if (body?.warranty_policy === "Bảo hành full" && !terms?.usage) {
+    return NextResponse.json({ ok: false, message: "Chọn thời hạn sử dụng cho bảo hành trọn gói" }, { status: 400 });
   }
   const externalId = `OWN-${randomUUID()}`;
   const fulfillmentMode = body?.fulfillment_mode ?? "MANUAL";
@@ -159,13 +176,13 @@ export async function POST(request: Request) {
       const comparePriceSupported = await supportsCompareAtPrice(tx);
       const [shopProduct] = comparePriceSupported
         ? await tx<{ id: string }[]>`
-            insert into public.shop_products (provider_product_id, slug, name, sell_price, compare_at_price, description, warranty_policy, support_level, is_active, show_on_web, show_on_telegram, fulfillment_mode, checkout_input_mode)
-            values (${providerProduct.id}, ${ownProductSlug(name, externalId)}, ${name}, ${sellPrice}, ${compareAtPrice}, ${body?.description ?? null}, ${body?.warranty_policy ?? null}, ${body?.support_level ?? "STANDARD"}, ${body?.is_active !== false}, ${body?.show_on_web !== false}, ${body?.show_on_telegram === true}, ${fulfillmentMode}, ${checkoutInputMode})
+            insert into public.shop_products (provider_product_id, slug, name, sell_price, compare_at_price, description, warranty_policy, warranty_terms, support_level, is_active, show_on_web, show_on_telegram, fulfillment_mode, checkout_input_mode)
+            values (${providerProduct.id}, ${ownProductSlug(name, externalId)}, ${name}, ${sellPrice}, ${compareAtPrice}, ${body?.description ?? null}, ${body?.warranty_policy ?? null}, ${terms ? tx.json(terms) : null}, ${body?.support_level ?? "STANDARD"}, ${body?.is_active !== false}, ${body?.show_on_web !== false}, ${body?.show_on_telegram === true}, ${fulfillmentMode}, ${checkoutInputMode})
             returning id
           `
         : await tx<{ id: string }[]>`
-            insert into public.shop_products (provider_product_id, slug, name, sell_price, description, warranty_policy, support_level, is_active, show_on_web, show_on_telegram, fulfillment_mode, checkout_input_mode)
-            values (${providerProduct.id}, ${ownProductSlug(name, externalId)}, ${name}, ${sellPrice}, ${body?.description ?? null}, ${body?.warranty_policy ?? null}, ${body?.support_level ?? "STANDARD"}, ${body?.is_active !== false}, ${body?.show_on_web !== false}, ${body?.show_on_telegram === true}, ${fulfillmentMode}, ${checkoutInputMode})
+            insert into public.shop_products (provider_product_id, slug, name, sell_price, description, warranty_policy, warranty_terms, support_level, is_active, show_on_web, show_on_telegram, fulfillment_mode, checkout_input_mode)
+            values (${providerProduct.id}, ${ownProductSlug(name, externalId)}, ${name}, ${sellPrice}, ${body?.description ?? null}, ${body?.warranty_policy ?? null}, ${terms ? tx.json(terms) : null}, ${body?.support_level ?? "STANDARD"}, ${body?.is_active !== false}, ${body?.show_on_web !== false}, ${body?.show_on_telegram === true}, ${fulfillmentMode}, ${checkoutInputMode})
             returning id
           `;
       await bumpCatalogRevision(tx);
@@ -226,7 +243,7 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ ok: true });
   } catch (error) {
     const ownOnly = error instanceof Error && error.message === "OWN_STORE_PRODUCT_REQUIRED";
-    return NextResponse.json({ message: ownOnly ? "Chỉ được lưu trữ sản phẩm Kho của tôi" : "Archive failed", ok: false }, { status: ownOnly ? 403 : 500 });
+    return NextResponse.json({ message: ownOnly ? "Chỉ được lưu trữ sản phẩm Kho của tôi" : "Archive failed", ok: false }, { status: ownOnly ? 403 : error instanceof Error && error.message === "Chọn thời hạn sử dụng cho bảo hành trọn gói" ? 400 : 500 });
   }
 }
 
@@ -243,6 +260,7 @@ export async function PATCH(request: Request) {
     bulk_is_active?: boolean;
     bulk_is_featured?: boolean;
     bulk_provider_code?: string;
+    source_warranty_policy?: string | null;
     bulk_warranty_policy?: string | null;
     product_ids?: string[];
     compare_at_price?: number | string | null;
@@ -256,6 +274,7 @@ export async function PATCH(request: Request) {
     show_on_telegram?: boolean;
     show_on_web?: boolean;
     support_level?: string | null;
+    warranty_terms?: unknown;
     warranty_policy?: string | null;
     fulfillment_mode?: FulfillmentType | null;
     checkout_input_mode?: CheckoutInputMode;
@@ -392,6 +411,13 @@ export async function PATCH(request: Request) {
     shopProductPatch.description = body.description;
   }
 
+  const terms = body.warranty_terms;
+  if (terms != null && !validTerms(terms)) {
+    return NextResponse.json({ ok: false, message: "Thời hạn hoặc điều kiện bảo hành không hợp lệ" }, { status: 400 });
+  }
+  if (body.source_warranty_policy != null && !isWarrantyPolicy(body.source_warranty_policy)) {
+    return NextResponse.json({ ok: false, message: "Bảo hành nguồn không hợp lệ" }, { status: 400 });
+  }
   if ("warranty_policy" in body) {
     if (body.warranty_policy != null && !isWarrantyPolicy(body.warranty_policy)) {
       return NextResponse.json({ message: "Chính sách bảo hành không hợp lệ", ok: false }, { status: 400 });
@@ -434,15 +460,21 @@ export async function PATCH(request: Request) {
     await withTransaction(async (tx) => {
       const [auditBefore] = await tx<{
         name: string; sell_price: number; compare_at_price: number | null;
-        warranty_policy: string | null; support_level: string | null; is_active: boolean;
+        warranty_policy: string | null; warranty_terms: { usage?: string } | null; support_level: string | null; is_active: boolean;
         show_on_web: boolean; show_on_telegram: boolean; fulfillment_mode: FulfillmentType | null;
         checkout_input_mode: CheckoutInputMode;
       }[]>`
-        select name, sell_price, compare_at_price, warranty_policy, support_level, is_active,
+        select name, sell_price, compare_at_price, warranty_policy, warranty_terms, support_level, is_active,
           show_on_web, show_on_telegram, fulfillment_mode, checkout_input_mode
         from public.shop_products where id = ${productId} for update
       `;
       if (!auditBefore) throw new Error("PRODUCT_NOT_FOUND");
+      const nextPolicy = "warranty_policy" in body ? body.warranty_policy : auditBefore.warranty_policy;
+      const nextTerms = "warranty_terms" in body ? terms : auditBefore.warranty_terms;
+      if (nextPolicy === "Bảo hành full" && !nextTerms?.usage &&
+          (auditBefore.warranty_policy !== nextPolicy || auditBefore.warranty_terms?.usage)) {
+        throw new Error("Chọn thời hạn sử dụng cho bảo hành trọn gói");
+      }
       const comparePriceSupported = await supportsCompareAtPrice(tx);
       if (!comparePriceSupported) delete shopProductPatch.compare_at_price;
       if (comparePriceSupported && ("compare_at_price" in shopProductPatch || "sell_price" in shopProductPatch)) {
@@ -465,6 +497,12 @@ export async function PATCH(request: Request) {
           and provider.code = 'OWN_STORE'
           and provider_product.cost_price <> 0
       `;
+      if ("warranty_terms" in body) shopProductPatch.warranty_terms = terms ? tx.json(terms) : null;
+      if ("source_warranty_policy" in body) {
+        await tx`update private.provider_products pp set source_warranty_policy = ${body.source_warranty_policy ?? null}
+          from public.shop_products sp, private.providers p
+          where sp.id = ${productId} and pp.id = sp.provider_product_id and pp.provider_id = p.id and p.code <> 'OWN_STORE'`;
+      }
       if (Object.keys(shopProductPatch).length > 0) {
         const keys = Object.keys(shopProductPatch);
         await tx`update public.shop_products set ${tx(shopProductPatch, ...keys)}, updated_at = now() where id = ${productId}`;
@@ -485,16 +523,17 @@ export async function PATCH(request: Request) {
       }
       const [auditAfter] = await tx<{
         name: string; sell_price: number; compare_at_price: number | null;
-        warranty_policy: string | null; support_level: string | null; is_active: boolean;
+        warranty_policy: string | null; warranty_terms: { usage?: string } | null; support_level: string | null; is_active: boolean;
         show_on_web: boolean; show_on_telegram: boolean; fulfillment_mode: FulfillmentType | null;
         checkout_input_mode: CheckoutInputMode;
       }[]>`
-        select name, sell_price, compare_at_price, warranty_policy, support_level, is_active,
+        select name, sell_price, compare_at_price, warranty_policy, warranty_terms, support_level, is_active,
           show_on_web, show_on_telegram, fulfillment_mode, checkout_input_mode
         from public.shop_products where id = ${productId}
       `;
       const changedFields = [
         ...Object.keys(shopProductPatch),
+        ...("source_warranty_policy" in body ? ["source_warranty_policy"] : []),
         ...(typeof body.is_featured === "boolean" ? ["is_featured"] : []),
       ];
       await writeAuditLog({
@@ -511,7 +550,7 @@ export async function PATCH(request: Request) {
     });
   } catch (error) {
     const ownOnly = error instanceof Error && error.message === "OWN_STORE_PRODUCT_REQUIRED";
-    return NextResponse.json({ message: ownOnly ? "Chỉ được sửa giá vốn của Kho của tôi" : error instanceof Error ? error.message : "Update failed", ok: false }, { status: ownOnly ? 403 : 500 });
+    return NextResponse.json({ message: ownOnly ? "Chỉ được sửa giá vốn của Kho của tôi" : error instanceof Error ? error.message : "Update failed", ok: false }, { status: ownOnly ? 403 : error instanceof Error && error.message === "Chọn thời hạn sử dụng cho bảo hành trọn gói" ? 400 : 500 });
   }
 
   if (telegramNotificationCount > 0) scheduleTelegramNotificationWorker();

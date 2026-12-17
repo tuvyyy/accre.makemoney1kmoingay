@@ -12,6 +12,7 @@ export type ShopProduct = {
   compare_at_price?: number | null;
   description: string | null;
   warranty_policy: string | null;
+  warranty_terms?: import("@/lib/warranty").WarrantyTerms | null;
   support_level: string | null;
   is_featured?: boolean;
   is_active: boolean;
@@ -25,6 +26,7 @@ export type ShopProduct = {
 };
 
 export type Product = ShopProduct & {
+  source_warranty_policy?: string | null;
   max_purchase_quantity?: number;
   provider_id: string | null;
   external_product_id: string | null;

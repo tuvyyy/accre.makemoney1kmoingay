@@ -6,7 +6,7 @@ import {
 } from "@/components/products/EnvelopeProductCard";
 import { resolveProductArtwork } from "@/components/shop/ProductArtwork";
 import { ProductPurchaseButton } from "@/components/shop/ProductPurchaseButton";
-import { displayWarrantyPolicy } from "@/lib/warranty";
+import { displayWarrantyPolicy, shortTerm } from "@/lib/warranty";
 import { soldLabel, stockLabel } from "@/lib/product-stats";
 import type { Product } from "@/types";
 
@@ -25,6 +25,7 @@ function getDeliveryLabel(product: Product) {
 }
 
 function getDurationLabel(product: VintageProductPresentation) {
+  if (product.warranty_terms?.usage) return shortTerm(product.warranty_terms.usage);
   const source = product.name
     .replace(/\b(bảo hành|warranty)\b.*$/iu, "")
     .trim();

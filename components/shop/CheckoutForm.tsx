@@ -5,7 +5,8 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Product } from "@/types";
 import { preauthCsrfHeader } from "@/lib/client/csrf";
-import { displayWarrantyPolicy } from "@/lib/warranty";
+import { WarrantyDetails } from "@/components/shop/WarrantyDetails";
+import { displayWarrantyPolicy, policyLabel } from "@/lib/warranty";
 import { formatCurrency } from "@/lib/utils";
 import { InlineLoader } from "@/components/loading/InlineLoader";
 import { CheckoutSteps } from "@/components/shop/CheckoutSteps";
@@ -178,7 +179,7 @@ export function CheckoutForm({
               <span aria-hidden="true" className={styles.flourish}><i /><b>✦</b><i /></span>
               <dl className={styles.confirmList}>
                 <div className={styles.definition}><dt className={styles.definitionLabel}>Sản phẩm</dt><dd className={styles.definitionValue}>{product.name}</dd></div>
-                {warranty ? <div className={styles.definition}><dt className={styles.definitionLabel}><ShieldCheck size={14} /> Bảo hành</dt><dd className={styles.definitionValue}>{warranty}</dd></div> : null}
+                {warranty ? <div className={styles.definition}><dt className={styles.definitionLabel}><ShieldCheck size={14} /> Bảo hành</dt><dd className={styles.definitionValue}>{policyLabel(warranty, product.warranty_terms?.usage)}</dd></div> : null}
                 <div className={styles.definition}><dt className={styles.definitionLabel}>Email được cấp quyền</dt><dd className={styles.definitionValue}>{email}</dd></div>
                 <div className={styles.definition}>
                   <dt className={styles.definitionLabel}>Giá sản phẩm</dt>
@@ -187,6 +188,7 @@ export function CheckoutForm({
                   <div className={styles.totalRow}><span className={styles.totalLabel}>Thanh toán</span><strong className={styles.totalPrice}>{formatCurrency(voucherPreview?.final_amount ?? product.sell_price)}</strong></div>
                 </div>
               </dl>
+              <WarrantyDetails terms={product.warranty_terms} policy={warranty} />
               <div className={styles.voucherBox}>
                 <label className={styles.fieldLabel}>Mã giảm giá</label>
                 <div className={styles.voucherRow}>

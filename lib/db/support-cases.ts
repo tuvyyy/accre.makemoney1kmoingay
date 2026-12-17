@@ -288,6 +288,7 @@ export async function getAdminSupportCaseDetail(
         'shop_product_id', order_row.shop_product_id,
         'delivered_at', order_row.delivered_at, 'warranty_started_at', order_row.warranty_started_at,
         'warranty_expires_at', order_row.warranty_expires_at,
+        'warranty_terms_snapshot', order_row.warranty_terms_snapshot,
         'warranty_policy_snapshot', order_row.warranty_policy_snapshot
       ) as order_data,
       case when fulfillment.id is null then null else

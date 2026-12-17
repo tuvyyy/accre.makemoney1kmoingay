@@ -236,6 +236,7 @@ export type AdminSupportCaseDetail = {
     delivered_at: string | null;
     warranty_started_at: string | null;
     warranty_expires_at: string | null;
+    warranty_terms_snapshot?: import("@/lib/warranty").WarrantyTerms | null;
     warranty_policy_snapshot: string | null;
     fulfillment_type: string;
     shop_product_id: string | null;

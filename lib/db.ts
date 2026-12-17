@@ -27,7 +27,7 @@ type PublicShopProductRow = {
   stock_status: string | null; support_level: string | null;
   stock_quantity?: number | string | null; stock_known?: boolean;
   sold_count?: number | string | null;
-  warranty_policy: string | null; is_active: boolean;
+  warranty_policy: string | null; warranty_terms?: Product["warranty_terms"]; is_active: boolean;
   show_on_web: boolean; show_on_telegram: boolean;
   checkout_input_mode?: string;
   is_featured: boolean;
@@ -72,7 +72,7 @@ function normalizePublicProduct(row: PublicShopProductRow): Product {
     stock_quantity: row.stock_quantity == null ? null : toNumber(row.stock_quantity),
     stock_known: row.stock_known === true,
     sold_count: row.sold_count == null ? null : toNumber(row.sold_count),
-    warranty_policy: row.warranty_policy, is_active: row.is_active,
+    warranty_policy: row.warranty_policy, warranty_terms: row.warranty_terms, is_active: row.is_active,
     show_on_web: row.show_on_web, show_on_telegram: row.show_on_telegram,
     checkout_input_mode: resolveCheckoutInputMode(row.checkout_input_mode, row.name),
     is_featured: row.is_featured,
@@ -118,7 +118,7 @@ export function toPublicProductResponse(product: Product) {
     stock_quantity: product.stock_known ? product.stock_quantity ?? null : null,
     stock_known: product.stock_known === true,
     sold_count: product.sold_count ?? null,
-    warranty_policy: product.warranty_policy, is_active: product.is_active,
+    warranty_policy: product.warranty_policy, warranty_terms: product.warranty_terms, is_active: product.is_active,
     checkout_input_mode: resolveCheckoutInputMode(product.checkout_input_mode, product.name),
     created_at: product.created_at, updated_at: product.updated_at,
     is_featured: product.is_featured === true,
@@ -172,6 +172,7 @@ export function toPublicOrder(order: Order, includeDelivery = false): PublicOrde
     fulfillment_progress: fulfillmentProgress,
     delivered_at: order.delivered_at ?? null,
     warranty_policy_snapshot: order.warranty_policy_snapshot ?? null,
+    warranty_terms_snapshot: order.warranty_terms_snapshot ?? null,
     warranty_started_at: order.warranty_started_at ?? null,
     warranty_expires_at: order.warranty_expires_at ?? null,
     created_at: order.created_at,
@@ -282,7 +283,7 @@ async function getActiveProductsForChannel(channel: ProductSalesChannel, filter?
           where o.shop_product_id = sp.id
             and o.status in ('DA_THANH_TOAN', 'DANG_XU_LY', 'DANG_GOI_API', 'CHO_XU_LY_THU_CONG', 'DA_GIAO_HANG')
         ) as sold_count,
-        sp.support_level, sp.warranty_policy, sp.is_active,
+        sp.support_level, sp.warranty_policy, sp.warranty_terms, sp.is_active,
         coalesce(
           to_jsonb(sp)->>'checkout_input_mode',
           case when lower(sp.name) like '%gemini%' then 'EMAIL' else 'NONE' end
@@ -626,14 +627,14 @@ export async function createOrder(
                   customer_name, customer_contact, customer_note,
                   shop_product_id, provider_product_id, provider_id, external_product_id,
                   product_name, list_price_snapshot, discount_amount, voucher_id,
-                  voucher_code_snapshot, sell_price, cost_price, warranty_policy_snapshot,
+                  voucher_code_snapshot, sell_price, cost_price, warranty_policy_snapshot, warranty_terms_snapshot,
                   payment_content, payment_expires_at, status, fulfillment_type, quantity
                 ) values (
                   ${orderCode}, ${customerId ?? null}, ${tracking.visitorId}, ${tracking.sessionId},
                   ${orderCustomerName}, ${orderCustomerContact}, ${input.customer_note ?? null},
                   ${product.id}, ${product.provider_product?.id ?? null}, ${product.provider_id}, ${product.external_product_id},
                   ${product.name}, ${listPrice}, ${discountAmount}, ${voucherId},
-                  ${voucherCode}, ${finalAmount}, ${toNumber(product.cost_price) * quantity}, ${product.warranty_policy},
+                  ${voucherCode}, ${finalAmount}, ${toNumber(product.cost_price) * quantity}, ${product.warranty_policy}, ${product.warranty_terms ? tx.json(product.warranty_terms) : null},
                   ${orderCode}, now() + (${ORDER_PAYMENT_HOLD_TTL_SECONDS} * interval '1 second'),
                   'CHO_THANH_TOAN', ${product.fulfillment_type}, ${quantity}
                 ) returning *
@@ -643,13 +644,13 @@ export async function createOrder(
                   order_code, customer_id, customer_name, customer_contact, customer_note,
                   shop_product_id, provider_product_id, provider_id, external_product_id,
                   product_name, list_price_snapshot, discount_amount, voucher_id,
-                  voucher_code_snapshot, sell_price, cost_price, warranty_policy_snapshot,
+                  voucher_code_snapshot, sell_price, cost_price, warranty_policy_snapshot, warranty_terms_snapshot,
                   payment_content, payment_expires_at, status, fulfillment_type, quantity
                 ) values (
                   ${orderCode}, ${customerId ?? null}, ${orderCustomerName}, ${orderCustomerContact}, ${input.customer_note ?? null},
                   ${product.id}, ${product.provider_product?.id ?? null}, ${product.provider_id}, ${product.external_product_id},
                   ${product.name}, ${listPrice}, ${discountAmount}, ${voucherId},
-                  ${voucherCode}, ${finalAmount}, ${toNumber(product.cost_price) * quantity}, ${product.warranty_policy},
+                  ${voucherCode}, ${finalAmount}, ${toNumber(product.cost_price) * quantity}, ${product.warranty_policy}, ${product.warranty_terms ? tx.json(product.warranty_terms) : null},
                   ${orderCode}, now() + (${ORDER_PAYMENT_HOLD_TTL_SECONDS} * interval '1 second'),
                   'CHO_THANH_TOAN', ${product.fulfillment_type}, ${quantity}
                 ) returning *

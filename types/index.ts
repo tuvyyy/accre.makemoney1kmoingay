@@ -107,6 +107,7 @@ export type Order = {
   cost_price: number;
   profit: number;
   warranty_policy_snapshot: string | null;
+  warranty_terms_snapshot?: import("@/lib/warranty").WarrantyTerms | null;
   delivered_at: string | null;
   warranty_started_at: string | null;
   warranty_expires_at: string | null;
@@ -166,6 +167,7 @@ export type OrderFulfillmentRecord = {
   cost_price_snapshot: number;
   sell_price_snapshot: number;
   warranty_policy_snapshot: string | null;
+  warranty_terms_snapshot?: import("@/lib/warranty").WarrantyTerms | null;
   delivered_at: string;
   delivery_ciphertext?: Buffer | null;
   delivery_iv?: Buffer | null;
@@ -210,6 +212,7 @@ export type PublicOrder = {
   } | null;
   delivered_at: string | null;
   warranty_policy_snapshot: string | null;
+  warranty_terms_snapshot?: import("@/lib/warranty").WarrantyTerms | null;
   warranty_started_at: string | null;
   warranty_expires_at: string | null;
   created_at: string;

@@ -89,7 +89,7 @@ export default async function AdminSupportPage({
 
   return (
     <div className="space-y-4">
-      <SupportModuleHeader active="cases" />
+      <SupportModuleHeader active={requestKind === "WARRANTY" ? "warranty" : "cases"} />
       <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-soft">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">

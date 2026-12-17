@@ -100,6 +100,7 @@ export default async function PaymentPage({
             orderCode={order.order_code}
             total={order.final_amount}
             warranty={order.warranty_policy_snapshot}
+            terms={order.warranty_terms_snapshot}
             wasPrice={order.discount_amount > 0 ? order.list_price : null}
           />
 

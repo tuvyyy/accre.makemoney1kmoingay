@@ -2,19 +2,18 @@
 
 import {
   AlertTriangle,
-  ChevronDown,
   Globe2,
   Mail,
   MessageCircle,
   PackageCheck,
   PackageOpen,
-  ShieldCheck,
 } from "lucide-react";
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { Input } from "@/components/ui/Input";
 import { moneyInputHint, parseMoneyInput } from "@/lib/money";
 import { cn, formatCurrency } from "@/lib/utils";
-import { WARRANTY_OPTIONS } from "@/lib/warranty";
+import { policyLabel, shortTerm, type WarrantyTerms } from "@/lib/warranty";
+import { WarrantyEditor } from "./WarrantyEditor";
 import type { ProductInventoryStats } from "@/types/inventory";
 import type { CheckoutInputMode, FulfillmentType, Product } from "@/types/products";
 import { hasKnownProductCost, productAttentionReason, productProviderCode } from "./product-helpers";
@@ -32,9 +31,12 @@ export type ProductDraft = {
   showOnWeb: boolean;
   supportLevel: string;
   warrantyPolicy: string;
+  sourcePolicy: string;
+  terms: WarrantyTerms;
 };
 
 type Props = {
+  tab: "SHOP" | "WARRANTY" | "CONTENT" | "SOURCE";
   draft: ProductDraft;
   onChange: Dispatch<SetStateAction<ProductDraft>>;
   onManageInventory?: () => void;
@@ -72,7 +74,7 @@ function ChoiceCard({
   </label>;
 }
 
-export function ShopProductPanel({ draft, onChange, onManageInventory, product }: Props) {
+export function ShopProductPanel({ tab, draft, onChange, onManageInventory, product }: Props) {
   const sellPrice = parseMoneyInput(draft.sellPrice) ?? 0;
   const linkedSource = Boolean(product && productProviderCode(product) !== "OWN_STORE");
   const cost = linkedSource && hasKnownProductCost(product) ? Number(product?.cost_price) : null;
@@ -82,19 +84,16 @@ export function ShopProductPanel({ draft, onChange, onManageInventory, product }
     ? productAttentionReason({ ...product, is_active: draft.isActive, sell_price: sellPrice })
     : null;
   const savedLocalInventory = product?.fulfillment_mode === "LOCAL_INVENTORY";
-  const [advancedOpen, setAdvancedOpen] = useState(Boolean(
-    draft.description || draft.warrantyPolicy !== "Không bảo hành",
-  ));
   const [inventorySnapshot, setInventorySnapshot] = useState<{
     productId: string;
     stats: ProductInventoryStats;
   } | null>(null);
-  const inventoryStats = product && inventorySnapshot?.productId === product.id
+  const inventoryStats = product && inventorySnapshot && inventorySnapshot.productId === product.id
     ? inventorySnapshot.stats
     : null;
 
   useEffect(() => {
-    if (!product || !savedLocalInventory) return;
+    if (tab !== "WARRANTY" || !product || !savedLocalInventory) return;
     const controller = new AbortController();
     void fetch(`/api/admin/products/${encodeURIComponent(product.id)}/inventory?page=1&page_size=1`, {
       cache: "no-store",
@@ -109,9 +108,14 @@ export function ShopProductPanel({ draft, onChange, onManageInventory, product }
       }
     }).catch(() => undefined);
     return () => controller.abort();
-  }, [product, savedLocalInventory]);
+  }, [product, savedLocalInventory, tab]);
 
-  return <div className="grid gap-3 lg:grid-cols-2 lg:items-start">
+  if (tab === "CONTENT") return <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <SectionTitle hint="Khách sẽ thấy thời hạn và chính sách đã chọn cùng với mô tả này.">Mô tả trên shop</SectionTitle>
+    <div className="mt-4"><ProductDescriptionEditor onChange={(description) => onChange((value) => ({ ...value, description }))} value={draft.description} /></div>
+  </section>;
+
+  if (tab === "SHOP") return <div className="grid gap-3 lg:grid-cols-2 lg:items-start">
     {attention ? <div className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs font-semibold leading-5 text-amber-800 lg:col-span-2"><AlertTriangle className="mt-0.5 shrink-0" size={14} />{attention}.</div> : null}
 
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -157,6 +161,13 @@ export function ShopProductPanel({ draft, onChange, onManageInventory, product }
       </label>
     </section>
 
+    <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600 lg:col-span-2">
+      <strong className="text-ink">Gói bán</strong> · {draft.terms.usage ? "Sử dụng " + shortTerm(draft.terms.usage) : "Chưa đặt thời hạn sử dụng"} · {policyLabel(draft.warrantyPolicy, draft.terms.usage) || "Chưa đặt bảo hành"}
+    </div>
+  </div>;
+
+  return <div className="grid items-start gap-4 lg:grid-cols-[1.12fr_1fr]">
+    <WarrantyEditor draft={draft} onChange={onChange} product={linkedSource ? product : null}>
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <SectionTitle hint="Quyết định hệ thống lấy hàng ở đâu sau khi khách thanh toán.">Giao hàng</SectionTitle>
@@ -187,16 +198,6 @@ export function ShopProductPanel({ draft, onChange, onManageInventory, product }
       {draft.fulfillmentMode === "LOCAL_INVENTORY" && !savedLocalInventory ? <p className="mt-3 text-xs font-medium text-amber-700">Sau khi lưu, chọn “Quản lý kho” trong danh sách sản phẩm để nạp tài khoản.</p> : null}
     </section>
 
-    <details className="group rounded-2xl border border-slate-200 bg-white shadow-sm" onToggle={(event) => setAdvancedOpen(event.currentTarget.open)} open={advancedOpen}>
-      <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3.5">
-        <ShieldCheck className="text-emerald-600" size={18} />
-        <span className="min-w-0 flex-1"><strong className="block text-sm text-ink">Chính sách và mô tả</strong><small className="mt-0.5 block text-xs text-slate-500">Tùy chọn nâng cao, có thể bổ sung sau.</small></span>
-        <ChevronDown className="text-slate-400 transition group-open:rotate-180" size={17} />
-      </summary>
-      <div className="space-y-3 border-t border-amber-100 px-4 py-3">
-        <label className="block"><span className="mb-1.5 block text-sm font-semibold text-ink">Bảo hành</span><select className={selectClass} onChange={(event) => onChange((value) => ({ ...value, warrantyPolicy: event.target.value }))} value={draft.warrantyPolicy}>{WARRANTY_OPTIONS.map((option) => <option key={option}>{option}</option>)}</select></label>
-        <div><span className="mb-1.5 block text-sm font-semibold text-ink">Mô tả trên shop</span><ProductDescriptionEditor onChange={(description) => onChange((value) => ({ ...value, description }))} value={draft.description} /></div>
-      </div>
-    </details>
+    </WarrantyEditor>
   </div>;
 }
