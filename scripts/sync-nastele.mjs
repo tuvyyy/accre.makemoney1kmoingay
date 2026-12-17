@@ -29,7 +29,8 @@ try {
   await db.finalizeProviderCatalog({ providerId: provider.id, currentExternalIds: [...ids.keys()] });
   console.log(`Synced ${rows.length} Nastele products.`);
 } catch (error) {
-  const reason = error instanceof Error && /^Nastele HTTP \d{3}$/.test(error.message)
+  const reason = error?.code === "53300" ? "Database error 53300"
+    : error instanceof Error && /^Nastele HTTP \d{3}$/.test(error.message)
     ? error.message : "Invalid catalog, inactive provider or database error";
   console.error(`Nastele sync failed: ${reason}.`);
   process.exitCode = 1;

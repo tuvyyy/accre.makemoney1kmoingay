@@ -106,22 +106,28 @@ export async function claimProviderSyncLock(providerId: string, providerCode: st
   return claimed.length > 0;
 }
 
-// Check freshness and claim all eligible rows in a single statement. A second
-// scheduler or an admin click must see the same RUNNING lock, even on retries.
+// Cron checks every minute. Stagger overdue suppliers so their child processes
+// don't all open database connections on the same tick.
 export async function claimDueProviderSyncs(codes: string[], force: boolean) {
   if (codes.includes("NASTELE")) await ensureConfiguredNastele();
   return database()<{ id: string; code: string }[]>`
-    update private.providers
+    with due as (
+      select id from private.providers
+      where code = any(${codes}::text[]) and is_active and archived_at is null
+        and (
+          last_synced_at is null
+          or (last_sync_status = 'RUNNING' and last_synced_at <= now() -
+              case when code = 'ROBOTICVN' then interval '3 minutes' else interval '2 minutes' end)
+          or (last_sync_status <> 'RUNNING' and (${force}::boolean or last_synced_at <= now() - interval '15 minutes'))
+        )
+      order by last_synced_at asc nulls first, code
+      limit 1 for update skip locked
+    )
+    update private.providers p
     set last_sync_status = 'RUNNING', last_synced_at = now(),
         last_sync_message = 'Đang đồng bộ', last_sync_stats = '{}'::jsonb, updated_at = now()
-    where code = any(${codes}::text[]) and is_active and archived_at is null
-      and (
-        last_synced_at is null
-        or (last_sync_status = 'RUNNING' and last_synced_at <= now() -
-            case when code = 'ROBOTICVN' then interval '3 minutes' else interval '2 minutes' end)
-        or (last_sync_status <> 'RUNNING' and (${force}::boolean or last_synced_at <= now() - interval '15 minutes'))
-      )
-    returning id, code
+    from due where p.id = due.id
+    returning p.id, p.code
   `;
 }
 
@@ -138,60 +144,68 @@ export function runProviderSyncScript({
 }) {
   return new Promise<{ ok: boolean; productsSynced: number; message: string }>((resolve) => {
     const scriptPath = path.join(process.cwd(), "scripts", scriptName);
-    const child = execFile(
-      process.execPath,
-      [scriptPath],
-      {
-        cwd: process.cwd(),
-        env: process.env,
-        maxBuffer: 256 * 1024,
-        timeout: providerCode === "ROBOTICVN" ? 150_000 : SYNC_TIMEOUT_MS,
-        windowsHide: true,
-      },
-      (error, stdout, stderr) => {
-        void (async () => {
-          if (!error) {
-            const synced = Number(stdout.match(/Synced\s+(\d+)/i)?.[1] ?? 0);
-            const message = `Đã đồng bộ ${synced} sản phẩm`;
-            await Promise.all([
-              updateSyncStatus(providerId, supportsSyncStatus, "SUCCESS", message, { products_synced: synced }),
-              touchCatalogRevision(providerCode),
-              writeAuditLog({
+    const startedAt = Date.now();
+    function launch(retried: boolean) {
+      execFile(
+        process.execPath,
+        [scriptPath],
+        {
+          cwd: process.cwd(),
+          env: process.env,
+          maxBuffer: 256 * 1024,
+          timeout: providerCode === "ROBOTICVN" ? 150_000 : SYNC_TIMEOUT_MS,
+          windowsHide: true,
+        },
+        (error, stdout, stderr) => {
+          void (async () => {
+            if (!error) {
+              const synced = Number(stdout.match(/Synced\s+(\d+)/i)?.[1] ?? 0);
+              const message = `Đã đồng bộ ${synced} sản phẩm`;
+              await updateSyncStatus(providerId, supportsSyncStatus, "SUCCESS", message, { products_synced: synced });
+              await touchCatalogRevision(providerCode);
+              await writeAuditLog({
                 eventType: "PROVIDER_SYNC_SUCCESS",
                 actorType: "SYSTEM",
                 outcome: "SUCCESS",
                 entityType: "PROVIDER",
                 entityId: providerId,
                 metadata: { providerCode, productsSynced: synced },
-              }),
-            ]);
-            resolve({ ok: true, productsSynced: synced, message });
-            return;
-          }
+              });
+              resolve({ ok: true, productsSynced: synced, message });
+              return;
+            }
 
-          const detail = stderr.trim() || error.message;
-          const safeMessage = detail.replace(/[\r\n]+/g, " ").slice(0, 240) || "Đồng bộ thất bại";
-          await updateSyncStatus(providerId, supportsSyncStatus, "FAILED", safeMessage, { errors: 1 });
-          await writeAuditLog({
-            eventType: "PROVIDER_API_ERROR",
-            actorType: "SYSTEM",
-            outcome: "FAILURE",
-            entityType: "PROVIDER",
-            entityId: providerId,
-            metadata: {
-              providerCode,
-              operation: "SYNC",
-              errorCode: (error as NodeJS.ErrnoException).code ?? "SYNC_FAILED",
-            },
+            const detail = stderr.trim() || error.message;
+            const saturated = /Database error 53300|too many connections for role|remaining connection slots are reserved|too many clients already/i.test(detail);
+            // Wait past the 5s idle timeout. Only retry early connection failures
+            // so even the 150s RoboticVN script stays within the 180s worker.
+            if (saturated && !retried && Date.now() - startedAt < 10_000) {
+              setTimeout(() => launch(true), 6_000);
+              return;
+            }
+            const safeMessage = saturated ? "Hết kết nối cơ sở dữ liệu khi đồng bộ kho"
+              : detail.replace(/[\r\n]+/g, " ").slice(0, 240) || "Đồng bộ thất bại";
+            await updateSyncStatus(providerId, supportsSyncStatus, "FAILED", safeMessage, { errors: 1 });
+            await writeAuditLog({
+              eventType: "PROVIDER_API_ERROR",
+              actorType: "SYSTEM",
+              outcome: "FAILURE",
+              entityType: "PROVIDER",
+              entityId: providerId,
+              metadata: {
+                providerCode,
+                operation: "SYNC",
+                errorCode: (error as NodeJS.ErrnoException).code ?? "SYNC_FAILED",
+              },
+            });
+            resolve({ ok: false, productsSynced: 0, message: safeMessage });
+          })().catch((syncError) => {
+            console.error("Could not finalize provider sync", syncError);
+            resolve({ ok: false, productsSynced: 0, message: "Không thể hoàn tất đồng bộ" });
           });
-          resolve({ ok: false, productsSynced: 0, message: safeMessage });
-        })().catch((syncError) => {
-          console.error("Could not finalize provider sync", syncError);
-          resolve({ ok: false, productsSynced: 0, message: "Không thể hoàn tất đồng bộ" });
-        });
-      },
-    );
-
-    child.unref();
+        },
+      ).unref();
+    }
+    launch(false);
   });
 }

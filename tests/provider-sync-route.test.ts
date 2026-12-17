@@ -55,19 +55,22 @@ describe("automatic product and stock sync", () => {
     expect(mocks.after).not.toHaveBeenCalled();
   });
 
-  it("starts every claimed supplier once, independently of another job failing", async () => {
+  it("claims only the oldest due supplier per minute and skips locked rows", async () => {
     mocks.env.nasteleApiKey = "d";
     const codes = ["CANBOSO", "SUNNYCAPCUT", "ROBOTICVN", "NASTELE"];
-    mocks.sql.mockResolvedValueOnce(codes.map(code => ({ code, id: code + "-id" })));
-    mocks.run.mockRejectedValueOnce(new Error("fixture")).mockResolvedValue({ ok: true, productsSynced: 5 });
+    mocks.sql.mockResolvedValueOnce([{ code: "NASTELE", id: "nastele-id" }]);
+    mocks.run.mockResolvedValue({ ok: true, productsSynced: 2 });
     const response = await POST(signed());
     expect(response.status).toBe(202);
-    expect(await response.json()).toMatchObject({ queued: true, providerCodes: codes });
+    expect(await response.json()).toMatchObject({ queued: true, providerCodes: ["NASTELE"] });
     expect(mocks.sql.mock.calls[0].slice(1)).toEqual([codes, false]);
+    const claim = mocks.sql.mock.calls[0][0].join("?").replace(/\s+/g, " ");
+    expect(claim).toContain("order by last_synced_at asc nulls first, code limit 1 for update skip locked");
+    expect(claim).toContain("interval '15 minutes'");
     expect(mocks.run).not.toHaveBeenCalled();
     await mocks.after.mock.calls[0][0]();
-    expect(mocks.audit).toHaveBeenCalledTimes(4);
-    expect(mocks.run.mock.calls.map(([job]) => job.scriptName)).toEqual(codes.map(code => `sync-${code.toLowerCase()}.mjs`));
+    expect(mocks.audit).toHaveBeenCalledTimes(1);
+    expect(mocks.run).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ scriptName: "sync-nastele.mjs" }));
   });
 
   it("skips missing keys and schedules nothing for a fresh or locked catalog", async () => {
