@@ -240,12 +240,13 @@ export function EnvelopeProductCard({
 
       <div className={styles.info}>
         <div className={styles.heading}>
-          <h3 className={styles.title} title={heading.displayTitle}>
-            {heading.name}{heading.duration && <> <span className={styles.duration}>· {heading.duration}</span></>}
-          </h3>
-          {product.warranty && <p className={styles.warranty}>
-            <ShieldCheck aria-hidden="true" size={15} />
-            <span>{product.warranty}</span>
+          <h3 className={styles.title} title={heading.displayTitle}>{heading.name}</h3>
+          {(heading.duration || product.warranty) && <p className={styles.meta}>
+            {heading.duration && <span className={styles.duration}>{heading.duration}</span>}
+            {product.warranty && <span className={styles.warranty}>
+              <ShieldCheck aria-hidden="true" size={14} />
+              {product.warranty}
+            </span>}
           </p>}
           {(heading.variant || lowStock) && <p className={styles.variant}>
             {heading.variant && <span>{heading.variant}</span>}

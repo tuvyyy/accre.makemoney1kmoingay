@@ -39,7 +39,10 @@ describe("catalogue titles", () => {
     const html = renderToStaticMarkup(<ProductCatalogueCard onView={() => undefined} product={item} />);
     expect(html).toContain(`title="${title}"`);
     expect(html).toContain(`aria-label="Mở thư sản phẩm ${title}"`);
-    expect(html.match(/<h3[^>]*>(.*?)<\/h3>/)?.[1].replace(/<[^>]+>/g, "")).toBe(title);
+    // The heading holds the name; the plan length sits in its own tag under it.
+    const [heading, duration] = title.split(" · ");
+    expect(html.match(/<h3[^>]*>(.*?)<\/h3>/)?.[1].replace(/<[^>]+>/g, "")).toBe(heading);
+    if (duration) expect(html).toContain(`>${duration}</span>`);
     expect(html).toContain(">Bảo hành 7 ngày</span>");
     if (usage) expect(detailTitle(item)).toBe(title);
   });

@@ -26,8 +26,9 @@ function product(
 }
 
 const PRODUCTS: Product[] = [
-  product("chatgpt-plus", "Chat GPT Plus 1 tháng", "AI", 99_000, 1240, { fulfillment_type: "API" }),
-  product("canva-pro", "Canva Pro 1 năm", "Design", 149_000, 860),
+  product("chatgpt-plus", "Chat GPT Plus 1 tháng", "AI", 99_000, 1240, { fulfillment_type: "API", warranty_policy: "Bảo hành 1 tháng" }),
+  product("slot-drive", "Slot Drive 2TB Chính chủ 1 tháng", "AI", 40_000, 700, { warranty_policy: "Bảo hành 1 tháng" }),
+  product("canva-pro", "Canva Pro 1 năm", "Design", 149_000, 860, { warranty_policy: "Bảo hành 12 tháng" }),
   product("capcut-pro", "CapCut Pro 1 tháng", "Design", 39_000, 640),
   product("gemini-pro", "Gemini Pro 12 tháng", "AI", 79_000, 410),
   product("netflix-premium", "Netflix Premium 1 tháng", "Streaming", 89_000, 230),
@@ -35,7 +36,7 @@ const PRODUCTS: Product[] = [
   product("claude-pro", "Claude Pro 1 tháng", "AI", 449_000, 90, { stock_status: "CONTACT" }),
   product("spotify", "Spotify Premium 1 năm", "Streaming", 59_000, 0, { stock_status: "OUT_OF_STOCK" }),
   product("gmail-old", "Gmail cổ 2015", "Mail", 15_000, 300),
-  product("outlook", "Outlook mail mới", "Mail", 3_000, 50),
+  product("outlook", "Outlook mail mới", "Mail", 3_000, 50, { warranty_policy: "Bảo hành 24h" }),
 ];
 
 // Mirrors a sparse live catalogue: one category, same product in three packs.
