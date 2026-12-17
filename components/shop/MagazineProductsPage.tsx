@@ -19,7 +19,6 @@ import dynamic from "next/dynamic";
 import { useLiveProducts } from "@/components/shop/useLiveProducts";
 import { SortDropdown } from "@/components/shop/SortDropdown";
 import { StoreFooter } from "@/components/shop/storefront/StoreFooter";
-import { BestSellerRail, pickBestSellers } from "@/components/shop/storefront/BestSellerRail";
 import { CatalogueHeading } from "@/components/shop/storefront/CatalogueHeading";
 import { EmptyEnvelope } from "@/components/shop/storefront/EmptyEnvelope";
 import { ProductGridSkeleton } from "@/components/loading/ProductSkeleton";
@@ -144,8 +143,8 @@ export function MagazineProductsPage({
   const pageCount = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   const currentPage = Math.min(pageState.key === resultKey ? pageState.page : 1, pageCount);
   const visibleProducts = list.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
-  const bestSellers = useMemo(() => pickBestSellers(displayProducts), [displayProducts]);
-  const isBrowsingAll = category === DEFAULT_CATEGORY && !query.trim() && currentPage === 1;
+  // On the plain best-selling view the first three slips get a wax seal with their rank.
+  const showRanks = sort === "best_selling" && category === DEFAULT_CATEGORY && !query.trim() && currentPage === 1;
   function clearFilters() {
     setQuery("");
     setCategory(DEFAULT_CATEGORY);
@@ -227,7 +226,10 @@ export function MagazineProductsPage({
       }
     >
       {banner}
-      <CatalogueHeading count={displayProducts.length} />
+      <CatalogueHeading
+        count={category === DEFAULT_CATEGORY ? displayProducts.length : displayProducts.filter((product) => product.displayCategory === category).length}
+        title={category === DEFAULT_CATEGORY ? "Sản phẩm" : category}
+      />
 
         <section className={catalogueStyles.catalogue} id="products" aria-label="Danh sách sản phẩm">
           <div className="customerContainer">
@@ -274,27 +276,24 @@ export function MagazineProductsPage({
                     role="tab"
                     type="button"
                   >
-                    {item} ({item === DEFAULT_CATEGORY ? displayProducts.length : displayProducts.filter((product) => product.displayCategory === item).length})
+                    {item}
                   </button>
                 ))}
               </div>
             </div>
 
-            {isBrowsingAll && list.length > 0 ? (
-              <BestSellerRail onView={openProductDetail} products={bestSellers} />
-            ) : null}
-
             {liveStatus === "loading" && list.length === 0 ? (
               <ProductGridSkeleton />
             ) : list.length > 0 ? (
               <>
-                <div className={`vintage-product-grid ${catalogueStyles.grid}`}>
+                <div className={catalogueStyles.grid}>
                   {visibleProducts.map((product, index) => (
                     <ProductCatalogueCard
-                      attention={index === 0}
+                      index={index}
                       key={product.id}
                       onView={openProductDetail}
                       product={product}
+                      rank={showRanks && index < 3 && (product.sold_count ?? 0) > 0 ? index + 1 : undefined}
                     />
                   ))}
                 </div>

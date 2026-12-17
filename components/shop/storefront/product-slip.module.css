@@ -1,0 +1,306 @@
+/* Catalogue tile: a paper slip laid on the dark desk, stamp top-left, tear line above the price. */
+.slip {
+  --paper: #ecd6b1;
+  --ink: #3a2817;
+  --red: #8f3e2f;
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding: 14px 14px 12px;
+  border-radius: 10px;
+  background: linear-gradient(rgba(252, 238, 212, 0.55), rgba(232, 206, 166, 0.5)),
+    url("/envelope-textures/paper-main.webp") center / cover,
+    var(--paper);
+  box-shadow:
+    0 1px 0 rgba(255, 246, 226, 0.65) inset,
+    0 -1px 0 rgba(122, 90, 58, 0.25) inset,
+    0 12px 26px rgba(0, 0, 0, 0.42),
+    0 2px 4px rgba(0, 0, 0, 0.25);
+  color: var(--ink);
+  rotate: var(--tilt, 0deg);
+  animation: slipIn 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--i, 0) * 40ms);
+  transition: transform 260ms cubic-bezier(0.34, 1.4, 0.64, 1), box-shadow 260ms ease, rotate 260ms ease;
+}
+
+@keyframes slipIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+.slip:hover,
+.slip:focus-within {
+  box-shadow:
+    0 1px 0 rgba(255, 246, 226, 0.65) inset,
+    0 -1px 0 rgba(122, 90, 58, 0.25) inset,
+    0 20px 34px rgba(0, 0, 0, 0.5),
+    0 3px 6px rgba(0, 0, 0, 0.25);
+  rotate: 0deg;
+  transform: translateY(-4px);
+}
+
+.top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+/* Perforated stamp: the dotted edge is a radial-gradient mask. */
+.stamp {
+  display: grid;
+  width: 58px;
+  height: 66px;
+  flex-shrink: 0;
+  place-items: center;
+  padding: 4px;
+  background: #fbf3e2;
+  filter: drop-shadow(0 2px 3px rgba(58, 40, 23, 0.35));
+  /* Solid centre plus a ring of punched holes along the edge. */
+  -webkit-mask: linear-gradient(#000 0 0) content-box, radial-gradient(circle, transparent 2.1px, #000 2.5px) -3.5px -3.5px / 7px 7px;
+  mask: linear-gradient(#000 0 0) content-box, radial-gradient(circle, transparent 2.1px, #000 2.5px) -3.5px -3.5px / 7px 7px;
+  rotate: -4deg;
+  transition: rotate 300ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+.slip:hover .stamp {
+  rotate: 2deg;
+}
+
+.stamp img {
+  width: 100%;
+  height: 100%;
+  padding: 4px;
+  object-fit: contain;
+}
+
+.stamp img.stampPhoto {
+  padding: 0;
+  object-fit: cover;
+}
+
+/* Wax seal with the best-seller rank. */
+.seal {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 50% 46% 52% 48%;
+  background: radial-gradient(circle at 35% 30%, #c0583f, #8a2e20 62%, #6d2116);
+  box-shadow: 0 0 0 3px rgba(138, 46, 32, 0.28), 0 3px 6px rgba(58, 20, 10, 0.4), 0 1px 0 rgba(255, 200, 170, 0.35) inset;
+  color: #f8dcc6;
+  font-family: var(--font-vintage-heading), Georgia, serif;
+  font-size: 16px;
+  font-weight: 600;
+  rotate: 8deg;
+}
+
+.name {
+  display: -webkit-box;
+  min-height: 2.3em;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  font-family: var(--font-vintage-heading), Georgia, serif;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.low {
+  margin: 6px 0 0;
+  color: var(--red);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* Tear line with notches cut into both edges. */
+.bottom {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 14px -14px 0;
+  padding: 12px 14px 0;
+  border-top: 1.5px dashed rgba(122, 90, 58, 0.4);
+}
+
+.bottom::before,
+.bottom::after {
+  position: absolute;
+  top: -8px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--desk-bg, #17110c);
+  box-shadow: 0 1px 0 rgba(122, 90, 58, 0.25) inset;
+  content: "";
+}
+
+.bottom::before {
+  left: -7px;
+}
+
+.bottom::after {
+  right: -7px;
+}
+
+.price {
+  min-width: 0;
+  color: var(--red);
+  font-family: var(--font-vintage-heading), Georgia, serif;
+  font-size: 19px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.actionButton {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  min-height: 36px;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 5px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: #3a2817;
+  color: #f4e3c4;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 180ms ease, transform 180ms ease;
+}
+
+.actionButton:hover {
+  background: var(--red);
+}
+
+.actionButton:active {
+  transform: scale(0.96);
+}
+
+.actionButton:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.actionButton svg {
+  transition: transform 180ms ease;
+}
+
+.actionButton:hover svg {
+  transform: translateX(2px);
+}
+
+/* The whole slip opens the detail letter; the buy button sits above it. */
+.open {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.open:focus-visible,
+.actionButton:focus-visible {
+  outline: 2px solid #e0be84;
+  outline-offset: 3px;
+}
+
+/* Sold out: faded paper with a red ink mark across it. */
+.slip[data-status="unavailable"] {
+  filter: saturate(0.35);
+}
+
+.slip[data-status="unavailable"] .stamp,
+.slip[data-status="unavailable"] .name,
+.slip[data-status="unavailable"] .price {
+  opacity: 0.55;
+}
+
+.mark {
+  position: absolute;
+  top: 38%;
+  left: 50%;
+  padding: 3px 12px;
+  border: 2.5px solid rgba(143, 62, 47, 0.8);
+  border-radius: 4px;
+  color: rgba(143, 62, 47, 0.88);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  translate: -50% -50%;
+  rotate: -12deg;
+  pointer-events: none;
+}
+
+@media (max-width: 767px) {
+  .slip {
+    padding: 11px 11px 10px;
+  }
+
+  .top {
+    margin-bottom: 10px;
+  }
+
+  .stamp {
+    width: 46px;
+    height: 52px;
+  }
+
+  .seal {
+    width: 28px;
+    height: 28px;
+    font-size: 14px;
+  }
+
+  .name {
+    font-size: 16px;
+  }
+
+  .bottom {
+    flex-wrap: wrap;
+    margin-inline: -11px;
+    padding-inline: 11px;
+  }
+
+  .price {
+    font-size: 17px;
+  }
+
+  .actionButton {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slip,
+  .stamp,
+  .actionButton {
+    animation: none;
+    transition: none;
+  }
+
+  .slip:hover,
+  .slip:focus-within {
+    transform: none;
+  }
+}

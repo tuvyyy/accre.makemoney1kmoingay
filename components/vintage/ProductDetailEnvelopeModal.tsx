@@ -2,8 +2,6 @@
 
 import {
   ArrowRight,
-  Clock3,
-  Headphones,
   PackageCheck,
   ShieldCheck,
   X,
@@ -83,10 +81,8 @@ function getStatus(product: VintageProductPresentation): ProductStatus {
 }
 
 function getDelivery(product: VintageProductPresentation) {
-  if (product.stock_status === "CONTACT") return "Admin chuẩn bị và giao sau";
-  return product.fulfillment_type === "API"
-    ? "Giao tự động sau thanh toán"
-    : "Shop xử lý sau thanh toán";
+  if (product.stock_status === "CONTACT") return "Admin giao sau";
+  return product.fulfillment_type === "API" ? "Giao tự động" : "Shop giao";
 }
 
 export function EnvelopeFlap() {
@@ -136,19 +132,12 @@ export function ProductDetailContent({
 }) {
   const sold = soldLabel(product.sold_count);
   const stock = stockLabel(product);
-  const warranty =
-    displayWarrantyPolicy(product.warranty_policy) || "Theo mô tả sản phẩm";
-  const support =
-    product.support_level && product.support_level !== "STANDARD"
-      ? product.support_level
-      : "Hỗ trợ sau mua";
+  const warranty = displayWarrantyPolicy(product.warranty_policy);
   const artwork = resolveProductArtwork(product);
-  const rows = [
-    { icon: ShieldCheck, label: "Bảo hành", value: warranty },
-    { icon: PackageCheck, label: "Bàn giao", value: getDelivery(product) },
-    { icon: Headphones, label: "Hỗ trợ", value: support },
-    { icon: Clock3, label: "Số lượng", value: "01 sản phẩm" },
-  ];
+  const facts = [
+    warranty ? { icon: ShieldCheck, text: warranty } : null,
+    status.unavailable ? null : { icon: PackageCheck, text: getDelivery(product) },
+  ].filter((fact) => fact !== null);
 
   return (
     <div className={styles.content}>
@@ -178,30 +167,25 @@ export function ProductDetailContent({
         </div>
       </header>
 
+      {facts.length > 0 ? (
+        <ul className={styles.facts}>
+          {facts.map(({ icon: Icon, text }) => (
+            <li key={text}><Icon aria-hidden="true" />{text}</li>
+          ))}
+        </ul>
+      ) : null}
+
       <section className={styles.description}>
-        <h3>Mô tả</h3>
         <FormattedProductDescription
           className={styles.descriptionContent}
-          fallback={product.displayNote || "Thông tin sản phẩm sẽ được shop xác nhận khi xử lý đơn hàng."}
+          fallback={product.displayNote || "Shop xác nhận thông tin khi xử lý đơn."}
           value={product.description}
         />
       </section>
 
-      <section className={styles.infoSection}>
-        <h3>Thông tin bàn giao</h3>
-        <dl className={styles.ledger}>
-          {rows.map(({ icon: Icon, label, value }) => (
-            <div key={label}>
-              <dt><Icon aria-hidden="true" />{label}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
       {related.length > 0 && onSelect ? (
         <section className={styles.related} aria-labelledby="related-products-title">
-          <h3 id="related-products-title">Có thể bạn cũng cần</h3>
+          <h3 id="related-products-title">Gói khác</h3>
           <div className={styles.relatedList}>
             {related.map((item) => {
               const art = resolveProductArtwork(item);
@@ -224,10 +208,6 @@ export function ProductDetailContent({
           </div>
         </section>
       ) : null}
-
-      <aside className={styles.note}>
-        Kiểm tra đúng sản phẩm, bảo hành và cách bàn giao trước khi thanh toán.
-      </aside>
     </div>
   );
 }
@@ -243,7 +223,6 @@ function ProductPocketSummary({
     <div className={styles.pocketSummary}>
       <div className={styles.pocketActionRow}>
         <div className={styles.pocketPrice}>
-          <small>GIÁ BÁN</small>
           <strong>{formatCurrency(product.sell_price)}</strong>
         </div>
         {status.unavailable ? (
@@ -256,7 +235,7 @@ function ProductPocketSummary({
             productSlug={product.slug}
             source="product_detail"
           >
-            MUA NGAY
+            Mua ngay
             <ArrowRight aria-hidden="true" size={16} />
           </ProductPurchaseButton>
         )}

@@ -14,9 +14,9 @@
 .filters { display: flex; align-items: center; gap: 14px; margin: 16px 0 22px; }
 .filterLabel, .sortLabel { flex-shrink: 0; font-size: 13px; color: #bba789; }
 .tabs { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; padding: 2px 1px; }
-.tab { min-height: 38px; padding: 0 15px; flex-shrink: 0; border: 1px solid #a17c453d; border-radius: 6px; background: transparent; color: #c9b491; font-size: 13px; font-weight: 500; cursor: pointer; transition: background 160ms ease, color 160ms ease; }
+.tab { min-height: 36px; padding: 0 16px; flex-shrink: 0; border: 1px solid #a17c4547; border-radius: 999px; background: transparent; color: #c9b491; font-size: 13px; font-weight: 600; cursor: pointer; transition: background 160ms ease, color 160ms ease, transform 200ms cubic-bezier(0.34, 1.4, 0.64, 1); }
 .tab:hover { color: #f2e2c5; background: #b9986220; }
-.activeTab, .activeTab:hover { border-color: #cfb07a; background: #d9c29a; color: #35271a; }
+.activeTab, .activeTab:hover { border-color: transparent; background: linear-gradient(rgba(252, 238, 212, 0.5), rgba(232, 206, 166, 0.45)), url("/envelope-textures/paper-main.webp") center / cover, #e6cda4; color: #3a2817; box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35); transform: rotate(-1.5deg); }
 .tab:focus-visible, .sortOption input:focus-visible + .tab, .search button:focus-visible { outline: 2px solid #e0be84; outline-offset: 2px; }
 .pagination { display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: 26px; font-size: 14px; }
 .pagination label { display: flex; align-items: center; gap: 9px; }
@@ -41,7 +41,9 @@
   .sort { gap: 4px; }
   .sortOption .tab { padding-inline: 6px; }
 }
-@media (max-width: 767px) { .catalogue .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } }
+/* Paper slips laid out on the desk. */
+.grid { --desk-bg: #1b140e; display: grid; grid-template-columns: repeat(auto-fill, minmax(212px, 1fr)); gap: 26px 22px; padding-top: 6px; }
+@media (max-width: 767px) { .catalogue .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; } }
 .serviceBand { padding: 0 0 24px; }
 .serviceGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .serviceCard { display: flex; flex-direction: column; gap: 24px; min-width: 0; padding: 26px; border: 1px solid #a7855542; border-radius: 12px; background: linear-gradient(135deg, #2d23165c, #1a151047); color: #edddc3; }

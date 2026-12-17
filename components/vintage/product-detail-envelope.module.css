@@ -492,9 +492,6 @@
   flex-direction: column;
 }
 
-.description h3,
-.infoSection h3,
-.note strong,
 .letterFooter small {
   font-family: var(--font-vintage-mono), Consolas, monospace;
   letter-spacing: 0.12em;
@@ -585,67 +582,37 @@
   object-fit: cover;
 }
 
-.description,
-.infoSection {
-  margin-top: 14px;
+.description {
+  margin-top: 12px;
 }
 
-.description h3,
-.infoSection h3 {
-  margin: 0 0 8px;
-  color: #6a4d37;
-  font-size: 0.64rem;
-  font-weight: 800;
-  text-transform: uppercase;
-}
-
-.ledger {
-  display: grid;
-  gap: 2px;
-  margin: 0;
-}
-
-.ledger > div {
+/* Warranty and delivery as two small ink chips. */
+.facts {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
-  min-width: 0;
-  padding: 5px 0;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
 }
 
-.ledger > div::after {
-  order: 1;
-  flex: 1 1 24px;
-  min-width: 24px;
-  border-bottom: 1.5px dotted rgba(101, 71, 47, 0.45);
-  content: "";
-  transform: translateY(-4px);
-}
-
-.ledger dt {
+.facts li {
   display: inline-flex;
-  flex: 0 0 auto;
   align-items: center;
-  gap: 8px;
-  color: #5e4635;
-  font-size: 0.82rem;
-  font-weight: 600;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid rgba(101, 71, 47, 0.32);
+  border-radius: 999px;
+  color: #3a2817;
+  font-size: 0.78rem;
+  font-weight: 700;
 }
 
-.ledger dt svg {
-  width: 15px;
-  height: 15px;
+.facts svg {
+  width: 14px;
+  height: 14px;
   color: var(--detail-rust);
-}
-
-.ledger dd {
-  order: 2;
-  min-width: 0;
-  margin: 0;
-  color: #1f140d;
-  font-size: 0.86rem;
-  font-weight: 750;
-  text-align: right;
 }
 
 .descriptionContent {
@@ -671,23 +638,6 @@
   color: var(--detail-rust);
 }
 
-.note {
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px dashed rgba(101, 71, 47, 0.4);
-  color: #6a4d37;
-  font-size: 0.76rem;
-  font-style: italic;
-  line-height: 1.5;
-  text-align: center;
-}
-
-.note strong {
-  flex: 0 0 auto;
-  color: var(--detail-rust);
-  font-size: 0.62rem;
-  font-weight: 800;
-}
 
 .letterFooter {
   display: flex;
@@ -769,19 +719,12 @@
     padding-top: 18px;
   }
 
-  .description,
-  .infoSection {
+  .description {
     margin-top: 10px;
   }
 
   .descriptionContent {
     font-size: 0.88rem;
-  }
-
-
-  .note {
-    margin-top: 8px;
-    padding-block: 8px;
   }
 }
 
@@ -834,10 +777,6 @@
     width: 60px;
     height: 70px;
     padding: 6px;
-  }
-
-  .ledger dd {
-    font-size: 0.8rem;
   }
 
   .pocketSummary {
@@ -1090,14 +1029,12 @@
 .envelopeModalStage .content > :nth-child(4) { animation-delay: 340ms; }
 .envelopeModalStage .content > :nth-child(5) { animation-delay: 400ms; }
 
-.envelopeModalStage[data-phase="open"] .ledger > div {
+.envelopeModalStage[data-phase="open"] .facts li {
   animation: ledger-row-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.ledger > div:nth-child(1) { animation-delay: 320ms; }
-.ledger > div:nth-child(2) { animation-delay: 370ms; }
-.ledger > div:nth-child(3) { animation-delay: 420ms; }
-.ledger > div:nth-child(4) { animation-delay: 470ms; }
+.facts li:nth-child(1) { animation-delay: 320ms; }
+.facts li:nth-child(2) { animation-delay: 380ms; }
 
 .envelopeModalStage[data-phase="open"] .letterStamp {
   animation: stamp-press 620ms cubic-bezier(0.34, 1.56, 0.64, 1) 260ms both;
@@ -1150,7 +1087,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .content > *,
-  .ledger > div,
+  .facts li,
   .letterStamp {
     animation: none !important;
     opacity: 1 !important;
