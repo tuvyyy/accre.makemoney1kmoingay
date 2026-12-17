@@ -49,38 +49,43 @@ async function applyStock(source: Source, rows: StockRow[]) {
   return database().begin(async tx => {
     // The full catalog owns prices, visibility, and metadata. Discard this
     // snapshot if it raced a newer full sync or a more recent stock tick.
-    const changed = await tx`
+    const [result] = await tx<{ current: boolean; changed: number }[]>`
       with current_source as (
         select p.id from private.providers p
         where p.id = ${source.id} and p.is_active and p.archived_at is null
           and p.last_sync_status is distinct from 'RUNNING'
-          and p.last_synced_at is not distinct from ${source.synced}::timestamptz
+          -- Bind as text first: postgres.js serializes a timestamp through JS
+          -- Date, which drops the microseconds used by this concurrency guard.
+          and p.last_synced_at is not distinct from ${source.synced}::text::timestamptz
           and exists (select 1 from private.settings where key = 'provider_stock_tick'
                       and value::bigint = ${source.tick})
         for update skip locked
+      ), changed as (
+        update private.provider_products pp
+        set raw_data = pp.raw_data || jsonb_build_object('stock', incoming.stock) ||
+            case when ${source.code}::text in ('NASTELE', 'ROBOTICVN')
+              then jsonb_build_object('in_stock', incoming.stock > 0)
+              when jsonb_typeof(pp.raw_data->'availability') = 'object'
+              then jsonb_build_object('availability', (pp.raw_data->'availability') ||
+                      jsonb_build_object('available', incoming.stock))
+              else '{}'::jsonb end,
+            updated_at = now()
+        from current_source c, jsonb_to_recordset(${tx.json(rows)}::jsonb) as incoming(external_id text, stock bigint)
+        where pp.provider_id = c.id and pp.external_product_id = incoming.external_id
+          and pp.is_active and pp.archived_at is null
+          and pp.raw_data->>'stock' is distinct from incoming.stock::text
+        returning pp.id
       )
-      update private.provider_products pp
-      set raw_data = pp.raw_data || jsonb_build_object('stock', incoming.stock) ||
-          case when ${source.code}::text in ('NASTELE', 'ROBOTICVN')
-            then jsonb_build_object('in_stock', incoming.stock > 0)
-            when jsonb_typeof(pp.raw_data->'availability') = 'object'
-            then jsonb_build_object('availability', (pp.raw_data->'availability') ||
-                    jsonb_build_object('available', incoming.stock))
-            else '{}'::jsonb end,
-          updated_at = now()
-      from current_source c, jsonb_to_recordset(${tx.json(rows)}::jsonb) as incoming(external_id text, stock bigint)
-      where pp.provider_id = c.id and pp.external_product_id = incoming.external_id
-        and pp.is_active and pp.archived_at is null
-        and pp.raw_data->>'stock' is distinct from incoming.stock::text
-      returning pp.id
+      select exists (select 1 from current_source) as current, count(*)::int as changed from changed
     `;
-    if (changed.length) {
+    if (!result.current) return null;
+    if (result.changed) {
       await tx`insert into private.settings(key, value, description)
         values ('catalog_revision', jsonb_build_object('id', gen_random_uuid()), 'Public catalog change revision')
         on conflict (key) do update set value = excluded.value, updated_at = now()`;
       await tx`select private.refresh_telegram_stock_transitions(${source.id}::uuid)`;
     }
-    return changed.length;
+    return result.changed;
   });
 }
 
@@ -109,7 +114,11 @@ export async function syncProviderStock() {
         `;
       }
       if (!rows) results.push({ code: source.code, ok: false, cooldown });
-      else results.push({ code: source.code, ok: true, checked: rows.length, changed: await applyStock(source, rows) });
+      else {
+        const changed = await applyStock(source, rows);
+        results.push({ code: source.code, ok: true, checked: rows.length,
+          ...(changed === null ? { skipped: "STALE_SNAPSHOT" } : { changed }) });
+      }
     } catch {
       results.push({ code: source.code, ok: false, storage: true });
     }
