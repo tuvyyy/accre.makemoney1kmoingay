@@ -80,7 +80,8 @@ export function ProductCatalogueCard({
         image: artwork.src,
         imageKind: artwork.kind,
         status: getEnvelopeStatus(product),
-        warranty: warranty || undefined,
+        warranty: warranty === "Bảo hành full" ? "Bảo hành trọn gói"
+          : warranty?.replace(/(\d+)h$/, "$1 giờ"),
         delivery: getDeliveryLabel(product),
         featured: Boolean(product.is_featured),
         tag: getCategoryTag(product.displayCategory),

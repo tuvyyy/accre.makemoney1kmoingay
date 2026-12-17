@@ -7,7 +7,7 @@ type Listing = Pick<Product, "name" | "warranty_terms">;
 export const durationPattern = /(\d+(?:[.,]\d+)?)\s*(giờ|hours?|h|ngày|days?|d|tháng|thang|months?|năm|nam|years?)(?![\p{L}\d])/giu;
 
 function nameWithoutWarranty(name: string) {
-  return name.replace(/\b(?:bảo\s*hành|warranty|bhf|bh)\b.*$/iu, "");
+  return name.replace(/\b(?:bảo\s*hành|warranty|bhf|bh)(?=\b|\d).*$/iu, "");
 }
 
 export function getDurationLabel(product: Listing) {

@@ -237,6 +237,19 @@
   font-weight: 600;
 }
 
+.warranty {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 0;
+  color: var(--gold);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.warranty svg { flex-shrink: 0; }
+
 .variant {
   display: flex;
   min-width: 0;
@@ -487,6 +500,8 @@
   .compactMobile .info { padding: 10px 4px 2px; }
   .compactMobile .title { font-size: 15.5px; line-height: 1.25; }
   .compactMobile .heading { margin-bottom: 8px; }
+  .compactMobile .warranty { gap: 4px; font-size: 12px; }
+  .compactMobile .warranty svg { width: 13px; height: 13px; }
   .compactMobile .variant { font-size: 12px; }
   .compactMobile .variant span + span { display: none; }
   .compactMobile .info .actionRail { padding-top: 8px; }

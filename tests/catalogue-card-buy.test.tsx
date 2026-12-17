@@ -40,8 +40,23 @@ describe("catalogue titles", () => {
     expect(html).toContain(`title="${title}"`);
     expect(html).toContain(`aria-label="Mở thư sản phẩm ${title}"`);
     expect(html.match(/<h3[^>]*>(.*?)<\/h3>/)?.[1].replace(/<[^>]+>/g, "")).toBe(title);
-    expect(html).not.toContain("<p ");
+    expect(html).toContain(">Bảo hành 7 ngày</span>");
     if (usage) expect(detailTitle(item)).toBe(title);
+  });
+
+  it("shows the saved warranty separately from a year of access, once", () => {
+    const item = product({ name: "Drive (Bảo hành 6 tháng)", warranty_policy: "Bảo hành 6 tháng",
+      warranty_terms: { usage: "1 năm", conditions: "", remedies: [] } });
+    const html = renderToStaticMarkup(<ProductCatalogueCard onView={() => undefined} product={item} />);
+    expect(html).toContain('title="Drive · 1 năm"');
+    expect(html.match(/Bảo hành 6 tháng/g)).toHaveLength(1);
+  });
+
+  it("never mistakes BH12H for the package duration", () => {
+    const item = product({ name: "ChatGPT Plus Pix @gmail BH12H", warranty_policy: "Bảo hành 12h" });
+    const html = renderToStaticMarkup(<ProductCatalogueCard onView={() => undefined} product={item} />);
+    expect(html).toContain('title="Chat GPT Plus Pix @gmail"');
+    expect(html).toContain(">Bảo hành 12 giờ</span>");
   });
 
   it("preserves a shorter warranty note alongside the package duration", () => {

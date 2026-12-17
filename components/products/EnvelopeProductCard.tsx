@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { durationPattern } from "@/lib/catalogue-duration";
 import { rememberEnvelopeOrigin } from "@/lib/envelope-origin";
@@ -86,8 +86,10 @@ function normalizeProductCasing(value: string) {
     .replace(/\bcodex\b/giu, "Codex");
 }
 
+const warrantyPattern = /\b(?:không\s+)?(?:bảo\s*hành|warranty|bhf|bh)(?=\b|\d)\s*(?:full|login|\d+(?:[.,]\d+)?\s*(?:giờ|hours?|h|ngày|days?|d|tháng|thang|months?|năm|nam|years?))?/giu;
+
 // Durations belong in the heading. Keep other variant notes and offers below it.
-function getVariant(source: string, duration?: string) {
+function getVariant(source: string, duration?: string, warranty?: string) {
   const parts: string[] = [];
   const add = (value: string | undefined) => {
     const text = value?.replace(/\s+/g, " ").trim();
@@ -97,11 +99,10 @@ function getVariant(source: string, duration?: string) {
     parts.push(text);
   };
   for (const match of source.matchAll(/\(([^)]+)\)/gu)) {
-    const note = match[1];
-    const hasWarranty = /\b(?:bảo\s*hành|warranty|bhf|bh)\b/iu.test(note);
-    add(duration && !hasWarranty
-      ? note.replace(durationPattern, "").replace(/^[\s·,|:–—-]+|[\s·,|:–—-]+$/gu, "")
-      : note);
+    let note = match[1];
+    if (warranty) note = note.replace(warrantyPattern, "");
+    if (duration && !note.match(warrantyPattern)) note = note.replace(durationPattern, "");
+    add(note.replace(/^[\s·,|:–—-]+|[\s·,|:–—-]+$/gu, ""));
   }
   add(source.match(/\bmua\s*\d+\s*tặng\s*\d+\b/iu)?.[0]);
   return parts.slice(0, 2).join(" · ");
@@ -123,9 +124,7 @@ function getProductHeading(product: EnvelopeProduct) {
   collect(/\(([^)]+)\)/gu);
   collect(/\bmua\s*(\d+)\s*tặng\s*(\d+)\b/giu);
   collect(/\bchính\s*chủ\b/giu);
-  collect(
-    /\b(?:bảo\s*hành|warranty|bhf|bh)\s*(?:full|login|(?:\d+(?:[.,]\d+)?)\s*(?:giờ|hour|hours|h|ngày|day|days|d|tháng|thang|month|months|năm|nam|year|years))?/giu,
-  );
+  collect(warrantyPattern);
   collect(
     /\b(?:shop\s*giao|admin\s*giao|giao\s*tự\s*động|mail\s*riêng)\b/giu,
   );
@@ -163,7 +162,7 @@ function getProductHeading(product: EnvelopeProduct) {
     name,
     duration,
     displayTitle: duration ? `${name} · ${duration}` : name,
-    variant: getVariant(source, product.duration),
+    variant: getVariant(source, product.duration, product.warranty),
   };
 }
 
@@ -244,6 +243,10 @@ export function EnvelopeProductCard({
           <h3 className={styles.title} title={heading.displayTitle}>
             {heading.name}{heading.duration && <> <span className={styles.duration}>· {heading.duration}</span></>}
           </h3>
+          {product.warranty && <p className={styles.warranty}>
+            <ShieldCheck aria-hidden="true" size={15} />
+            <span>{product.warranty}</span>
+          </p>}
           {(heading.variant || lowStock) && <p className={styles.variant}>
             {heading.variant && <span>{heading.variant}</span>}
             {lowStock && <span data-tone="low">{lowStock}</span>}
