@@ -15,5 +15,5 @@ export default async function CustomerSupportDetailPage({ params }: { params: Pr
   if (!row) notFound();
   const supportCase = await getPublicSupportCase(row);
   if (!supportCase) notFound();
-  return <AccountSupportShell active="support" email={session.email} name={session.name}><PublicSupportCaseDetail endpoint={`/api/account/support-cases/${encodeURIComponent(caseCode)}`} orderHref={`/order/${encodeURIComponent(supportCase.order_code)}`} supportCase={supportCase} /></AccountSupportShell>;
+  return <AccountSupportShell active="support" customerId={session.customer_id} email={session.email} name={session.name}><PublicSupportCaseDetail endpoint={`/api/account/support-cases/${encodeURIComponent(caseCode)}`} orderHref={`/order/${encodeURIComponent(supportCase.order_code)}`} supportCase={supportCase} /></AccountSupportShell>;
 }

@@ -14,7 +14,7 @@ export default async function CustomerSupportListPage() {
   const supportCases = await getPublicSupportCaseList({ customerId: session.customer_id });
 
   return (
-    <AccountSupportShell active="support" email={session.email} name={session.name}>
+    <AccountSupportShell active="support" customerId={session.customer_id} email={session.email} name={session.name}>
       <section>
         <div className="mb-4"><p className="text-xs font-bold uppercase tracking-[0.18em] text-[#ff7457]">Theo dõi yêu cầu</p><h2 className="mt-1 text-2xl font-bold">Hỗ trợ & Bảo hành</h2></div>
         <div className="space-y-3">

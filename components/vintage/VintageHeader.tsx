@@ -54,11 +54,11 @@ function StoreSectionLinks({ activeSection, litSection, onClick, onHover }: {
   ));
 }
 
-// currentPage "otp": the page is outside the store sections, so no section is current.
+// currentPage "otp" | "account": the page is outside the store sections, so no section is current.
 // initialSection: the item lit on first paint, before the scroll tracker runs (pages without sections).
 export function VintageHeader({ customer, currentPage, initialSection = "products" }: {
   customer: HeaderCustomer | null;
-  currentPage?: "otp";
+  currentPage?: "otp" | "account";
   initialSection?: NavigationSection;
 }) {
   const menuRef = useRef<HTMLDialogElement>(null);
