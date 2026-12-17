@@ -23,6 +23,7 @@ import styles from "@/components/vintage/product-detail-envelope.module.css";
 import { takeEnvelopeOrigin } from "@/lib/envelope-origin";
 import { formatCurrency } from "@/lib/utils";
 import { WarrantyDetails } from "@/components/shop/WarrantyDetails";
+import { detailTitle } from "@/lib/catalogue-duration";
 import { displayWarrantyPolicy, policyLabel } from "@/lib/warranty";
 import { soldLabel, stockLabel } from "@/lib/product-stats";
 
@@ -145,7 +146,7 @@ export function ProductDetailContent({
       <header className={styles.letterHeader}>
         <div className={styles.letterTitle}>
           <span className={styles.letterCategory}>{product.displayCategory}</span>
-          <h2 id="product-detail-title">{product.name}</h2>
+          <h2 id="product-detail-title">{detailTitle(product)}</h2>
           <div className={styles.statLine}>
             <span
               className={`${styles.statusBadge}${status.unavailable ? ` ${styles.statusBadgeOff}` : ""}`}
@@ -176,7 +177,7 @@ export function ProductDetailContent({
         </ul>
       ) : null}
 
-      <WarrantyDetails terms={product.warranty_terms} policy={warranty} />
+      <WarrantyDetails terms={product.warranty_terms && { ...product.warranty_terms, usage: null }} policy={warranty} />
       <section className={styles.description}>
         <FormattedProductDescription
           className={styles.descriptionContent}
@@ -202,7 +203,7 @@ export function ProductDetailContent({
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img alt="" loading="lazy" src={art.src} />
                   </span>
-                  <span className={styles.relatedName}>{item.name}</span>
+                  <span className={styles.relatedName}>{detailTitle(item)}</span>
                   <span className={styles.relatedPrice}>{formatCurrency(item.sell_price)}</span>
                 </button>
               );

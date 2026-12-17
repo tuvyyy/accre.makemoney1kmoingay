@@ -1,3 +1,4 @@
+import { detailTitle } from "@/lib/catalogue-duration";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { ProductCatalogueCard, type VintageProductPresentation } from "@/components/vintage/ProductCatalogueCard";
@@ -23,6 +24,41 @@ function product(overrides: Partial<VintageProductPresentation> = {}) {
     ...overrides,
   } as VintageProductPresentation;
 }
+
+describe("catalogue titles", () => {
+  it.each([
+    ["Slot Drive 2TB Chính chủ", "1 tháng", "Slot Drive 2TB Chính chủ · 1 tháng"],
+    ["Slot Gemini Pro Chính chủ", "1 năm", "Slot Gemini Pro Chính chủ · 1 năm"],
+    ["Chat GPT Plus Pix @gmail", "12h", "Chat GPT Plus Pix @gmail · 12 giờ"],
+    ["Canva Pro (12 giờ)", null, "Canva Pro · 12 giờ"],
+    ["[1 tháng] Drive", null, "Drive · 1 tháng"],
+    ["Drive 2TB · 1 tháng", "2 tháng", "Drive 2TB · 2 tháng"],
+    ["Drive 2TB", null, "Drive 2TB"],
+  ])("shows the package once for %s", (name, usage, title) => {
+    const item = product({ name, warranty_terms: usage ? { usage, conditions: "", remedies: [] } : null, warranty_policy: "Bảo hành 7 ngày" });
+    const html = renderToStaticMarkup(<ProductCatalogueCard onView={() => undefined} product={item} />);
+    expect(html).toContain(`title="${title}"`);
+    expect(html).toContain(`aria-label="Mở thư sản phẩm ${title}"`);
+    expect(html.match(/<h3[^>]*>(.*?)<\/h3>/)?.[1].replace(/<[^>]+>/g, "")).toBe(title);
+    expect(html).not.toContain("<p ");
+    if (usage) expect(detailTitle(item)).toBe(title);
+  });
+
+  it("preserves a shorter warranty note alongside the package duration", () => {
+    const item = product({ name: "Drive (Bảo hành 7 ngày)", warranty_terms: { usage: "1 năm", conditions: "", remedies: [] } });
+    const html = renderToStaticMarkup(<ProductCatalogueCard onView={() => undefined} product={item} />);
+    expect(html).toContain('title="Drive · 1 năm"');
+    expect(html).toContain(">Bảo hành 7 ngày</span>");
+    expect(detailTitle(item)).toBe("Drive (Bảo hành 7 ngày) · 1 năm");
+  });
+
+  it("retains unrelated notes and never uses warranty as package duration", () => {
+    const html = renderToStaticMarkup(<ProductCatalogueCard onView={() => undefined}
+      product={product({ name: "Drive (Email riêng) · Bảo hành 7 ngày" })} />);
+    expect(html).toContain('title="Drive"');
+    expect(html).toContain("Email riêng");
+  });
+});
 
 describe("catalogue card Mua ngay", () => {
   it("links email-checkout products straight to the checkout page", () => {

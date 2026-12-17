@@ -6,7 +6,8 @@ import {
 } from "@/components/products/EnvelopeProductCard";
 import { resolveProductArtwork } from "@/components/shop/ProductArtwork";
 import { ProductPurchaseButton } from "@/components/shop/ProductPurchaseButton";
-import { displayWarrantyPolicy, shortTerm } from "@/lib/warranty";
+import { getDurationLabel } from "@/lib/catalogue-duration";
+import { displayWarrantyPolicy } from "@/lib/warranty";
 import { soldLabel, stockLabel } from "@/lib/product-stats";
 import type { Product } from "@/types";
 
@@ -22,27 +23,6 @@ export type VintageProductPresentation = Product & {
 function getDeliveryLabel(product: Product) {
   if (product.stock_status === "CONTACT") return "Admin giao";
   return product.fulfillment_type === "API" ? "Giao tự động" : "Shop giao";
-}
-
-function getDurationLabel(product: VintageProductPresentation) {
-  if (product.warranty_terms?.usage) return shortTerm(product.warranty_terms.usage);
-  const source = product.name
-    .replace(/\b(bảo hành|warranty)\b.*$/iu, "")
-    .trim();
-  const match = source.match(
-    /(\d+(?:[.,]\d+)?)\s*(giờ|hour|hours|h|ngày|day|days|d|tháng|thang|month|months|năm|nam|year|years)(?=\s|$|[),./+\-])/iu,
-  );
-
-  if (!match) return undefined;
-
-  const amount = match[1].replace(",", ".");
-  const unit = match[2].toLocaleLowerCase("vi-VN");
-  if (["giờ", "hour", "hours", "h"].includes(unit)) return `${amount} giờ`;
-  if (["ngày", "day", "days", "d"].includes(unit)) return `${amount} ngày`;
-  if (["tháng", "thang", "month", "months"].includes(unit)) {
-    return `${amount} tháng`;
-  }
-  return `${amount} năm`;
 }
 
 export function getEnvelopeStatus(product: Product): EnvelopeProduct["status"] {

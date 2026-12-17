@@ -2,6 +2,7 @@
 
 import { ArrowRight } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { durationPattern } from "@/lib/catalogue-duration";
 import { rememberEnvelopeOrigin } from "@/lib/envelope-origin";
 import styles from "@/components/products/envelope-product-card.module.css";
 
@@ -85,8 +86,8 @@ function normalizeProductCasing(value: string) {
     .replace(/\bcodex\b/giu, "Codex");
 }
 
-/** What tells packs of the same product apart: duration, the bracketed note, a buy-X-get-Y deal. */
-function getVariant(product: EnvelopeProduct, source: string) {
+// Durations belong in the heading. Keep other variant notes and offers below it.
+function getVariant(source: string, duration?: string) {
   const parts: string[] = [];
   const add = (value: string | undefined) => {
     const text = value?.replace(/\s+/g, " ").trim();
@@ -95,8 +96,13 @@ function getVariant(product: EnvelopeProduct, source: string) {
     if (parts.some((part) => part.toLocaleLowerCase("vi-VN").includes(lower) || lower.includes(part.toLocaleLowerCase("vi-VN")))) return;
     parts.push(text);
   };
-  add(product.duration);
-  for (const match of source.matchAll(/\(([^)]+)\)/gu)) add(match[1]);
+  for (const match of source.matchAll(/\(([^)]+)\)/gu)) {
+    const note = match[1];
+    const hasWarranty = /\b(?:bảo\s*hành|warranty|bhf|bh)\b/iu.test(note);
+    add(duration && !hasWarranty
+      ? note.replace(durationPattern, "").replace(/^[\s·,|:–—-]+|[\s·,|:–—-]+$/gu, "")
+      : note);
+  }
   add(source.match(/\bmua\s*\d+\s*tặng\s*\d+\b/iu)?.[0]);
   return parts.slice(0, 2).join(" · ");
 }
@@ -123,9 +129,7 @@ function getProductHeading(product: EnvelopeProduct) {
   collect(
     /\b(?:shop\s*giao|admin\s*giao|giao\s*tự\s*động|mail\s*riêng)\b/giu,
   );
-  collect(
-    /(?:\d+(?:[.,]\d+)?)\s*(?:giờ|hour|hours|h|ngày|day|days|d|tháng|thang|month|months|năm|nam|year|years)\b/giu,
-  );
+  if (product.duration) collect(durationPattern);
 
   let title = normalizeProductCasing(
     normalizeAllCapsTitle(
@@ -141,7 +145,7 @@ function getProductHeading(product: EnvelopeProduct) {
         .replace(/\s+[-–—|•]\s+/gu, " ")
         .replace(/\s+/g, " ")
         .trim()
-        .replace(/^[-–—|•,.:]+\s*|\s*[-–—|•,.:]+$/gu, ""),
+        .replace(/^[-–—|•·,.:]+\s*|\s*[-–—|•·,.:]+$/gu, ""),
     ),
   );
 
@@ -153,9 +157,13 @@ function getProductHeading(product: EnvelopeProduct) {
     title = titleSegments.slice(0, 2).join(" + ");
   }
 
+  const name = title || source;
+  const duration = title ? product.duration : undefined;
   return {
-    displayTitle: title || source,
-    variant: getVariant(product, source),
+    name,
+    duration,
+    displayTitle: duration ? `${name} · ${duration}` : name,
+    variant: getVariant(source, product.duration),
   };
 }
 
@@ -232,11 +240,15 @@ export function EnvelopeProductCard({
       </div>
 
       <div className={styles.info}>
-        <h3 className={styles.title} title={heading.displayTitle}>{heading.displayTitle}</h3>
-        <p className={styles.variant}>
-          {heading.variant ? <span>{heading.variant}</span> : null}
-          {lowStock ? <span data-tone="low">{lowStock}</span> : null}
-        </p>
+        <div className={styles.heading}>
+          <h3 className={styles.title} title={heading.displayTitle}>
+            {heading.name}{heading.duration && <> <span className={styles.duration}>· {heading.duration}</span></>}
+          </h3>
+          {(heading.variant || lowStock) && <p className={styles.variant}>
+            {heading.variant && <span>{heading.variant}</span>}
+            {lowStock && <span data-tone="low">{lowStock}</span>}
+          </p>}
+        </div>
         <div className={styles.actionRail}>
           <strong className={styles.price}>{formatPrice(product.price)}</strong>
           {!unavailable && (renderBuy ? (
@@ -251,7 +263,7 @@ export function EnvelopeProductCard({
             })
           ) : (
             <button
-              aria-label={`Xem và mua ${product.name}`}
+              aria-label={`Xem và mua ${heading.displayTitle}`}
               className={styles.actionButton}
               onClick={handleOpen}
               type="button"
@@ -264,7 +276,7 @@ export function EnvelopeProductCard({
       </div>
 
       <button
-        aria-label={`Mở thư sản phẩm ${product.name}`}
+        aria-label={`Mở thư sản phẩm ${heading.displayTitle}`}
         className={styles.clickTarget}
         onClick={handleOpen}
         type="button"
