@@ -31,7 +31,7 @@ describe("ShopContactFooter component", () => {
     const html = renderToStaticMarkup(<ShopContactFooter support={null} />);
 
     expect(html).toContain("Admin hỗ trợ");
-    expect(html).toContain('href="https://zalo.me"');
+    expect(html).toContain('href="https://zalo.me/0368878419"');
     expect(html).toContain("Tra cứu đơn hàng");
   });
 });

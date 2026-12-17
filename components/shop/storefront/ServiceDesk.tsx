@@ -1,21 +1,18 @@
 "use client";
 
-import { ArrowRight, BookOpen, MessageCircle, Package } from "lucide-react";
+import { ArrowRight, BookOpen, MessageCircle, Package, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
-import { StoreFooter } from "@/components/shop/storefront/StoreFooter";
+import { FacebookIcon } from "@/components/shop/storefront/FacebookIcon";
+import { supportContactHref } from "@/components/shop/storefront/StoreFooter";
 import styles from "@/components/shop/storefront/service-desk.module.css";
 import { VintageHeader, type HeaderCustomer } from "@/components/vintage/VintageHeader";
 import { VintageShell } from "@/components/vintage/VintageShell";
+import { SHOP_FACEBOOK_URL, SHOP_ZALO_GROUP_URL } from "@/lib/shop-contacts";
 import type { PaymentSettings } from "@/types";
 
-export function zaloHref(support: PaymentSettings) {
-  const phoneDigits = (support.support_zalo_phone ?? "").replace(/\D/g, "");
-  return support.support_zalo_url || support.support_zalo_qr_image || (phoneDigits ? `https://zalo.me/${phoneDigits}` : null);
-}
-
-function LookupCard({ customer, zalo }: { customer: HeaderCustomer | null; zalo: string | null }) {
+function LookupCard({ customer, zalo }: { customer: HeaderCustomer | null; zalo: string }) {
   const router = useRouter();
   const [isLookingUp, startLookup] = useTransition();
   const [orderCode, setOrderCode] = useState("");
@@ -48,24 +45,28 @@ function LookupCard({ customer, zalo }: { customer: HeaderCustomer | null; zalo:
         {customer ? (
           <Link href="/account"><Package aria-hidden="true" size={15} /> Đơn của tôi</Link>
         ) : null}
-        {zalo ? (
-          <a href={zalo} rel="noopener noreferrer" target="_blank"><MessageCircle aria-hidden="true" size={15} /> Quên mã đơn</a>
-        ) : null}
+        <a href={zalo} rel="noopener noreferrer" target="_blank"><MessageCircle aria-hidden="true" size={15} /> Quên mã đơn</a>
       </div>
     </>
   );
 }
 
-function SupportCard({ zalo }: { zalo: string | null }) {
+function SupportCard({ zalo }: { zalo: string }) {
   return (
     <>
       <h1 className={styles.title}>Hỗ trợ</h1>
       <p className={styles.lede}>Nhắn Zalo kèm mã đơn, shop phản hồi ngay.</p>
-      {zalo ? (
-        <a className={`${styles.primary} ${styles.wide}`} href={zalo} rel="noopener noreferrer" target="_blank">
-          <MessageCircle aria-hidden="true" size={17} /> Nhắn Zalo
+      <a className={`${styles.primary} ${styles.wide}`} href={zalo} rel="noopener noreferrer" target="_blank">
+        <MessageCircle aria-hidden="true" size={17} /> Nhắn Zalo
+      </a>
+      <div className={styles.secondaryRow}>
+        <a className={styles.secondary} href={SHOP_ZALO_GROUP_URL} rel="noopener noreferrer" target="_blank">
+          <UsersRound aria-hidden="true" size={16} /> Nhóm Zalo
         </a>
-      ) : null}
+        <a className={styles.secondary} href={SHOP_FACEBOOK_URL} rel="noopener noreferrer" target="_blank">
+          <FacebookIcon size={17} /> Facebook
+        </a>
+      </div>
       <div className={styles.links}>
         <Link href="/order"><Package aria-hidden="true" size={15} /> Tra đơn</Link>
         <Link href="/huong-dan"><BookOpen aria-hidden="true" size={15} /> Hướng dẫn &amp; chính sách</Link>
@@ -74,7 +75,11 @@ function SupportCard({ zalo }: { zalo: string | null }) {
   );
 }
 
-/** "Tra đơn" and "Hỗ trợ" pages: one paper card on the desk, title, one line and the action. */
+/**
+ * "Tra đơn" and "Hỗ trợ" pages: one paper card centred on the desk, title, one line and the action.
+ * No store footer: the card already links to Zalo, the group, Facebook and the guide, so the page fits
+ * one screen without scrolling.
+ */
 export function ServiceDesk({
   customer,
   mode,
@@ -84,7 +89,7 @@ export function ServiceDesk({
   mode: "lookup" | "support";
   support: PaymentSettings;
 }) {
-  const zalo = zaloHref(support);
+  const zalo = supportContactHref(support);
 
   return (
     <VintageShell header={<VintageHeader customer={customer} initialSection={mode} />}>
@@ -97,7 +102,6 @@ export function ServiceDesk({
           {mode === "lookup" ? <LookupCard customer={customer} zalo={zalo} /> : <SupportCard zalo={zalo} />}
         </section>
       </main>
-      <StoreFooter support={support} />
     </VintageShell>
   );
 }

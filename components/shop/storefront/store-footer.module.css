@@ -26,12 +26,36 @@
   text-decoration: none;
 }
 
+/* Zalo chat pill, then round links to the Zalo group and Facebook page. */
+.contacts {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.iconLink {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid rgba(229, 198, 142, 0.42);
+  border-radius: 50%;
+  color: #e5c68e;
+  transition: background-color 200ms ease, color 200ms ease;
+}
+
+.iconLink:hover {
+  background: #e5c68e;
+  color: #211a14;
+}
+
 .zalo {
   display: inline-flex;
   height: 38px;
   align-items: center;
   gap: 7px;
-  margin-top: 16px;
   padding: 0 14px;
   border: 1px solid rgba(229, 198, 142, 0.42);
   border-radius: 999px;
@@ -98,6 +122,7 @@
 
 .col a:focus-visible,
 .zalo:focus-visible,
+.iconLink:focus-visible,
 .logo:focus-visible {
   outline: 2px solid #e0be84;
   outline-offset: 3px;

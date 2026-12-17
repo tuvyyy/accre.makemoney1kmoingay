@@ -2,6 +2,7 @@ import { ExternalLink, MessageCircle, PhoneCall, Search } from "lucide-react";
 import Link from "next/link";
 import styles from "@/components/shop/shop-contact-footer.module.css";
 import type { PaymentSettings } from "@/types";
+import { SHOP_ZALO_PHONE } from "@/lib/shop-contacts";
 
 /** Where "Nhắn Zalo Admin" should go, from the shop payment settings. */
 export function supportZaloHref(support?: PaymentSettings | null) {
@@ -10,7 +11,7 @@ export function supportZaloHref(support?: PaymentSettings | null) {
     support?.support_zalo_url ||
     (rawPhone ? `https://zalo.me/${rawPhone}` : null) ||
     support?.support_zalo_qr_image ||
-    "https://zalo.me"
+    `https://zalo.me/${SHOP_ZALO_PHONE}`
   );
 }
 

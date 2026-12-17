@@ -1,9 +1,16 @@
-/* "Tra đơn" / "Hỗ trợ": a single paper card centred on the dark desk. */
+/* "Tra đơn" / "Hỗ trợ": a single paper card centred in the space under the header, no scrolling. */
+:global(.customerMain):has(> .page) {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
+}
+
 .page {
   display: grid;
-  min-height: min(62vh, 560px);
+  flex: 1;
+  min-height: 0;
   place-items: center;
-  padding: 40px 0 56px;
+  padding: 20px 0 28px;
 }
 
 .card {
@@ -136,6 +143,41 @@
   width: 100%;
 }
 
+.secondaryRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.secondary {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid rgba(122, 88, 48, 0.45);
+  border-radius: 8px;
+  background: rgba(255, 251, 242, 0.55);
+  color: #4a3420;
+  font-family: var(--font-vintage-heading), Georgia, serif;
+  font-size: 14.5px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 180ms ease, border-color 180ms ease;
+}
+
+.secondary:hover {
+  border-color: #8e3a2c;
+  background: #fffbf2;
+  color: #8e3a2c;
+}
+
+.secondary:focus-visible {
+  outline: 2px solid #8e3a2c;
+  outline-offset: 2px;
+}
+
 .links {
   display: flex;
   flex-wrap: wrap;
@@ -173,7 +215,7 @@
 
 @media (max-width: 600px) {
   .page {
-    padding: 28px 0 40px;
+    padding: 18px 0 22px;
   }
 
   .card {

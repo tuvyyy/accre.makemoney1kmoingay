@@ -1,7 +1,9 @@
-import { ArrowUpRight, Landmark, MessageCircle, QrCode } from "lucide-react";
+import { Landmark, MessageCircle, QrCode, UsersRound } from "lucide-react";
 import Link from "next/link";
 import type { Ref } from "react";
+import { FacebookIcon } from "@/components/shop/storefront/FacebookIcon";
 import styles from "@/components/shop/storefront/store-footer.module.css";
+import { SHOP_FACEBOOK_URL, SHOP_ZALO_GROUP_URL, SHOP_ZALO_PHONE } from "@/lib/shop-contacts";
 import type { PaymentSettings } from "@/types";
 
 const SHOP_LINKS = [
@@ -17,11 +19,11 @@ const POLICY_LINKS = [
   { href: "/huong-dan#dieu-khoan", label: "Điều khoản sử dụng" },
 ] as const;
 
+/** Direct Zalo chat: the link or number from admin settings, else the shop number. */
 export function supportContactHref(support: PaymentSettings | null | undefined) {
-  if (!support) return null;
-  const direct = support.support_zalo_url || support.support_zalo_qr_image;
-  const digits = support.support_zalo_phone?.replace(/\D/g, "") ?? "";
-  return direct || (digits ? `https://zalo.me/${digits}` : null);
+  const direct = support?.support_zalo_url || support?.support_zalo_qr_image;
+  const digits = (support?.support_zalo_phone || SHOP_ZALO_PHONE).replace(/\D/g, "");
+  return direct || `https://zalo.me/${digits}`;
 }
 
 /** Full storefront footer: brand, shop links, policies, payment methods and contact. */
@@ -35,13 +37,18 @@ export function StoreFooter({ ref, support }: { ref?: Ref<HTMLElement>; support?
         <div className={styles.brandCol}>
           <Link aria-label="Trang chủ acc re" className={styles.logo} href="/">acc re.</Link>
           <p>Tài khoản số chính chủ, giao nhanh, bảo hành theo từng gói và hỗ trợ tận tâm qua Zalo.</p>
-          {contactHref ? (
+          <div className={styles.contacts}>
             <a className={styles.zalo} href={contactHref} rel="noopener noreferrer" target="_blank">
               <MessageCircle aria-hidden="true" size={15} />
-              Nhắn Zalo shop
-              <ArrowUpRight aria-hidden="true" size={14} />
+              Nhắn Zalo
             </a>
-          ) : null}
+            <a aria-label="Nhóm Zalo acc re" className={styles.iconLink} href={SHOP_ZALO_GROUP_URL} rel="noopener noreferrer" target="_blank" title="Nhóm Zalo">
+              <UsersRound aria-hidden="true" size={16} />
+            </a>
+            <a aria-label="Facebook acc re" className={styles.iconLink} href={SHOP_FACEBOOK_URL} rel="noopener noreferrer" target="_blank" title="Facebook">
+              <FacebookIcon size={17} />
+            </a>
+          </div>
         </div>
 
         <nav aria-label="Mua hàng" className={styles.col}>
