@@ -10,7 +10,7 @@ export function CheckoutHelpLine({ zaloHref }: { zaloHref: string }) {
       Cần giúp đỡ?
       <span className={styles.postscriptLinks}>
         <a className={styles.postscriptLink} href={zaloHref} rel="noopener noreferrer" target="_blank">Nhắn Zalo Admin <ArrowUpRight aria-hidden="true" size={13} /></a>
-        <Link className={styles.postscriptLink} href="/#lookup">Tra cứu đơn hàng</Link>
+        <Link className={styles.postscriptLink} href="/order">Tra cứu đơn hàng</Link>
       </span>
     </p>
   );

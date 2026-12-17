@@ -7,7 +7,7 @@ export function isStorefrontPreviewPath(rawPath: string) {
   try { path = decodeURIComponent(rawPath).replace(/\/+$/, "").toLowerCase() || "/"; }
   catch { return false; }
   if (path.includes("\\") || path.includes("//") || path.split("/").some(segment => segment === "." || segment === "..")) return false;
-  if (path === "/" || path === "/forgot-password" || path === "/huong-dan") return true;
+  if (path === "/" || path === "/forgot-password" || path === "/huong-dan" || path === "/ho-tro") return true;
   return ["/products", "/product", "/checkout", "/order", "/account",
     "/api/products", "/api/orders", "/api/account", "/api/settings", "/api/vouchers"]
     .some(prefix => path === prefix || path.startsWith(prefix + "/"));

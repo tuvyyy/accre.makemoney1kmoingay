@@ -54,13 +54,13 @@ const SUPPORT: PaymentSettings = {
 export default async function ProductsPreviewPage({
   searchParams,
 }: {
-  searchParams: Promise<{ category?: string; few?: string; product?: string }>;
+  searchParams: Promise<{ category?: string; few?: string; product?: string; signed?: string }>;
 }) {
   if (process.env.NODE_ENV !== "development" || process.env.VERCEL) notFound();
-  const { category, few, product: productSlug } = await searchParams;
+  const { category, few, product: productSlug, signed } = await searchParams;
   return (
     <MagazineProductsPage
-      customer={null}
+      customer={signed ? { email: null, name: "0368000000", hasOtpAccess: signed === "otp" } : null}
       initialCategory={category}
       initialProductSlug={productSlug}
       products={few ? FEW : PRODUCTS}

@@ -7,7 +7,7 @@ import type { PaymentSettings } from "@/types";
 const SHOP_LINKS = [
   { href: "/#products", label: "Tất cả sản phẩm" },
   { href: "/huong-dan#mua-hang", label: "Hướng dẫn mua hàng" },
-  { href: "/#lookup", label: "Tra cứu đơn hàng" },
+  { href: "/order", label: "Tra cứu đơn hàng" },
   { href: "/account", label: "Tài khoản của tôi" },
 ] as const;
 

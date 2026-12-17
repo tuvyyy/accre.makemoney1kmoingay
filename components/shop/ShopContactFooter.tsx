@@ -57,7 +57,7 @@ export function ShopContactFooter({
             <ExternalLink aria-hidden="true" size={14} />
           </a>
 
-          <Link className={styles.secondaryButton} href="/#lookup">
+          <Link className={styles.secondaryButton} href="/order">
             <Search aria-hidden="true" size={14} />
             <span>Tra cứu đơn hàng</span>
           </Link>

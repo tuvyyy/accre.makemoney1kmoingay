@@ -119,9 +119,9 @@ describe("private storefront rollout", () => {
     expect(preview).toHaveBeenCalledWith("verified-customer-token");
   });
   it("covers the complete storefront without granting admin or unrelated access", () => {
-    for (const path of ["/", "/product/plus", "/api/products", "/api/products/stream", "/api/products/plus", "/account", "/account/support/ABC"])
+    for (const path of ["/", "/order", "/ho-tro", "/huong-dan", "/product/plus", "/api/products", "/api/products/stream", "/api/products/plus", "/account", "/account/support/ABC"])
       expect(isStorefrontPreviewPath(path)).toBe(true);
-    for (const path of ["/admin", "/api/admin/users", "/administrator", "/anything", "/checkout%2f..%2fadmin", "/api/orders-other", "/account-other"])
+    for (const path of ["/admin", "/api/admin/users", "/administrator", "/anything", "/ho-tro-other", "/checkout%2f..%2fadmin", "/api/orders-other", "/account-other"])
       expect(isStorefrontPreviewPath(path)).toBe(false);
     expect(isStorefrontBlocked("/envelope-textures/paper-main.webp")).toBe(false);
   });

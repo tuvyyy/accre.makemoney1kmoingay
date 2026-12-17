@@ -1,0 +1,196 @@
+/* "Tra đơn" / "Hỗ trợ": a single paper card centred on the dark desk. */
+.page {
+  display: grid;
+  min-height: min(62vh, 560px);
+  place-items: center;
+  padding: 40px 0 56px;
+}
+
+.card {
+  position: relative;
+  width: min(100%, 460px);
+  padding: 34px 32px 28px;
+  border: 1px solid rgba(137, 104, 63, 0.5);
+  border-radius: 12px;
+  background:
+    linear-gradient(rgba(248, 235, 207, 0.58), rgba(248, 235, 207, 0.58)),
+    url("/envelope-textures/paper-light.webp") center top / 100% auto,
+    #f5ead5;
+  box-shadow:
+    inset 0 0 0 6px rgba(245, 234, 213, 0.9),
+    inset 0 0 0 7px rgba(122, 88, 48, 0.22),
+    0 22px 48px rgba(0, 0, 0, 0.45);
+  color: #281d16;
+  text-align: center;
+  animation: card-in 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+/* Perforated postage stamp pinned to the top-right corner. */
+.stamp {
+  position: absolute;
+  top: -14px;
+  right: 22px;
+  display: grid;
+  width: 56px;
+  height: 64px;
+  place-items: center;
+  padding: 7px;
+  background: #8e3a2c;
+  filter: drop-shadow(0 4px 6px rgba(40, 20, 10, 0.4));
+  -webkit-mask: url("/envelope/stamp-edge.svg") center / 100% 100% no-repeat;
+  mask: url("/envelope/stamp-edge.svg") center / 100% 100% no-repeat;
+  rotate: 6deg;
+}
+
+.stamp img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.title {
+  margin: 4px 0 0;
+  font-family: var(--font-vintage-heading), Georgia, serif;
+  font-size: clamp(28px, 4vw, 34px);
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+.lede {
+  margin: 10px 0 22px;
+  color: #5e4635;
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+
+.lookup {
+  display: flex;
+  gap: 8px;
+}
+
+.lookup input {
+  min-width: 0;
+  flex: 1;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid rgba(122, 88, 48, 0.45);
+  border-radius: 8px;
+  background: rgba(255, 251, 242, 0.7);
+  color: #281d16;
+  font-size: 15px;
+  outline: none;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.lookup input::placeholder {
+  color: #9a8266;
+}
+
+.lookup input:focus {
+  border-color: #8e3a2c;
+  background: #fffbf2;
+}
+
+.primary {
+  display: inline-flex;
+  min-height: 48px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #914437 0%, #6f3127 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 230, 200, 0.22), 0 6px 14px rgba(111, 49, 39, 0.3);
+  color: #f6e7cc;
+  font-family: var(--font-vintage-heading), Georgia, serif;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 180ms ease, background 180ms ease;
+}
+
+.primary:hover {
+  background: linear-gradient(135deg, #a14d3f 0%, #7d382d 100%);
+  transform: translateY(-1px);
+}
+
+.primary:disabled {
+  opacity: 0.65;
+  cursor: default;
+  transform: none;
+}
+
+.wide {
+  width: 100%;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 18px;
+  margin-top: 18px;
+}
+
+.links:empty {
+  display: none;
+}
+
+.links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #7a4f1f;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.links a:hover {
+  color: #8e3a2c;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.primary:focus-visible,
+.links a:focus-visible,
+.lookup input:focus-visible {
+  outline: 2px solid #8e3a2c;
+  outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+  .page {
+    padding: 28px 0 40px;
+  }
+
+  .card {
+    padding: 30px 20px 22px;
+  }
+
+  .lookup {
+    flex-direction: column;
+  }
+
+  .lookup input {
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    animation: none;
+  }
+}

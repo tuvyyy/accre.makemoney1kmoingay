@@ -12,10 +12,10 @@ export type HeaderCustomer = { email: string | null; name: string | null; hasOtp
 const NAVIGATION = [
   { id: "home", href: "/", label: "Trang chủ", icon: House },
   { id: "products", href: "/products", label: "Sản phẩm", icon: ShoppingBag },
-  { id: "lookup", href: "/#lookup", label: "Tra đơn", icon: PackageSearch },
-  { id: "support", href: "/#support", label: "Hỗ trợ", icon: LifeBuoy },
+  { id: "lookup", href: "/order", label: "Tra đơn", icon: PackageSearch },
+  { id: "support", href: "/ho-tro", label: "Hỗ trợ", icon: LifeBuoy },
 ] as const;
-type NavigationSection = (typeof NAVIGATION)[number]["id"];
+export type NavigationSection = (typeof NAVIGATION)[number]["id"];
 
 // Page sections and the menu item each one belongs to. Order breaks ties between side-by-side
 // sections (lookup before support) when the URL hash does not pick one.
@@ -55,10 +55,15 @@ function StoreSectionLinks({ activeSection, litSection, onClick, onHover }: {
 }
 
 // currentPage "otp": the page is outside the store sections, so no section is current.
-export function VintageHeader({ customer, currentPage }: { customer: HeaderCustomer | null; currentPage?: "otp" }) {
+// initialSection: the item lit on first paint, before the scroll tracker runs (pages without sections).
+export function VintageHeader({ customer, currentPage, initialSection = "products" }: {
+  customer: HeaderCustomer | null;
+  currentPage?: "otp";
+  initialSection?: NavigationSection;
+}) {
   const menuRef = useRef<HTMLDialogElement>(null);
   const navRef = useRef<HTMLElement>(null);
-  const [scrolledSection, setActiveSection] = useState<NavigationSection>("products");
+  const [scrolledSection, setActiveSection] = useState<NavigationSection>(initialSection);
   const activeSection = currentPage ? null : scrolledSection;
   const [hoveredSection, setHoveredSection] = useState<NavigationSection | null>(null);
   const [scrolled, setScrolled] = useState(false);
@@ -70,7 +75,9 @@ export function VintageHeader({ customer, currentPage }: { customer: HeaderCusto
   useEffect(() => {
     const scroller = document.getElementById("customer-content-scroller");
     if (!scroller) return;
-    const fallback: NavigationSection = window.location.pathname === "/" ? "home" : "products";
+    const path = window.location.pathname.replace(/\/+$/, "") || "/";
+    const fallback: NavigationSection =
+      path === "/" ? "home" : path === "/order" ? "lookup" : path === "/ho-tro" ? "support" : "products";
 
     const sections = SECTION_MENU.flatMap(({ elementId, nav }, order) => {
       const element = document.getElementById(elementId);
@@ -144,10 +151,7 @@ export function VintageHeader({ customer, currentPage }: { customer: HeaderCusto
     <header className={styles.header + " customerContainer"} data-scrolled={scrolled ? "true" : undefined}>
       <Link aria-label="Trang chủ acc re" className={styles.brand} href="/">
         <span className={styles.logo}><Image alt="" aria-hidden="true" height={64} width={64} priority src="/brand/acc-re-logo.png" /></span>
-        <span className={styles.brandText}>
-          <span className={styles.mark}>acc re<span>.</span></span>
-          <span className={styles.tagline}>Tiệm tài khoản số</span>
-        </span>
+        <span className={styles.mark}>acc re<span>.</span></span>
       </Link>
 
       <nav
@@ -170,7 +174,7 @@ export function VintageHeader({ customer, currentPage }: { customer: HeaderCusto
           <UserRound size={18} aria-hidden="true" />
           <span className={customer ? styles.accountName : styles.signInLabel}>{customer ? customerLabel : "Đăng nhập"}</span>
         </Link>
-        {customer && <CustomerLogoutButton className={styles.logout} />}
+        {customer && <CustomerLogoutButton className={styles.logout} title="Đăng xuất" />}
         <button className={styles.menuButton} type="button" aria-label="Mở menu" aria-haspopup="dialog" onClick={() => menuRef.current?.showModal()}>
           <Menu size={21} aria-hidden="true" />
         </button>
