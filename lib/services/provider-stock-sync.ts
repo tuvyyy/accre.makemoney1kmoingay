@@ -104,13 +104,15 @@ export const ROBOTICVN_TICK_STRIDE = 4;
 // the full catalog sync, which creates, prices and hides shop products.
 async function catalogChanged(source: Source, listing: string[] | null) {
   if (!listing?.length) return false;
-  const stored = await database()<{ id: string }[]>`
-    select external_product_id as id from private.provider_products
+  // The catalog sync deactivates delisted packages without archiving them, so
+  // only an active package missing upstream counts as a removal.
+  const stored = await database()<{ id: string; active: boolean }[]>`
+    select external_product_id as id, is_active as active from private.provider_products
     where provider_id = ${source.id} and archived_at is null
   `;
   const known = new Set(stored.map(row => row.id));
   const upstream = new Set(listing);
-  return listing.some(id => !known.has(id)) || stored.some(row => !upstream.has(row.id));
+  return listing.some(id => !known.has(id)) || stored.some(row => row.active && !upstream.has(row.id));
 }
 
 export async function syncProviderStock() {

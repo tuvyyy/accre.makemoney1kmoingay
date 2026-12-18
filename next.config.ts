@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 const isVercel = Boolean(process.env.VERCEL);
 const distDir = isVercel ? undefined : (process.env.NEXT_DIST_DIR?.trim() || undefined);
 
-// Both endpoints spawn Node outside the Next.js bundle.
+// These endpoints spawn Node outside the Next.js bundle.
 const providerSyncFiles = [
   "./scripts/sync-sunnycapcut.mjs", "./scripts/sync-canboso.mjs",
   "./scripts/sync-nastele.mjs", "./scripts/nastele-catalog.mjs",
@@ -18,6 +18,7 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/admin/providers": providerSyncFiles,
     "/api/cron/sync-providers": providerSyncFiles,
+    "/api/cron/sync-stock": providerSyncFiles,
   },
   images: {
     remotePatterns: [

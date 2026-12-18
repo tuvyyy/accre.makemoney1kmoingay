@@ -16,7 +16,7 @@ const synced = "2026-12-17 12:22:01.468761+00";
 const source = (code: string, tick = 8) => ({ id: "source", code, synced, tick, products: [] });
 beforeEach(() => {
   vi.resetAllMocks();
-  mock.claim.mockResolvedValueOnce([source("NASTELE")]).mockResolvedValue([{ id: "4724" }]);
+  mock.claim.mockResolvedValueOnce([source("NASTELE")]).mockResolvedValue([{ id: "4724", active: true }]);
   mock.download.mockResolvedValue({ rows: [{ external_id: "4724", stock: 64 }], listing: ["4724"] });
   mock.tx.mockResolvedValueOnce([{ key: "stock_applied_NASTELE" }]);
 });
@@ -49,9 +49,10 @@ it("drops a snapshot older than one already applied for the supplier", async () 
 });
 
 it.each([
-  [["4724", "9001"], [{ id: "4724" }], true],
-  [["4724"], [{ id: "4724" }, { id: "gone" }], true],
-  [["4724"], [{ id: "4724" }], false],
+  [["4724", "9001"], [{ id: "4724", active: true }], true],
+  [["4724"], [{ id: "4724", active: true }, { id: "gone", active: true }], true],
+  [["4724"], [{ id: "4724", active: true }, { id: "delisted", active: false }], false],
+  [["4724"], [{ id: "4724", active: true }], false],
 ])("flags added or removed packages for a catalog sync (%j vs stored)", async (listing, stored, expected) => {
   mock.claim.mockReset().mockResolvedValueOnce([source("CANBOSO")]).mockResolvedValueOnce(stored);
   mock.download.mockResolvedValue({ rows: [{ external_id: "4724", stock: 64 }], listing });
