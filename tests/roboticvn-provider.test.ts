@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createRoboticvnProvider } from "@/lib/product-providers/roboticvn-provider";
+import { createRoboticvnProvider, orderMismatch } from "@/lib/product-providers/roboticvn-provider";
 import { createRoboticvnClient, roboticvnBalance, roboticvnUrl } from "@/lib/product-providers/roboticvn-client";
 
 const input = { orderId: "local-order", orderCode: "DH-TEST", shopProductId: "shop-id", providerProductId: "provider-id", providerCode: "ROBOTICVN", externalProductId: "prod_123:variant_123", productName: "Test", sellPrice: 50000, costPrice: 30000, customerName: "Customer", customerContact: "test@example.com", idempotencyKey: "local-key" };
@@ -98,3 +98,19 @@ describe("RoboticVN transport and wallet", () => {
   });
 });
 function checkpointWithoutTime() { const { startedAt: _startedAt, ...rest } = checkpoint; void _startedAt; return rest; }
+
+describe("RoboticVN order lookup check", () => {
+  const items = [{ id: "item_123", variant_id: "variant_123", product_id: "prod_123", quantity: 1 }];
+  const check = (order: Record<string, unknown>, list: Record<string, unknown>[] = items) => orderMismatch(order, list, "order_123", "prod_123", "variant_123", 1);
+
+  it("accepts harmless format differences", () => {
+    expect(check({ id: "order_123", currency_code: "VND" })).toEqual([]);
+    expect(check({ order_id: "order_123" }, [{ id: "item_123", variant_id: "variant_123", quantity: "1" }])).toEqual([]);
+  });
+
+  it("names every field that points at a different purchase", () => {
+    expect(check({ id: "order_999", currency_code: "usd" }, [{ variant_id: "other", product_id: "prod_9", quantity: 2 }]))
+      .toEqual(["id", "variant_id", "product_id", "quantity", "currency_code"]);
+    expect(check({ id: "order_123" }, [])).toEqual(["items", "variant_id", "quantity"]);
+  });
+});

@@ -6,6 +6,21 @@ const identifier = /^[a-zA-Z0-9_-]{1,120}$/;
 const record = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const clean = (value: unknown) => typeof value === "string" ? value.replace(/[\r\n]+/g, " / ").trim() : "";
 
+// The order lookup must describe exactly the variant and quantity we bought.
+// Accept harmless format differences: upper-case currency, numeric strings,
+// and a line item that omits the product ID (the variant ID is unique).
+export function orderMismatch(order: Record<string, unknown>, items: Record<string, unknown>[], orderId: string, productId: string, variantId: string, quantity: number) {
+  const fields: string[] = [];
+  const item = items[0] ?? {};
+  if (String(order.id ?? order.order_id ?? "") !== orderId) fields.push("id");
+  if (items.length !== 1) fields.push("items");
+  if (String(item.variant_id ?? "") !== variantId) fields.push("variant_id");
+  if (item.product_id != null && String(item.product_id) !== productId) fields.push("product_id");
+  if (Number(item.quantity) !== quantity) fields.push("quantity");
+  if (order.currency_code != null && String(order.currency_code).toLowerCase() !== "vnd") fields.push("currency_code");
+  return fields;
+}
+
 export function createRoboticvnProvider(apiKey: string, baseUrl?: string): ProductProviderAdapter {
   const request = createRoboticvnClient(apiKey, baseUrl);
   function waiting(checkpoint: Record<string, unknown>, retryAfterSeconds = 10): FulfillmentResult {
@@ -34,7 +49,9 @@ export function createRoboticvnProvider(apiKey: string, baseUrl?: string): Produ
       try {
         const order = record((await request(`/api/v2/orders/${checkpoint.orderId}`)).data);
         const items = Array.isArray(order.items) ? order.items.map(record) : [];
-        if (order.id !== checkpoint.orderId || items.length !== 1 || items[0].variant_id !== variantId || items[0].product_id !== productId || items[0].quantity !== quantity || order.currency_code !== "vnd") throw new Error("ROBOTICVN_ORDER_MISMATCH");
+        const mismatch = orderMismatch(order, items, checkpoint.orderId, productId, variantId, quantity);
+        // Name the differing fields (never values) so admins can tell a format change from a wrong order.
+        if (mismatch.length) throw new Error(`ROBOTICVN_ORDER_MISMATCH: ${mismatch.join(", ")}`);
         if (["canceled", "cancelled"].includes(String(order.status))) throw new Error("ROBOTICVN_ORDER_CANCELLED");
         const payload = await request(`/api/v2/orders/${checkpoint.orderId}/delivery`);
         // Both names are aliases for the same goods; never concatenate them.
