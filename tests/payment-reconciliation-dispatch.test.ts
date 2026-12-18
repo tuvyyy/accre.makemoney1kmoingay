@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   notify: vi.fn(),
 }));
 vi.mock("@/lib/payments/payos-service", () => ({ reconcilePayOSPaymentForOrder: mocks.reconcile }));
-vi.mock("@/lib/services/fulfillment-job-service", () => ({ processFulfillmentJob: mocks.fulfill }));
+vi.mock("@/lib/services/fulfillment-follow-through", () => ({ processFulfillmentJobUntilSettled: mocks.fulfill }));
 vi.mock("@/lib/telegram/notifications", () => ({ processTelegramNotificationBatch: mocks.notify }));
 
 import { reconcileAndDispatchPayOSPayment } from "@/lib/services/payment-reconciliation-service";

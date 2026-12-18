@@ -4,7 +4,7 @@ import {
 } from "@/lib/payments/payos-service";
 import { enforceRequestBodyLimit } from "@/lib/security/request";
 import { confirmPaymentAndCreateFulfillmentJob } from "@/lib/services/payment-processing-service";
-import { processFulfillmentJob } from "@/lib/services/fulfillment-job-service";
+import { processFulfillmentJobUntilSettled } from "@/lib/services/fulfillment-follow-through";
 import { processTelegramNotificationBatch } from "@/lib/telegram/notifications";
 import { runAdminAlertCycle } from "@/lib/services/admin-alert-service";
 
@@ -16,7 +16,7 @@ function schedulePostPaymentWork(result: Awaited<ReturnType<typeof confirmPaymen
   after(async () => {
     if (result.status === "MATCHED" && result.fulfillmentJob?.id) {
       try {
-        await processFulfillmentJob(result.fulfillmentJob.id, "PAYOS_WEBHOOK_KICK");
+        await processFulfillmentJobUntilSettled(result.fulfillmentJob.id, "PAYOS_WEBHOOK_KICK");
       } catch (error) {
         const message = error instanceof Error ? error.message : "UNKNOWN_ERROR";
         console.error("payOS fulfillment queue kick failed", {

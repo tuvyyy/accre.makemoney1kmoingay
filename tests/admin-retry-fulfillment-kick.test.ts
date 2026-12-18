@@ -8,9 +8,8 @@ vi.mock("next/server", async original => ({
   ...await original<object>(), after: (fn: () => Promise<void>) => { mocks.after.push(fn); },
 }));
 vi.mock("@/lib/api-auth", () => ({ requireAdminApi: mocks.auth }));
-vi.mock("@/lib/services/fulfillment-job-service", () => ({
-  retryFulfillmentJob: mocks.retry, processFulfillmentJob: mocks.process,
-}));
+vi.mock("@/lib/services/fulfillment-job-service", () => ({ retryFulfillmentJob: mocks.retry }));
+vi.mock("@/lib/services/fulfillment-follow-through", () => ({ processFulfillmentJobUntilSettled: mocks.process }));
 
 import { POST } from "@/app/api/admin/orders/[code]/retry-fulfillment/route";
 

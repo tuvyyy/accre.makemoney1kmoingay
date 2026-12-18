@@ -55,7 +55,7 @@ export function PayOSPaymentWatcher({ orderCode, appearance = "dark", accessToke
     }
 
     void reconcile();
-    const timer = window.setInterval(reconcile, 5000);
+    const timer = window.setInterval(reconcile, 3000);
     return () => {
       stopped = true;
       window.clearInterval(timer);
@@ -78,7 +78,7 @@ export function PayOSPaymentWatcher({ orderCode, appearance = "dark", accessToke
           size={15}
         />
       )}
-      {paid ? "Đã nhận thanh toán, đang mở đơn hàng..." : "Tự động kiểm tra giao dịch mỗi 5 giây"}
+      {paid ? "Đã nhận thanh toán, đang mở đơn hàng..." : "Tự động kiểm tra giao dịch mỗi 3 giây"}
     </div>
   );
 }

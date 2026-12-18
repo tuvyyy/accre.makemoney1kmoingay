@@ -46,7 +46,7 @@ export function orderMismatch(order: Record<string, unknown>, items: Record<stri
 
 export function createRoboticvnProvider(apiKey: string, baseUrl?: string): ProductProviderAdapter {
   const request = createRoboticvnClient(apiKey, baseUrl);
-  function waiting(checkpoint: Record<string, unknown>, retryAfterSeconds = 10): FulfillmentResult {
+  function waiting(checkpoint: Record<string, unknown>, retryAfterSeconds = 3): FulfillmentResult {
     return { success: true, providerOrderId: String(checkpoint.orderId), rawResponse: { payment: { amount: checkpoint.total } }, pending: {
       checkpoint,
       progressData: { type: "ROBOTICVN_PENDING", content: "RoboticVN đã nhận đơn, đang chờ giao tài khoản." },

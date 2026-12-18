@@ -1,5 +1,5 @@
 import "server-only";
-import { processFulfillmentJob } from "@/lib/services/fulfillment-job-service";
+import { processFulfillmentJobUntilSettled } from "@/lib/services/fulfillment-follow-through";
 import { processTelegramNotificationBatch } from "@/lib/telegram/notifications";
 import { scheduleTelegramOrderNotifications } from "@/lib/telegram/order-notifications";
 
@@ -16,7 +16,7 @@ export async function dispatchConfirmedPayment(result: ConfirmedPaymentResult) {
   if (!result.ok || result.status !== "MATCHED") return;
   try {
     if (result.fulfillmentJob?.id) {
-      await processFulfillmentJob(result.fulfillmentJob.id, "PAYMENT_RECONCILIATION_KICK");
+      await processFulfillmentJobUntilSettled(result.fulfillmentJob.id, "PAYMENT_RECONCILIATION_KICK");
     }
   } catch (error) {
     console.error("Post-payment fulfillment failed", {

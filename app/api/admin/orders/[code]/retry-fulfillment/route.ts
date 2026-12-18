@@ -1,6 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { requireAdminApi } from "@/lib/api-auth";
-import { processFulfillmentJob, retryFulfillmentJob } from "@/lib/services/fulfillment-job-service";
+import { processFulfillmentJobUntilSettled } from "@/lib/services/fulfillment-follow-through";
+import { retryFulfillmentJob } from "@/lib/services/fulfillment-job-service";
 
 export const maxDuration = 60;
 
@@ -22,7 +23,7 @@ export async function POST(
   if (jobId) {
     after(async () => {
       try {
-        await processFulfillmentJob(jobId, "ADMIN_QUEUE_KICK");
+        await processFulfillmentJobUntilSettled(jobId, "ADMIN_QUEUE_KICK");
       } catch (error) {
         console.error("Admin fulfillment queue kick failed", {
           orderCode: code, error: error instanceof Error ? error.message.slice(0, 160) : "UNKNOWN_ERROR",

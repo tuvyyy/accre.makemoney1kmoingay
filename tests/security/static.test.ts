@@ -18,7 +18,7 @@ describe("security boundaries", () => {
     expect(route.indexOf("schedulePostPaymentWork(result)")).toBeGreaterThan(
       route.indexOf("confirmPaymentAndCreateFulfillmentJob"),
     );
-    expect(route).toContain('processFulfillmentJob(result.fulfillmentJob.id, "PAYOS_WEBHOOK_KICK")');
+    expect(route).toContain('processFulfillmentJobUntilSettled(result.fulfillmentJob.id, "PAYOS_WEBHOOK_KICK")');
     expect(route).toMatch(/processTelegramNotificationBatch\(\d+, \{\}, result\.orderCode\)/);
   });
 
@@ -30,6 +30,7 @@ describe("security boundaries", () => {
     expect(route).toContain("getPublicOrderByCode");
     expect(route).toContain("requirePreauthCsrf");
     expect(route).toContain("consumeRateLimit");
+    expect(route).toContain("after(() => dispatchConfirmedPayment(result))");
   });
 
   it("lets admins check payOS without manually declaring an order paid", () => {
