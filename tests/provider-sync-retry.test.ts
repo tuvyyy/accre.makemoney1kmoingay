@@ -35,15 +35,14 @@ it("waits for idle connections to close before retrying a rejected sync", async 
   expect(mocks.audit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ outcome: "SUCCESS" }));
 });
 
-it("retries only once and keeps the database role out of the failure message", async () => {
-  result("too many connections for role internal_role");
-  result("too many connections for role internal_role");
+it("retries three times and keeps the database role out of the failure message", async () => {
+  for (let i = 0; i < 4; i += 1) result("too many connections for role internal_role");
   const pending = sync();
   await vi.runAllTimersAsync();
   const response = await pending;
   expect(response.ok).toBe(false);
   expect(response.message).not.toContain("internal_role");
-  expect(mocks.execFile).toHaveBeenCalledTimes(2);
+  expect(mocks.execFile).toHaveBeenCalledTimes(4);
   expect(mocks.audit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ outcome: "FAILURE" }));
 });
 

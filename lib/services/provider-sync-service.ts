@@ -149,7 +149,7 @@ export function runProviderSyncScript({
   return new Promise<{ ok: boolean; productsSynced: number; message: string }>((resolve) => {
     const scriptPath = path.join(process.cwd(), "scripts", scriptName);
     const startedAt = Date.now();
-    function launch(retried: boolean) {
+    function launch(attempt: number) {
       execFile(
         process.execPath,
         [scriptPath],
@@ -181,10 +181,10 @@ export function runProviderSyncScript({
 
             const detail = stderr.trim() || error.message;
             const saturated = /Database error 53300|too many connections for role|remaining connection slots are reserved|too many clients already/i.test(detail);
-            // Wait past the 5s idle timeout. Only retry early connection failures
-            // so even the 150s RoboticVN script stays within the 180s worker.
-            if (saturated && !retried && Date.now() - startedAt < 10_000) {
-              setTimeout(() => launch(true), 6_000);
+            // Wait past the 5s idle timeout. Only retry early connection failures,
+            // up to three times, so the 150s RoboticVN script fits the 180s worker.
+            if (saturated && attempt < 3 && Date.now() - startedAt < 16_000) {
+              setTimeout(() => launch(attempt + 1), 6_000);
               return;
             }
             const safeMessage = saturated ? "Hết kết nối cơ sở dữ liệu khi đồng bộ kho"
@@ -210,7 +210,7 @@ export function runProviderSyncScript({
         },
       ).unref();
     }
-    launch(false);
+    launch(0);
   });
 }
 

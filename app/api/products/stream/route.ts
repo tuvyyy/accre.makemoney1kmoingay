@@ -61,7 +61,9 @@ export async function GET(request: Request) {
 
       await check();
       if (closed) return;
-      timer = setInterval(check, 5_000);
+      // Checks must be further apart than the 5s pool idle timeout, so a
+      // waiting shopper does not hold a session-pooler connection open.
+      timer = setInterval(check, process.env.VERCEL ? 8_000 : 5_000);
       // Recycle the SSE connection so stale dev bundles do not stay attached forever.
       lifetimeTimer = setTimeout(close, process.env.VERCEL ? 35_000 : 50_000);
     },
