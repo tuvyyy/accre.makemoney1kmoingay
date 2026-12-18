@@ -6,20 +6,40 @@ const identifier = /^[a-zA-Z0-9_-]{1,120}$/;
 const record = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const clean = (value: unknown) => typeof value === "string" ? value.replace(/[\r\n]+/g, " / ").trim() : "";
 
+// Every RoboticVN endpoint wraps its body in "data"; accept the bare form too.
+// The two account names are aliases for the same goods; never concatenate them.
+export function deliveryList(payload: Record<string, unknown>) {
+  if (Array.isArray(payload.data)) return payload.data;
+  const body = Object.keys(record(payload.data)).length ? record(payload.data) : payload;
+  return body.delivered_accounts ?? body.deliveredAccount ?? body.deliveredAccounts ?? body.accounts;
+}
+
+export function deliveryLine(value: unknown) {
+  if (typeof value === "string") return clean(value);
+  const delivery = record(value);
+  const parts = [clean(delivery.account), clean(delivery.password), clean(delivery.additional_info)].filter(Boolean);
+  if (parts.length) return parts.join(" | ");
+  return clean(delivery.content) || clean(delivery.value) || clean(delivery.credential) || clean(delivery.data);
+}
+
+// Field names only, never values, so a format change is visible in the admin error.
+function responseKeys(payload: Record<string, unknown>) {
+  const body = record(payload.data);
+  return [...Object.keys(payload), ...Object.keys(body).map(key => "data." + key)].join(",").slice(0, 160) || "none";
+}
+
 // The order lookup must describe exactly the variant and quantity we bought.
-// Accept harmless format differences: upper-case currency, numeric strings,
-// and a line item that omits the product ID (the variant ID is unique).
-export function orderMismatch(order: Record<string, unknown>, items: Record<string, unknown>[], orderId: string, productId: string, variantId: string, quantity: number) {
+// Accept harmless format differences: upper-case currency and a line item that
+// omits the product ID (the variant ID is unique). The line quantity is not
+// compared: the live API reported one that differed from the purchased count
+// while the order and variant matched. The delivery count check caps accounts.
+export function orderMismatch(order: Record<string, unknown>, items: Record<string, unknown>[], orderId: string, productId: string, variantId: string) {
   const fields: string[] = [];
   const item = items[0] ?? {};
   if (String(order.id ?? order.order_id ?? "") !== orderId) fields.push("id");
   if (items.length !== 1) fields.push("items");
   if (String(item.variant_id ?? "") !== variantId) fields.push("variant_id");
   if (item.product_id != null && String(item.product_id) !== productId) fields.push("product_id");
-  // The lookup may omit the line quantity; the delivery count check below still
-  // guards how many accounts are handed out. A different number is a mismatch.
-  const lineQuantity = item.quantity ?? item.qty;
-  if (lineQuantity != null && Number(lineQuantity) !== quantity) fields.push(`quantity=${JSON.stringify(lineQuantity).slice(0, 24)}`);
   if (order.currency_code != null && String(order.currency_code).toLowerCase() !== "vnd") fields.push("currency_code");
   return fields;
 }
@@ -52,19 +72,18 @@ export function createRoboticvnProvider(apiKey: string, baseUrl?: string): Produ
       try {
         const order = record((await request(`/api/v2/orders/${checkpoint.orderId}`)).data);
         const items = Array.isArray(order.items) ? order.items.map(record) : [];
-        const mismatch = orderMismatch(order, items, checkpoint.orderId, productId, variantId, quantity);
+        const mismatch = orderMismatch(order, items, checkpoint.orderId, productId, variantId);
         // Name the differing fields (never values) so admins can tell a format change from a wrong order.
         if (mismatch.length) throw new Error(`ROBOTICVN_ORDER_MISMATCH: ${mismatch.join(", ")}`);
         if (["canceled", "cancelled"].includes(String(order.status))) throw new Error("ROBOTICVN_ORDER_CANCELLED");
         const payload = await request(`/api/v2/orders/${checkpoint.orderId}/delivery`);
-        // Both names are aliases for the same goods; never concatenate them.
-        const deliveries = payload.delivered_accounts ?? payload.deliveredAccount;
-        if (!Array.isArray(deliveries)) throw new Error("ROBOTICVN_INVALID_DELIVERY");
+        const deliveries = deliveryList(payload);
+        if (!Array.isArray(deliveries)) throw new Error(`ROBOTICVN_INVALID_DELIVERY: keys=${responseKeys(payload)}`);
         const lines = deliveries.map(value => {
           const delivery = record(value);
-          if (delivery.item_id && delivery.item_id !== items[0].id) throw new Error("ROBOTICVN_DELIVERY_ITEM_MISMATCH");
-          if (delivery.quantity != null && delivery.quantity !== 1) throw new Error("ROBOTICVN_DELIVERY_QUANTITY_AMBIGUOUS");
-          return [clean(delivery.account), clean(delivery.password), clean(delivery.additional_info)].filter(Boolean).join(" | ");
+          if (delivery.item_id && items[0].id && delivery.item_id !== items[0].id) throw new Error("ROBOTICVN_DELIVERY_ITEM_MISMATCH");
+          if (delivery.quantity != null && Number(delivery.quantity) > 1) throw new Error("ROBOTICVN_DELIVERY_QUANTITY_AMBIGUOUS");
+          return deliveryLine(value);
         }).filter(Boolean);
         if (lines.length > quantity) throw new Error("ROBOTICVN_DELIVERY_QUANTITY_MISMATCH");
         if (lines.length < quantity) return waiting(checkpoint);

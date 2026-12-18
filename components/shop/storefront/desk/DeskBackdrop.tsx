@@ -26,7 +26,10 @@ function pickTier(gl: WebGLRenderingContext | WebGL2RenderingContext): DeskTier 
   const cores = nav.hardwareConcurrency ?? 8;
   const info = gl.getExtension("WEBGL_debug_renderer_info");
   const gpu = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "";
-  if (/swiftshader|llvmpipe|software|basic render/i.test(gpu) || memory <= 2) return "off";
+  if (memory <= 2) return "off";
+  // A software renderer (e.g. Windows without a GPU driver) on a strong CPU still
+  // draws the light tier smoothly; the frame watchdog drops the scene if it cannot.
+  if (/swiftshader|llvmpipe|software|basic render/i.test(gpu)) return memory >= 8 && cores >= 8 ? "low" : "off";
   const phone = window.matchMedia("(max-width: 767px), (pointer: coarse)").matches;
   if (phone || memory <= 4 || cores <= 4) return "low";
   if (/intel/i.test(gpu) && !/iris|arc/i.test(gpu)) return "low";

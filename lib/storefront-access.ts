@@ -53,7 +53,17 @@ export function isStorefrontBlocked(rawPath: string) {
     ].some(within) && /\.(?:svg|png|jpe?g|webp|gif|ico|avif|woff2?|ttf|otf)$/.test(path)
   )
     return false;
-  if (["/favicon.ico", "/robots.txt"].includes(path)) return false;
+  if (
+    [
+      "/favicon.ico",
+      "/robots.txt",
+      "/icon.png",
+      "/apple-touch-icon.png",
+      "/apple-touch-icon-precomposed.png",
+      "/manifest.json",
+    ].includes(path)
+  )
+    return false;
   return true;
 }
 

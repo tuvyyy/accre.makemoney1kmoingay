@@ -125,4 +125,9 @@ describe("private storefront rollout", () => {
       expect(isStorefrontPreviewPath(path)).toBe(false);
     expect(isStorefrontBlocked("/envelope-textures/paper-main.webp")).toBe(false);
   });
+  it("serves the site icons and manifest during maintenance", () => {
+    for (const path of ["/icon.png", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png", "/manifest.json"])
+      expect(isStorefrontBlocked(path)).toBe(false);
+    expect(isStorefrontBlocked("/icon.png.html")).toBe(true);
+  });
 });

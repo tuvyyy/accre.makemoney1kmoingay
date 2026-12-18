@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createRoboticvnProvider, orderMismatch } from "@/lib/product-providers/roboticvn-provider";
+import { createRoboticvnProvider, deliveryLine, deliveryList, orderMismatch } from "@/lib/product-providers/roboticvn-provider";
 import { createRoboticvnClient, roboticvnBalance, roboticvnUrl } from "@/lib/product-providers/roboticvn-client";
 
 const input = { orderId: "local-order", orderCode: "DH-TEST", shopProductId: "shop-id", providerProductId: "provider-id", providerCode: "ROBOTICVN", externalProductId: "prod_123:variant_123", productName: "Test", sellPrice: 50000, costPrice: 30000, customerName: "Customer", customerContact: "test@example.com", idempotencyKey: "local-key" };
@@ -101,7 +101,7 @@ function checkpointWithoutTime() { const { startedAt: _startedAt, ...rest } = ch
 
 describe("RoboticVN order lookup check", () => {
   const items = [{ id: "item_123", variant_id: "variant_123", product_id: "prod_123", quantity: 1 }];
-  const check = (order: Record<string, unknown>, list: Record<string, unknown>[] = items) => orderMismatch(order, list, "order_123", "prod_123", "variant_123", 1);
+  const check = (order: Record<string, unknown>, list: Record<string, unknown>[] = items) => orderMismatch(order, list, "order_123", "prod_123", "variant_123");
 
   it("accepts harmless format differences", () => {
     expect(check({ id: "order_123", currency_code: "VND" })).toEqual([]);
@@ -112,7 +112,41 @@ describe("RoboticVN order lookup check", () => {
 
   it("names every field that points at a different purchase", () => {
     expect(check({ id: "order_999", currency_code: "usd" }, [{ variant_id: "other", product_id: "prod_9", quantity: 2 }]))
-      .toEqual(["id", "variant_id", "product_id", "quantity=2", "currency_code"]);
+      .toEqual(["id", "variant_id", "product_id", "currency_code"]);
     expect(check({ id: "order_123" }, [])).toEqual(["items", "variant_id"]);
+  });
+});
+
+describe("RoboticVN delivery reply formats", () => {
+  const liveOrder = { id: "order_123", status: "completed", items: [{ variant_id: "variant_123", product_id: "prod_123" }] };
+  const resume = (delivery: unknown) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(reply({ data: liveOrder })).mockResolvedValueOnce(reply(delivery)));
+    return createRoboticvnProvider("fixture-key").fulfillOrder({ ...input, checkpoint });
+  };
+
+  it.each([
+    ["wrapped in data", { data: { delivered_accounts: [{ account: "a@x.com", password: "p", quantity: "1" }] } }],
+    ["a bare data list", { data: [{ account: "a@x.com", password: "p" }] }],
+    ["an item id we did not get from the order", { data: { delivered_accounts: [{ item_id: "item_9", account: "a@x.com", password: "p" }] } }],
+  ])("delivers when the reply is %s", async (_label, delivery) => {
+    expect((await resume(delivery)).deliveryData?.content).toBe("a@x.com | p");
+  });
+
+  it("delivers when the order line reports a different quantity, as the live API did", async () => {
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(reply({ data: { ...liveOrder, items: [{ id: "item_1", variant_id: "variant_123", product_id: "prod_123", quantity: 1000000000 }] } }))
+      .mockResolvedValueOnce(reply({ delivered_accounts: [{ item_id: "item_1", account: "a@x.com", password: "p", quantity: 1 }] })));
+    expect((await createRoboticvnProvider("fixture-key").fulfillOrder({ ...input, checkpoint })).deliveryData?.content).toBe("a@x.com | p");
+  });
+
+  it("accepts a plain text account or a content field", () => {
+    expect(deliveryLine("key-123")).toBe("key-123");
+    expect(deliveryLine({ content: "license-456" })).toBe("license-456");
+    expect(deliveryList({ data: { accounts: ["x"] } })).toEqual(["x"]);
+  });
+
+  it("names the reply fields, never values, when the format is unknown", async () => {
+    await expect(resume({ data: { secret_payload: "do-not-log" } })).rejects.toThrow("ROBOTICVN_INVALID_DELIVERY: keys=data,data.secret_payload");
+    await expect(resume({ data: { secret_payload: "do-not-log" } })).rejects.not.toThrow("do-not-log");
   });
 });
