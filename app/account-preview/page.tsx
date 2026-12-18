@@ -14,7 +14,7 @@ function order(code: string, name: string, price: number, status: OrderStatus, a
     order_code: code, customer_name: "0368000000", customer_contact: "0368000000", product_name: name,
     list_price: price, discount_amount: 0, voucher_code: null, final_amount: price, sell_price: price, status,
     payment_content: code, payment_provider: null, payment_status: null, payos_order_code: null, payos_checkout_url: null,
-    payos_qr_code: null, paid_amount: price, paid_at: created, delivery_data: null, fulfillment_progress: null,
+    payos_qr_code: null, paid_amount: price, paid_at: created, delivery_data: null,
     delivered_at: delivered, warranty_policy_snapshot: delivered ? "Bảo hành 30 ngày" : null,
     warranty_started_at: delivered, warranty_expires_at: delivered ? new Date(Date.parse(delivered) + 30 * DAY).toISOString() : null,
     created_at: created, updated_at: created, ...extra,

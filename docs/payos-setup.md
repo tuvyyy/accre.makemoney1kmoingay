@@ -60,5 +60,5 @@ https://your-tunnel.ngrok-free.app/api/webhooks/payment/payos
 - Duplicate webhooks are ignored and do not trigger fulfillment again.
 - If amount is lower than `orders.sell_price`, the event is stored as
   `AMOUNT_MISMATCH` and the order stays `CHO_THANH_TOAN`.
-- Sumistore or other provider purchase APIs still require their real purchase
+- Provider purchase APIs still require their real purchase
   endpoint/configuration. Do not guess provider endpoints.

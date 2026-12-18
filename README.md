@@ -211,12 +211,10 @@ Chỉ `NEXT_PUBLIC_APP_URL` được phép có prefix `NEXT_PUBLIC_`.
 Các adapter hiện có:
 
 - `MANUAL` / Kho của tôi
-- `SUMISTORE`
-- `HATDE`
-- `CANBOSO`
-- `GPT_GIA_RE`
-- `HIT_MEOW`
-- `BLACKHATWORLD`
+- `CANBOSO` (Bảo Thắng)
+- `SUNNYCAPCUT`
+- `ROBOTICVN`
+- `NASTELE`
 
 Mỗi API key phải nằm trong biến server-only tương ứng. Chỉ cấu hình kho đang
 thực sự sử dụng. Kho có endpoint HTTP, contract chưa xác minh hoặc không hỗ trợ

@@ -126,23 +126,6 @@ export function toPublicProductResponse(product: Product) {
 }
 
 export function toPublicOrder(order: Order, includeDelivery = false): PublicOrder {
-  const progressRaw = order.status === "DANG_XU_LY"
-    && order.delivery_data?.type === "VIOTP_WAITING"
-    && order.delivery_data.raw
-    && typeof order.delivery_data.raw === "object"
-    && !Array.isArray(order.delivery_data.raw)
-      ? order.delivery_data.raw as Record<string, unknown>
-      : null;
-  const progressPhone = String(progressRaw?.phone_number ?? "").replace(/\D/g, "");
-  const fulfillmentProgress = includeDelivery && /^0\d{9}$/.test(progressPhone)
-    ? {
-        type: "VIOTP_WAITING" as const,
-        phone_number: progressPhone,
-        country_iso: "VN" as const,
-        service_name: String(progressRaw?.service_name ?? "Thuê SIM OTP"),
-        message: "Dùng số này để yêu cầu OTP. Trang sẽ tự cập nhật khi mã về.",
-      }
-    : null;
   return {
     order_code: order.order_code,
     customer_name: order.customer_name,
@@ -169,7 +152,6 @@ export function toPublicOrder(order: Order, includeDelivery = false): PublicOrde
     paid_amount: order.paid_amount ?? null,
     paid_at: order.paid_at ?? null,
     delivery_data: includeDelivery && order.status === "DA_GIAO_HANG" ? order.delivery_data : null,
-    fulfillment_progress: fulfillmentProgress,
     delivered_at: order.delivered_at ?? null,
     warranty_policy_snapshot: order.warranty_policy_snapshot ?? null,
     warranty_terms_snapshot: order.warranty_terms_snapshot ?? null,
@@ -221,7 +203,7 @@ async function getActiveProductsForChannel(channel: ProductSalesChannel, filter?
   try {
     const rows = await withDatabaseReadRetry((sql) => sql<PublicShopProductRow[]>`
       select sp.id, sp.name, sp.slug, sp.description, sp.sell_price, sp.created_at, sp.updated_at,
-        case when p.code = 'VIOTP' then 1 else 10 end as max_purchase_quantity,
+        10 as max_purchase_quantity,
         nullif(to_jsonb(sp)->>'compare_at_price', '')::numeric as compare_at_price,
         coalesce(pp.raw_data->>'image_url', pp.raw_data->>'thumbnail_url') as image_url,
         coalesce(pp.raw_data->>'category_name', pp.raw_data->>'category') as category,

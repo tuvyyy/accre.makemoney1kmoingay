@@ -203,13 +203,6 @@ export type PublicOrder = {
   paid_amount: number | null;
   paid_at: string | null;
   delivery_data: Record<string, unknown> | null;
-  fulfillment_progress: {
-    type: "VIOTP_WAITING";
-    phone_number: string;
-    country_iso: "VN";
-    service_name: string;
-    message: string;
-  } | null;
   delivered_at: string | null;
   warranty_policy_snapshot: string | null;
   warranty_terms_snapshot?: import("@/lib/warranty").WarrantyTerms | null;

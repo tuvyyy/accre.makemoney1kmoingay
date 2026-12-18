@@ -12,7 +12,7 @@ function inferCategory(product: Product) {
   const categoryIsWarehouse = Boolean(
     normalizedCategory &&
       (/^kho\b/.test(normalizedCategory) ||
-        /(sumistore|hatde|canboso|blackhatworld|own_store)/.test(normalizedCategory)),
+        /(canboso|own_store)/.test(normalizedCategory)),
   );
 
   if (explicitCategory && !categoryIsWarehouse) return explicitCategory;
@@ -32,10 +32,7 @@ function getProviderKey(product: Product) {
 
 function getProductHue(product: Product) {
   const providerKey = getProviderKey(product);
-  if (providerKey.includes("hatde")) return "#874b35";
-  if (providerKey.includes("sumistore") || providerKey.includes("sumi")) return "#b99b6d";
   if (providerKey.includes("canboso")) return "#576450";
-  if (providerKey.includes("blackhatworld") || providerKey.includes("bhw")) return "#4b4038";
   if (providerKey.includes("own") || providerKey.includes("của tôi")) return "#8c4037";
   return "#6d5c4b";
 }
