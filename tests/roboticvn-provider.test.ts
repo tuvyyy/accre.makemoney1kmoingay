@@ -106,11 +106,13 @@ describe("RoboticVN order lookup check", () => {
   it("accepts harmless format differences", () => {
     expect(check({ id: "order_123", currency_code: "VND" })).toEqual([]);
     expect(check({ order_id: "order_123" }, [{ id: "item_123", variant_id: "variant_123", quantity: "1" }])).toEqual([]);
+    expect(check({ id: "order_123" }, [{ id: "item_123", variant_id: "variant_123" }])).toEqual([]);
+    expect(check({ id: "order_123" }, [{ id: "item_123", variant_id: "variant_123", qty: 1 }])).toEqual([]);
   });
 
   it("names every field that points at a different purchase", () => {
     expect(check({ id: "order_999", currency_code: "usd" }, [{ variant_id: "other", product_id: "prod_9", quantity: 2 }]))
-      .toEqual(["id", "variant_id", "product_id", "quantity", "currency_code"]);
-    expect(check({ id: "order_123" }, [])).toEqual(["items", "variant_id", "quantity"]);
+      .toEqual(["id", "variant_id", "product_id", "quantity=2", "currency_code"]);
+    expect(check({ id: "order_123" }, [])).toEqual(["items", "variant_id"]);
   });
 });

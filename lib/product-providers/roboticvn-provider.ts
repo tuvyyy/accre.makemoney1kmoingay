@@ -16,7 +16,10 @@ export function orderMismatch(order: Record<string, unknown>, items: Record<stri
   if (items.length !== 1) fields.push("items");
   if (String(item.variant_id ?? "") !== variantId) fields.push("variant_id");
   if (item.product_id != null && String(item.product_id) !== productId) fields.push("product_id");
-  if (Number(item.quantity) !== quantity) fields.push("quantity");
+  // The lookup may omit the line quantity; the delivery count check below still
+  // guards how many accounts are handed out. A different number is a mismatch.
+  const lineQuantity = item.quantity ?? item.qty;
+  if (lineQuantity != null && Number(lineQuantity) !== quantity) fields.push(`quantity=${JSON.stringify(lineQuantity).slice(0, 24)}`);
   if (order.currency_code != null && String(order.currency_code).toLowerCase() !== "vnd") fields.push("currency_code");
   return fields;
 }
