@@ -612,8 +612,8 @@ export async function processVerifiedPayOSWebhook(verifiedData: WebhookData, raw
     }
     const providerCode = isLocalInventory ? "LOCAL_INVENTORY" : order.provider_code ?? "";
     const [job] = await tx<FulfillmentJob[]>`
-      insert into private.fulfillment_jobs (order_id, order_code, provider_code, idempotency_key, status, attempts, max_attempts, metadata)
-      values (${order.id}, ${order.order_code}, ${providerCode}, ${`fulfillment:${order.id}`}, 'PENDING', 0, 3, '{}'::jsonb)
+      insert into private.fulfillment_jobs (order_id, order_code, provider_code, idempotency_key, status, attempts, max_attempts, next_attempt_at, metadata)
+      values (${order.id}, ${order.order_code}, ${providerCode}, ${`fulfillment:${order.id}`}, 'PENDING', 0, 3, now(), '{}'::jsonb)
       on conflict do nothing returning *
     `;
     if (!job) throw new Error("Paid order could not create fulfillment outbox job");

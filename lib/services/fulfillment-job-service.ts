@@ -600,8 +600,8 @@ export async function retryFulfillmentJob(orderCode: string, actor = "ADMIN") {
     if (!job) {
       const providerCode = isLocalInventory ? "LOCAL_INVENTORY" : order.provider_code ?? "";
       [job] = await tx<FulfillmentJob[]>`
-        insert into private.fulfillment_jobs (order_id, order_code, provider_code, idempotency_key, status, attempts, max_attempts, metadata)
-        values (${order.id}, ${order.order_code}, ${providerCode}, ${`fulfillment:${order.id}`}, 'PENDING', 0, ${MAX_ATTEMPTS}, ${tx.json({ queuedBy: actor })})
+        insert into private.fulfillment_jobs (order_id, order_code, provider_code, idempotency_key, status, attempts, max_attempts, next_attempt_at, metadata)
+        values (${order.id}, ${order.order_code}, ${providerCode}, ${`fulfillment:${order.id}`}, 'PENDING', 0, ${MAX_ATTEMPTS}, now(), ${tx.json({ queuedBy: actor })})
         on conflict do nothing returning *
       `;
       if (!job) return { ok: false, code: "CREATE_FAILED", message: "Không thể tạo hàng chờ giao tự động." };
@@ -619,6 +619,6 @@ export async function retryFulfillmentJob(orderCode: string, actor = "ADMIN") {
       values (${order.id}, ${order.order_code}, 'ADMIN_FULFILLMENT_QUEUED', ${order.status}, 'DA_THANH_TOAN', 'ADMIN', ${tx.json({ actor, jobId: job.id })})
     `;
     await tx`insert into private.audit_logs (event_type, actor_type, order_id, outcome, metadata) values ('ADMIN_FULFILLMENT_RETRY', 'ADMIN', ${order.id}, 'SUCCESS', ${tx.json({ actor, attempt: job.attempts + 1 })})`;
-    return { ok: true, code: "RETRY_QUEUED", message: "Đã đưa đơn vào hàng chờ giao tự động." };
+    return { ok: true, code: "RETRY_QUEUED", jobId: job.id, message: "Đã đưa đơn vào hàng chờ giao tự động." };
   });
 }

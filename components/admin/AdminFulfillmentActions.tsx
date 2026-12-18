@@ -289,7 +289,7 @@ export function AdminFulfillmentActions({
         </div>
       ) : null}
 
-      {manualDeliveryBlock && activeFulfillmentStatus !== "UNKNOWN" ? (
+      {manualDeliveryBlock && activeFulfillmentStatus !== "UNKNOWN" && status !== "DA_GIAO_HANG" ? (
         <div className="flex gap-3 rounded-md border border-amber-300 bg-amber-50 p-4 text-amber-950">
           <AlertTriangle className="mt-0.5 shrink-0" size={18} />
           <div><p className="font-bold">Tạm khóa giao thủ công</p><p className="mt-1 text-sm text-amber-800">{manualDeliveryBlock.message}</p></div>

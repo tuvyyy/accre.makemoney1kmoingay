@@ -101,6 +101,7 @@ export function AdminOrderDetail({
   const deliveredContent = deliveryContent(order);
   const revenueEligible = countsTowardRevenue(order);
   const latestJob = fulfillmentJobs[0];
+  const providerOrderId = fulfillmentJobs.find((job) => job.provider_order_id)?.provider_order_id ?? null;
   const refund = refunds[0];
   const canRefund = !order.payment_review_required
     && order.status !== "DA_HOAN_TIEN"
@@ -147,7 +148,7 @@ export function AdminOrderDetail({
 
         <Card className="p-0">
           <div className="flex items-center gap-2 border-b border-slate-200 px-5 py-4"><ReceiptText className="text-violet-600" size={18} /><div><h2 className="font-bold text-ink">Thông tin cần để xử lý</h2><p className="mt-0.5 text-xs text-slate-500">Khách nào, mua gì, nhận ở đâu và đã trả bao nhiêu.</p></div></div>
-          <div className="grid gap-2 p-4 sm:grid-cols-2 lg:grid-cols-3 sm:p-5"><DataCell label="Khách hàng" value={order.customer_name} /><DataCell label="Liên hệ nhận hàng" value={order.customer_contact || "Không lưu"} /><DataCell label="Sản phẩm" value={order.product_name} /><DataCell label="Số lượng" value={String(order.quantity ?? 1)} /><DataCell label="Kho xử lý" value={providerName} /><DataCell label="Khách thanh toán" value={formatCurrency(order.sell_price)} /><DataCell label="Bảo hành" value={order.warranty_policy_snapshot ?? "Không bảo hành"} />{order.customer_note ? <div className="sm:col-span-2 lg:col-span-3"><DataCell label="Ghi chú của khách" value={order.customer_note} /></div> : null}</div>
+          <div className="grid gap-2 p-4 sm:grid-cols-2 lg:grid-cols-3 sm:p-5"><DataCell label="Khách hàng" value={order.customer_name} /><DataCell label="Liên hệ nhận hàng" value={order.customer_contact || "Không lưu"} /><DataCell label="Sản phẩm" value={order.product_name} /><DataCell label="Số lượng" value={String(order.quantity ?? 1)} /><DataCell label="Kho xử lý" value={providerName} />{providerOrderId ? <DataCell label="Mã đơn tại nguồn" mono value={<span className="inline-flex items-center gap-2">{providerOrderId}<CopyButton label="Copy" value={providerOrderId} /></span>} /> : null}<DataCell label="Khách thanh toán" value={formatCurrency(order.sell_price)} /><DataCell label="Bảo hành" value={order.warranty_policy_snapshot ?? "Không bảo hành"} />{order.customer_note ? <div className="sm:col-span-2 lg:col-span-3"><DataCell label="Ghi chú của khách" value={order.customer_note} /></div> : null}</div>
         </Card>
 
         <details className="group rounded-lg border border-slate-200 bg-white">
