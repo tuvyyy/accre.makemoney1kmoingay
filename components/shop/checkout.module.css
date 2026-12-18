@@ -1233,3 +1233,22 @@ a.primaryButton { text-decoration: none; }
 /* Status sheets: step trail at the top, the status itself centred below it. */
 .paperCentered { justify-content: flex-start; }
 .paperCentered > .steps + * { margin-block: auto; }
+
+/* Delivered order: the sheet never scrolls as a whole, so the buy-more button
+   stays in view. Long account content (tokens, cookies) shrinks into its own
+   box instead, which uses all the room left on the sheet. */
+.deliveredSheet { display: flex; min-height: 0; flex-direction: column; }
+.deliveredSheet .deliveryBox { display: flex; min-height: 0; flex-direction: column; }
+
+@media (max-width: 1023px) {
+  /* Phones and tablets scroll the page itself; no second scroll inside it. */
+  .deliveredSheet .deliveryContent { max-height: none; overflow: visible; }
+}
+
+@media (min-width: 1024px) {
+  .paperFit { overflow: hidden; }
+  .paperFit > .paperContent { height: 100%; min-height: 0; }
+  .paperFit .deliveredSheet { flex: 0 1 auto; }
+  .paperFit .deliveryBox { flex: 0 1 auto; }
+  .paperFit .deliveryContent { flex: 0 1 auto; min-height: 3.2em; max-height: none; }
+}

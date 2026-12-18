@@ -102,7 +102,7 @@ export default async function PaymentPage({
             wasPrice={order.discount_amount > 0 ? order.list_price : null}
           />
 
-          <div className={styles.paper}>
+          <div className={`${styles.paper} ${isDelivered ? styles.paperFit : ""}`}>
             <div className={`${styles.paperContent} ${isAwaitingPayment && order.payos_checkout_url ? "" : styles.paperCentered}`}>
               <CheckoutSteps complete={isDelivered} current={step} failed={isCancelled} />
 
@@ -167,7 +167,7 @@ export default async function PaymentPage({
                   </div>
                 </div>
               ) : isDelivered ? (
-                <div>
+                <div className={styles.deliveredSheet}>
                   <div className={styles.statusBlock}>
                     <span className={styles.seal}><Check size={26} /></span>
                     <h1 className={styles.title} style={{ fontFamily: SERIF }}>Đã giao hàng</h1>

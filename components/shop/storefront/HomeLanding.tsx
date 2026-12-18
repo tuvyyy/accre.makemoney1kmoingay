@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type 
 import { toDisplayProduct } from "@/components/shop/catalogue-product";
 import { resolveProductArtwork } from "@/components/shop/ProductArtwork";
 import { DeskBackdrop, type DeskControls, type DeskStatus } from "@/components/shop/storefront/desk/DeskBackdrop";
+import { nextSceneProducts } from "@/components/shop/storefront/desk/scene-snapshot";
 import type { StationKind } from "@/components/shop/storefront/desk/desk-scene";
 import styles from "@/components/shop/storefront/desk/home-desk.module.css";
 import { StoreFooter } from "@/components/shop/storefront/StoreFooter";
@@ -170,7 +171,20 @@ export function HomeLanding({
       ].filter((kind): kind is StationKind => kind !== null),
     [categories.length, featured.length],
   );
-  const sceneCategories = useMemo(() => categories.slice(0, 3).map(({ count, name }) => ({ count, name })), [categories]);
+  // The 3D scene keeps the letters and drawers it was built with (see nextSceneProducts);
+  // the HTML around it always shows live data.
+  const [sceneProducts, setSceneProducts] = useState(featured);
+  const liveById = useMemo(() => new Map(displayProducts.map((product) => [product.id, product])), [displayProducts]);
+  const nextScene = nextSceneProducts(sceneProducts, featured, new Set(liveById.keys()));
+  if (nextScene !== sceneProducts) setSceneProducts(nextScene);
+  const topCategories = categories.slice(0, 3).map(({ name }) => name).join("|");
+  const [sceneCategories, setSceneCategories] = useState(() => ({
+    names: topCategories,
+    list: categories.slice(0, 3).map(({ count, name }) => ({ count, name })),
+  }));
+  if (sceneCategories.names !== topCategories) {
+    setSceneCategories({ names: topCategories, list: categories.slice(0, 3).map(({ count, name }) => ({ count, name })) });
+  }
 
   const openProductDetail = useCallback((product: VintageProductPresentation) => {
     trackActivity("PRODUCT_VIEW", { path: window.location.pathname, productSlug: product.slug, source: "home" });
@@ -204,7 +218,8 @@ export function HomeLanding({
     return () => observer.disconnect();
   }, [kinds]);
 
-  const current = featured[activeCard] ?? featured[0];
+  const sceneCard = sceneProducts[activeCard] ?? sceneProducts[0];
+  const current = sceneCard ? liveById.get(sceneCard.id) ?? sceneCard : undefined;
   const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
   return (
@@ -224,13 +239,13 @@ export function HomeLanding({
       {banner}
       <div className={styles.desk} data-state={deskStatus} ref={deskRef}>
         <DeskBackdrop
-          categories={sceneCategories}
+          categories={sceneCategories.list}
           controlsRef={controlsRef}
           deskRef={deskRef}
           kinds={kinds}
           onCardChange={setActiveCard}
           onStatus={setDeskStatus}
-          products={featured}
+          products={sceneProducts}
         />
 
         <div className={styles.stations}>
@@ -276,9 +291,9 @@ export function HomeLanding({
                       Xem gói <ArrowRight aria-hidden="true" size={15} />
                     </button>
                   </div>
-                  {featured.length > 1 ? (
+                  {sceneProducts.length > 1 ? (
                     <div className={styles.dots}>
-                      {featured.map((product, index) => (
+                      {sceneProducts.map((product, index) => (
                         <button
                           aria-current={index === activeCard ? "true" : undefined}
                           aria-label={`Xem thư ${product.name}`}

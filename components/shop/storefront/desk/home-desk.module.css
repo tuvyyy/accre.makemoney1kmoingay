@@ -217,8 +217,8 @@
   padding: 8px 8px 8px 20px;
   border: 1px solid rgba(229, 198, 142, 0.22);
   border-radius: 999px;
-  background: rgba(22, 16, 11, 0.72);
-  backdrop-filter: blur(8px);
+  /* Solid enough to read without a backdrop blur, which would re-blur the live 3D canvas every frame. */
+  background: rgba(22, 16, 11, 0.86);
 }
 
 .captionText {
@@ -748,4 +748,10 @@ button.slip:hover {
     transform: none;
     transition: none;
   }
+}
+
+/* The page-wide film grain sits over the 3D canvas and has to be blended again on every frame.
+   At 3.5% opacity it is invisible on the lit desk, so drop it while the scene is running. */
+:global(body):has(.desk[data-state="ready"]) :global(.vintage-grain) {
+  display: none;
 }
