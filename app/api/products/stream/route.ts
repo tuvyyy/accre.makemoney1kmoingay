@@ -61,7 +61,7 @@ export async function GET(request: Request) {
 
       await check();
       if (closed) return;
-      timer = setInterval(check, process.env.VERCEL ? 30_000 : 10_000);
+      timer = setInterval(check, 5_000);
       // Recycle the SSE connection so stale dev bundles do not stay attached forever.
       lifetimeTimer = setTimeout(close, process.env.VERCEL ? 35_000 : 50_000);
     },

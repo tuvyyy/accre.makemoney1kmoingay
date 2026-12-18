@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { downloadStock, parseStock, robotBatch } from "@/lib/product-providers/stock-snapshot";
+import { downloadStock, listingIds, parseStock, robotBatch } from "@/lib/product-providers/stock-snapshot";
 import { validProviderSyncWorkerSignature } from "@/lib/security/provider-sync-worker-auth";
 
 vi.mock("@/lib/env", () => ({ env: {
@@ -24,6 +24,11 @@ describe("stock snapshots", () => {
 
   it.each([undefined, null, -2, 1.5, "0", true])("rejects invalid quantities instead of zeroing stock (%s)", stock => {
     expect(() => parseStock("CANBOSO", { success: true, data: [{ productId: 1, stock }] })).toThrow();
+  });
+
+  it.each([undefined, null, -2, "0"])("skips one invalid quantity (%s) and keeps the other rows", stock => {
+    const data = [{ productId: "new", stock }, { productId: "link", stock: 4 }];
+    expect(parseStock("CANBOSO", { success: true, data })).toEqual([{ external_id: "link", stock: 4 }]);
   });
 
   it("rejects duplicates, errors and empty supplier replies", () => {
@@ -54,6 +59,24 @@ describe("stock snapshots", () => {
     vi.stubGlobal("fetch", fetcher);
     await expect(downloadStock("CANBOSO", [])).rejects.toMatchObject({ seconds: 21600 });
     expect(fetcher).toHaveBeenCalledOnce();
+  });
+
+  it("lists every package ID, including ones without a count yet", () => {
+    const products = [{ productId: "new" }, { productId: "link", stock: 4 }, { name: "no id" }];
+    expect(listingIds("CANBOSO", { success: true, products })).toEqual(["new", "link"]);
+  });
+
+  it("returns the supplier listing with the stock rows", async () => {
+    const body = { success: true, products: [{ productId: "new" }, { productId: "link", stock: 4 }] };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(body)));
+    await expect(downloadStock("CANBOSO", [])).resolves.toEqual({
+      rows: [{ external_id: "link", stock: 4 }], listing: ["new", "link"],
+    });
+  });
+
+  it("pauses only briefly after a rejected key", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 403 })));
+    await expect(downloadStock("CANBOSO", [])).rejects.toMatchObject({ seconds: 120 });
   });
 
   it("cannot reuse a stock signature for the full catalog or vice versa", () => {

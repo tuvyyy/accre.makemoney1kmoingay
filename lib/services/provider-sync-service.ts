@@ -213,3 +213,21 @@ export function runProviderSyncScript({
     launch(false);
   });
 }
+
+// The stock poll saw packages added or removed upstream. Run the full catalog
+// sync for those suppliers now, at most once a minute each, instead of waiting
+// for the 15-minute schedule.
+export async function claimCatalogRefresh(codes: string[]) {
+  if (!codes.length) return [];
+  return database()<{ id: string; code: string }[]>`
+    update private.providers p
+    set last_sync_status = 'RUNNING', last_synced_at = now(),
+        last_sync_message = 'Đang đồng bộ', last_sync_stats = '{}'::jsonb, updated_at = now()
+    where p.code = any(${codes}::text[]) and p.is_active and p.archived_at is null
+      and p.last_sync_status is distinct from 'RUNNING'
+      and (p.last_synced_at is null or p.last_synced_at <= now() - interval '1 minute')
+      and not exists (select 1 from private.settings s where s.key = 'stock_pause_' || p.code
+                      and (s.value->>'until')::timestamptz > now())
+    returning p.id, p.code
+  `;
+}

@@ -21,7 +21,7 @@ async function claimStockTick() {
       insert into private.settings as s (key, value, description, updated_at)
       values ('provider_stock_tick', '0'::jsonb, 'Stock polling sequence', now())
       on conflict (key) do update set value = to_jsonb(s.value::bigint + 1), updated_at = now()
-      where s.updated_at < now() - interval '15 seconds'
+      where s.updated_at < now() - interval '4 seconds'
       returning value::bigint as n
     )
     select p.id, p.code, p.last_synced_at::text as synced, tick.n::int as tick,
@@ -47,6 +47,16 @@ async function claimStockTick() {
 async function applyStock(source: Source, rows: StockRow[]) {
   if (!rows.length) return 0;
   return database().begin(async tx => {
+    // Ticks overlap at a 5-second cadence. Keep a per-supplier high-water mark
+    // so a slow, older snapshot never overwrites a newer one.
+    const fresh = await tx`
+      insert into private.settings as s (key, value, description, updated_at)
+      values ('stock_applied_' || ${source.code}::text, to_jsonb(${source.tick}::bigint), 'Latest applied stock tick', now())
+      on conflict (key) do update set value = excluded.value, updated_at = now()
+      where s.value::bigint < excluded.value::bigint
+      returning s.key
+    `;
+    if (!fresh.length) return null;
     // The full catalog owns prices, visibility, and metadata. Discard this
     // snapshot if it raced a newer full sync or a more recent stock tick.
     const [result] = await tx<{ current: boolean; changed: number }[]>`
@@ -57,8 +67,6 @@ async function applyStock(source: Source, rows: StockRow[]) {
           -- Bind as text first: postgres.js serializes a timestamp through JS
           -- Date, which drops the microseconds used by this concurrency guard.
           and p.last_synced_at is not distinct from ${source.synced}::text::timestamptz
-          and exists (select 1 from private.settings where key = 'provider_stock_tick'
-                      and value::bigint = ${source.tick})
         for update skip locked
       ), changed as (
         update private.provider_products pp
@@ -89,21 +97,38 @@ async function applyStock(source: Source, rows: StockRow[]) {
   });
 }
 
+// RoboticVN needs one request per listing, so it keeps the old 20-second pace.
+export const ROBOTICVN_TICK_STRIDE = 4;
+
+// Compare the supplier listing with stored packages. Added or removed IDs need
+// the full catalog sync, which creates, prices and hides shop products.
+async function catalogChanged(source: Source, listing: string[] | null) {
+  if (!listing?.length) return false;
+  const stored = await database()<{ id: string }[]>`
+    select external_product_id as id from private.provider_products
+    where provider_id = ${source.id} and archived_at is null
+  `;
+  const known = new Set(stored.map(row => row.id));
+  const upstream = new Set(listing);
+  return listing.some(id => !known.has(id)) || stored.some(row => !upstream.has(row.id));
+}
+
 export async function syncProviderStock() {
-  const sources = await claimStockTick();
+  const sources = (await claimStockTick())
+    .filter(source => source.code !== "ROBOTICVN" || source.tick % ROBOTICVN_TICK_STRIDE === 0);
   // Fetch in parallel but serialize writes on the shared pool. A slow detail
   // endpoint must not delay the three single-request inventories.
   const pending = sources.sort((a, b) => a.products.length - b.products.length).map(async source => {
     try {
-      const ids = robotBatch(source.products, source.tick);
-      return { source, rows: await downloadStock(source.code, ids) };
+      const ids = robotBatch(source.products, Math.floor(source.tick / ROBOTICVN_TICK_STRIDE));
+      return { source, ...await downloadStock(source.code, ids) };
     } catch (error) {
-      return { source, cooldown: error instanceof StockCooldown ? error.seconds : 0 };
+      return { source, rows: undefined, listing: null, cooldown: error instanceof StockCooldown ? error.seconds : 0 };
     }
   });
   const results = [];
   for (const request of pending) {
-    const { source, rows, cooldown } = await request;
+    const { source, rows, listing, cooldown } = await request;
     try {
       if (cooldown) {
         await database()`
@@ -116,7 +141,8 @@ export async function syncProviderStock() {
       if (!rows) results.push({ code: source.code, ok: false, cooldown });
       else {
         const changed = await applyStock(source, rows);
-        results.push({ code: source.code, ok: true, checked: rows.length,
+        const catalog = await catalogChanged(source, listing ?? null).catch(() => false);
+        results.push({ code: source.code, ok: true, checked: rows.length, catalog,
           ...(changed === null ? { skipped: "STALE_SNAPSHOT" } : { changed }) });
       }
     } catch {
