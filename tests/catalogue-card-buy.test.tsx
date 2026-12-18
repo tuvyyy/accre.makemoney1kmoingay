@@ -55,6 +55,13 @@ describe("catalogue titles", () => {
     expect(html.match(/Bảo hành 6 tháng/g)).toHaveLength(1);
   });
 
+  it("keeps the Link prefix so invite-link packages read the same as in admin", () => {
+    const item = product({ name: "Link Capcut 30D Chính Chủ", warranty_policy: "Bảo hành 1 tháng",
+      warranty_terms: { usage: "1 tháng", conditions: "", remedies: [] } });
+    const html = renderToStaticMarkup(<ProductCatalogueCard onView={() => undefined} product={item} />);
+    expect(html).toMatch(/<h3[^>]*>Link Capcut/);
+  });
+
   it("never mistakes BH12H for the package duration", () => {
     const item = product({ name: "ChatGPT Plus Pix @gmail BH12H", warranty_policy: "Bảo hành 12h" });
     const html = renderToStaticMarkup(<ProductCatalogueCard onView={() => undefined} product={item} />);

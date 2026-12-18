@@ -139,7 +139,6 @@ function getProductHeading(product: EnvelopeProduct) {
             `${value.slice(0, match.start)} ${value.slice(match.end)}`,
           source,
         )
-        .replace(/^link\s+/iu, "")
         .replace(/\[\s*\]|\(\s*\)/gu, " ")
         .replace(/\s+[-–—|•]\s+/gu, " ")
         .replace(/\s+/g, " ")
